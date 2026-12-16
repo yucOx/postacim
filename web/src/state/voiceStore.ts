@@ -759,8 +759,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
               await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(true, withMicDevice());
               micOpened = true;
               await applyNoiseFilter(room, get().noiseFilter);
-            } catch {
+            } catch (err) {
               // mic permission denied or no mic
+              console.warn('[mic] odaya girerken açılamadı:', err);
             }
             if (seq !== joinSeq) {
               cleanup(room);
@@ -826,8 +827,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     const next = !get().micOn;
     try {
       await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(next, next ? withMicDevice() : undefined);
-    } catch {
+    } catch (err) {
       // cihaz gitmiş / izin geri alınmış — sessiz no-op yerine haber ver
+      console.warn('[mic] açılamadı:', err);
       toast.error(t('call.toggleFail'));
       return;
     }

@@ -24,7 +24,12 @@ export type NoiseFilterProcessor = TrackProcessor<Track.Kind.Audio, AudioProcess
 let cachedBinary: Promise<ArrayBuffer> | null = null;
 
 function rnnoiseBinary(): Promise<ArrayBuffer> {
-  cachedBinary ??= loadRnnoise({ url: rnnoiseWasmUrl, simdUrl: rnnoiseSimdWasmUrl });
+  // başarısız önbelleği temizle — reddedilen promise önbelleğe girerse
+  // ilk indirme hatası tüm sonraki mikrofon açılışlarını kalıcı bozar
+  cachedBinary ??= loadRnnoise({ url: rnnoiseWasmUrl, simdUrl: rnnoiseSimdWasmUrl }).catch((err: unknown) => {
+    cachedBinary = null;
+    throw err;
+  });
   return cachedBinary;
 }
 
@@ -66,7 +71,14 @@ export function createRnnoiseProcessor(): NoiseFilterProcessor {
       // için filtreyi mutlaka 48k bağlamda çalıştırıp çıkışı orijinal
       // bağlama çevirmek gerekmez: MediaStreamDestination track'i LiveKit
       // sender'a doğrudan bağlanır, hız dönüşümünü tarayıcı yapar.
-      if (audioContext.sampleRate === 48000) {
+      //
+      // audioContext undefined OLABİLİR: oda seviyesi processor
+      // (audioCaptureDefaults) createLocalTracks içinde publish'ten ÖNCE
+      // setProcessor'a dönüşür — livekit-client track'in audioContext'ini
+      // setAudioContext ile publishTrack'te (setProcessor'dan SONRA) atar.
+      // O durumda kendi 48k bağlamımızı açarız; yoksa "reading 'sampleRate'
+      // of undefined" init'i öldürür, mikrofon hiç açılmaz.
+      if (audioContext && audioContext.state !== 'closed' && audioContext.sampleRate === 48000) {
         ctx = audioContext;
         ownCtx = false;
       } else {
