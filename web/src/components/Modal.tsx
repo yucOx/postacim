@@ -109,10 +109,10 @@ export default function Modal({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="animate-seal-in w-full max-w-96 rounded-lg border border-brass-700/70 bg-night-900 p-5 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)] outline-none"
+        className="animate-seal-in max-h-[calc(100dvh-2rem)] w-full max-w-96 overflow-y-auto overscroll-contain rounded-lg border border-brass-700/70 bg-night-900 p-5 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)] outline-none"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between border-b border-night-700 pb-3">
+        <div className="sticky -mx-5 -mt-5 z-10 mb-4 flex items-center justify-between border-b border-night-700 bg-night-900 px-5 pb-3 pt-5">
           <h2 className="plate !text-sm !tracking-[0.2em] text-paper-100">{title}</h2>
           <button
             onClick={onClose}
