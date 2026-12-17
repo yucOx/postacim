@@ -13,7 +13,10 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
   gösterim, çevrimiçiler üstte sıralanır. Sunucu yalnız zaten tuttuğu
   canlı WS bağlantı bilgisini yayınlar; kitle arkadaşlar + üyesi
   olunan topluluklarla sınırlı. Bağlantı düşmesi 2 dakikalık
-  hoşgörü penceresinde toparlanırsa nokta hiç sönmez (Discord mantığı)
+  hoşgörü penceresinde toparlanırsa nokta hiç sönmez (Discord mantığı).
+  **Görünmez mod** (Discord invisible): hesap ayarları > aktiflik'ten
+  açılır — herkeste çevrimdışı görünürsün, başkalarının durumunu
+  görmeye devam edersin; tercih sunucuda kalıcıdır
 - **Gürültü engelleyici (RNNoise, tarayıcı tabanlı)**: mikrofon track'ine
   wasm AudioWorklet olarak RNNoise bağlanır — ses istemcide işlenir,
   sunucuya işlenmiş ve SFrame şifreli gider. Yalnız yayın track'i

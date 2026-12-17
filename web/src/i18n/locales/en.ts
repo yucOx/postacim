@@ -828,5 +828,10 @@ export default {
   // presence — who is connected, who is not
   presence: {
     online: 'online',
+    title: 'activity status',
+    hint: 'when off, you appear offline to everyone — seeing others\' status is unaffected',
+    visible: 'visible',
+    hidden: 'invisible — appear offline',
+    saveFail: 'could not save preference — check your connection',
   },
 } as const;

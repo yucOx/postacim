@@ -823,5 +823,10 @@ export default {
   // aktivität — wer verbunden ist, wer nicht
   presence: {
     online: 'online',
+    title: 'aktivität',
+    hint: 'ausgeschaltet erscheinst du für alle offline — den status anderer zu sehen bleibt unverändert',
+    visible: 'sichtbar',
+    hidden: 'unsichtbar — offline erscheinen',
+    saveFail: 'einstellung konnte nicht gespeichert werden — verbindung prüfen',
   },
 } as const;

@@ -1,8 +1,23 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db.js';
 import { revokeAllSessions } from '../auth/sessions.js';
+import { hub } from '../ws/hub.js';
 
 export async function userRoutes(app: FastifyInstance): Promise<void> {
+  // aktiflik tercihi (Discord "görünmez"): hidden=true iken sunucu bu
+  // kullanıcının canlı WS varlığını yayınlamaz — herkeste çevrimdışı görünür
+  app.post(
+    '/users/me/presence',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { hidden } = (req.body ?? {}) as { hidden?: unknown };
+      if (typeof hidden !== 'boolean') return reply.code(400).send({ error: 'hidden boolean olmalı' });
+      db.prepare('UPDATE users SET presence_hidden = ? WHERE id = ?').run(hidden ? 1 : 0, req.user.id);
+      hub.setPresenceHidden(req.user.id, hidden);
+      return { hidden };
+    },
+  );
+
   // public key of any user — the client derives a safety number from it so two
   // peers can detect a server swapping identity keys, out-of-band
   app.get(

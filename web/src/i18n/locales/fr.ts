@@ -823,5 +823,10 @@ export default {
   // présence — qui est connecté, qui ne l'est pas
   presence: {
     online: 'en ligne',
+    title: 'activité',
+    hint: 'désactivée, tu apparaîtras hors ligne pour tout le monde — voir le statut des autres n\'est pas affecté',
+    visible: 'visible',
+    hidden: 'invisible — paraître hors ligne',
+    saveFail: 'impossible d\'enregistrer — vérifie ta connexion',
   },
 } as const;

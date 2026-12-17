@@ -87,6 +87,11 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
       dms: dmsPayload(req.user.id),
       gdms: gdmPayload(req.user.id),
       devices: deviceList(req.user.id),
+      presence_hidden: !!(
+        db.prepare('SELECT presence_hidden FROM users WHERE id = ?').get(req.user.id) as
+          | { presence_hidden: number }
+          | undefined
+      )?.presence_hidden,
     };
   });
 }

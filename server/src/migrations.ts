@@ -382,4 +382,11 @@ INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_k
 ALTER TABLE communities ADD COLUMN avatar_data BLOB;
 ALTER TABLE communities ADD COLUMN avatar_updated_at INTEGER;
 `,
+  // v19 — aktiflik tercihi (Discord "görünmez"): 1 = kullanıcı herkeste
+  // çevrimdışı görünür; sunucu canlı WS varlığını bu kullanıcı için
+  // yayınlamaz. Yayınlanması zaten istenen bağlantı bilgisinin
+  // kapatılması — kanal anahtarlarına (E2EE) dokunmaz.
+  `
+ALTER TABLE users ADD COLUMN presence_hidden INTEGER NOT NULL DEFAULT 0;
+`,
 ];

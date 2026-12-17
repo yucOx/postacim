@@ -117,6 +117,9 @@ function AccountTab(): React.ReactNode {
   const user = useAuthStore((s) => s.user);
   const keylogStamp = useSecurityStore((s) => s.keylogStamp);
   const keylogWarning = useSecurityStore((s) => s.keylogWarning);
+  const presenceHidden = useAppStore((s) => s.presenceHidden);
+  const setPresenceHidden = useAppStore((s) => s.setPresenceHidden);
+  const [presenceErr, setPresenceErr] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   return (
     <div className="flex flex-col gap-3">
@@ -135,6 +138,24 @@ function AccountTab(): React.ReactNode {
           className="btn-ghost mt-3 !text-xs"
         >
           {t('settings.account.profileBtn')}
+        </button>
+      </div>
+      <div className="rounded-md border border-night-700 bg-night-900 p-3 text-sm">
+        <div className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
+          {t('presence.title')}
+        </div>
+        <p className="mt-0.5 text-xs text-paper-500">{t('presence.hint')}</p>
+        {presenceErr && <p className="mt-1 text-xs text-stamp-400">{t('presence.saveFail')}</p>}
+        <button
+          type="button"
+          onClick={() => {
+            setPresenceErr(false);
+            void setPresenceHidden(!presenceHidden).catch(() => setPresenceErr(true));
+          }}
+          aria-pressed={presenceHidden}
+          className={`btn-ghost mt-2 !text-xs ${presenceHidden ? '!border-lamp-500/70 !text-lamp-300' : ''}`}
+        >
+          {presenceHidden ? t('presence.hidden') : t('presence.visible')}
         </button>
       </div>
       <div className="rounded-md border border-night-700 bg-night-900 p-3 text-sm">

@@ -102,4 +102,62 @@ describe('presence', () => {
     x.close();
     a.close();
   });
+
+  it('görünmez mod: online duyurusu yok, snapshot dışında, açınca geri gelir', async () => {
+    // baris dinleyici; ayse bağlı ve görünür
+    const a = await wsCollect(ayse.token);
+    const b = await wsCollect(baris.token);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(
+      (b.events.find((e) => e.type === 'presence:snapshot') as { online: string[] }).online,
+    ).toContain(ayse.userId);
+
+    // ayse görünmez: baris'a online:false duyurusu anında gider
+    expect((await ayse.call('POST', '/users/me/presence', { hidden: true })).status).toBe(200);
+    await waitFor(b.events, 'presence:update');
+    const off = b.events.find(
+      (e) => e.type === 'presence:update' && e.user_id === ayse.userId && e.online === false,
+    );
+    expect(off).toBeDefined();
+
+    // geçersiz gövde reddedilir
+    expect((await ayse.call('POST', '/users/me/presence', { hidden: 'evet' })).status).toBe(400);
+
+    // görünmez iken baris offline duyurusu ALMAZ (zaten düşük görünüyor)
+    const bEvCount = b.events.length;
+    a.close();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(b.events.length).toBe(bEvCount);
+
+    // görünmez iken yeniden bağlanma: baris'a online duyurusu GİTMEZ
+    const a2 = await wsCollect(ayse.token);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(
+      b.events.some((e) => e.type === 'presence:update' && e.user_id === ayse.userId && e.online === true),
+    ).toBe(false);
+
+    // baris yeni soket: snapshot'ta ayse YOK
+    const b2 = await wsCollect(baris.token);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(
+      (b2.events.find((e) => e.type === 'presence:snapshot') as { online: string[] }).online,
+    ).not.toContain(ayse.userId);
+    b2.close();
+    b.close();
+
+    // bootstrap tercihi taşır
+    const boot = await ayse.call('GET', '/bootstrap');
+    expect(((await boot.json()) as { presence_hidden: boolean }).presence_hidden).toBe(true);
+
+    // baris tekrar bağlanır — ayse görünür olunca online duyurusunu canlı alsın
+    const b3 = await wsCollect(baris.token);
+    expect((await ayse.call('POST', '/users/me/presence', { hidden: false })).status).toBe(200);
+    await waitFor(b3.events, 'presence:update');
+    const on = b3.events.find(
+      (e) => e.type === 'presence:update' && e.user_id === ayse.userId && e.online === true,
+    );
+    expect(on).toBeDefined();
+    a2.close();
+    b3.close();
+  });
 });

@@ -93,6 +93,9 @@ interface AppState {
    *  presence:snapshot (register/arkadaşlık kabulü) + presence:update
    *  (ilk soket / son soket, grace'li) besler */
   online: Record<string, true>;
+  /** görünmez mod (Discord invisible) — herkeste çevrimdışı görünür */
+  presenceHidden: boolean;
+  setPresenceHidden: (hidden: boolean) => Promise<void>;
   dmChannelKeys: KeyEpochs;
   activeDmId: string | null;
   activeCommunityId: string | null;
@@ -198,6 +201,7 @@ export const useAppStore = create<AppState>((set, get) => {
   dms: [],
   gdms: [],
   online: {},
+  presenceHidden: false,
   dmChannelKeys: {},
   activeDmId: null,
   activeCommunityId: null,
@@ -205,6 +209,18 @@ export const useAppStore = create<AppState>((set, get) => {
   channelKeys: {},
   pendingInvite: null,
   setPendingInvite: (v) => set({ pendingInvite: v }),
+
+  // görünmez mod: iyimser set — sunucu reddederse eski değere dön
+  setPresenceHidden: async (hidden) => {
+    const prev = get().presenceHidden;
+    set({ presenceHidden: hidden });
+    try {
+      await api('/users/me/presence', { method: 'POST', body: { hidden } });
+    } catch (err) {
+      set({ presenceHidden: prev });
+      throw err;
+    }
+  },
 
   loadBootstrap: async () => {
     const data = await api<{
@@ -214,6 +230,7 @@ export const useAppStore = create<AppState>((set, get) => {
       dms?: DmInfo[];
       gdms?: GdmInfo[];
       devices?: import('./deviceStore').DeviceInfo[];
+      presence_hidden?: boolean | number;
     }>('/bootstrap');
     // imza anahtarı haritası defterden beslenir — yeni üye/kayıt sonrası tazele
     void refreshSignKeys();
@@ -255,6 +272,7 @@ export const useAppStore = create<AppState>((set, get) => {
       gdms,
       dmChannelKeys: dmKeys,
       channelKeys: keys,
+      presenceHidden: !!data.presence_hidden,
     });
     // keep selection if still valid, otherwise pick first text channel of first
     // community — yalnız kullanıcı DAHA ÖNCE bir kanal seçtiyse: DM-öncelikli

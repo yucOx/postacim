@@ -52,6 +52,15 @@ class Hub {
   private batcher: NodeJS.Timeout | null = null;
   // userId -> pending leave grace timer (socket closed, waiting for reconnect)
   private leaveGraces = new Map<string, NodeJS.Timeout>();
+  // görünmez mod (Discord invisible): herkeste çevrimdışı görünür; bu
+  // kullanıcı için online/offline duyurusu ve snapshot'a eklenme yapılmaz.
+  // Kullanıcının karşısındakilerin presence'ını görmesi etkilenmez.
+  // Boot'ta DB'den doldurulur — restart sonrası tercih kaybolmasın.
+  private hidden = new Set(
+    (db.prepare('SELECT id FROM users WHERE presence_hidden = 1').all() as { id: string }[]).map(
+      (r) => r.id,
+    ),
+  );
 
   register(ws: WebSocket, user: { id: string; nick: string }): void {
     // grace içinde geri döndüyse presence hiç düşmedi — "online" duyurusu
@@ -78,7 +87,8 @@ class Hub {
     this.sendDmVoiceSnapshotTo(user.id);
     // aktiflik anlık görüntüsü: arkadaşlarım + topluluk üyelerinden kimler bağlı
     this.presenceSnapshot(user.id);
-    if (!returning && !alreadyOnline) this.broadcastPresence(user.id, true);
+    // görünmez kullanıcı için online duyurusu YAPILMAZ — herkeste çevrimdışı
+    if (!returning && !alreadyOnline && !this.hidden.has(user.id)) this.broadcastPresence(user.id, true);
   }
 
   unregister(ws: WebSocket): void {
@@ -103,8 +113,9 @@ class Hub {
       this.endDmCallFor(userId, 'peer_disconnected');
       // DM presence de bitti — peer'daki "X aramada" göstergesi insin
       this.dropDmVoiceFor(userId);
-      // aktiflik: gerçek ayrılma — yeşil nokta insin
-      this.broadcastPresence(userId, false);
+      // aktiflik: gerçek ayrılma — yeşil nokta insin (görünmezse zaten
+      // düşük görünüyordur, boşuna duyuru yapma)
+      if (!this.hidden.has(userId)) this.broadcastPresence(userId, false);
     }, VOICE_GRACE_MS);
     // never keep the process alive just for a grace timer (tests, shutdown)
     t.unref?.();
@@ -285,13 +296,24 @@ class Hub {
   }
 
   /** bana relevant kişilerden kimlerin bağlı olduğu — F5'te ve arkadaşlık
-   *  kabulünde çağrılır ki noktalar bayat kalmasın */
+   *  kabulünde çağrılır ki noktalar bayat kalmasın. Görünmez kullanıcılar
+   *  listede yok — herkeste çevrimdışı görünürler. */
   presenceSnapshot(userId: string): void {
     const online: string[] = [];
     for (const p of this.presencePeers(userId)) {
+      if (this.hidden.has(p)) continue;
       if (this.hasSocket(p)) online.push(p);
     }
     this.sendToUser(userId, { type: 'presence:snapshot', online });
+  }
+
+  /** görünmez modu değişti — çevrimiçiyse noktaları anında güncelle:
+   *  gizlerken offline duyurusu, açarken online duyurusu gider */
+  setPresenceHidden(userId: string, hidden: boolean): void {
+    if (hidden === this.hidden.has(userId)) return;
+    if (hidden) this.hidden.add(userId);
+    else this.hidden.delete(userId);
+    if (this.hasSocket(userId)) this.broadcastPresence(userId, !hidden);
   }
 
   setVoice(userId: string, nick: string, communityId: string, channelId: string, joined: boolean): void {
