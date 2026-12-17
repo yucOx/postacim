@@ -80,6 +80,9 @@ export default {
     acceptFailed: 'impossible de démarrer l appel',
   },
   stream: {
+    fit: 'ajuster',
+    fill: 'remplir',
+    zoomReset: 'réinitialiser le zoom',
     joinPrompt: 'rejoindre le stream ?',
     join: 'rejoindre',
     decline: 'annuler',

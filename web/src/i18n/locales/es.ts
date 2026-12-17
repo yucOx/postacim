@@ -80,6 +80,9 @@ export default {
     acceptFailed: 'no se pudo iniciar la llamada',
   },
   stream: {
+    fit: 'ajustar',
+    fill: 'llenar',
+    zoomReset: 'restablecer zoom',
     joinPrompt: '¿quieres unirte a la transmisión?',
     join: 'unirse',
     decline: 'cancelar',

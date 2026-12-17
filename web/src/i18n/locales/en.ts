@@ -80,6 +80,9 @@ export default {
     acceptFailed: 'could not start the call',
   },
   stream: {
+    fit: 'fit',
+    fill: 'fill',
+    zoomReset: 'reset zoom',
     joinPrompt: 'do you want to join the stream?',
     join: 'join',
     decline: 'cancel',

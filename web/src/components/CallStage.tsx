@@ -228,17 +228,29 @@ function VideoFit({
   aspect,
   children,
   onClick,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+  onDoubleClick,
 }: {
   aspect: number | null;
   children?: React.ReactNode;
   onClick?: () => void;
+  onPointerDown?: (e: React.PointerEvent) => void;
+  onPointerMove?: (e: React.PointerEvent) => void;
+  onPointerUp?: (e: React.PointerEvent) => void;
+  onDoubleClick?: (e: React.MouseEvent) => void;
 }): React.ReactNode {
   const r = aspect && aspect > 0 ? aspect : 16 / 9;
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
       <div
         onClick={onClick}
-        className={`relative ${onClick ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onDoubleClick={onDoubleClick}
+        className={`relative ${onClick || onPointerDown ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`}
         style={{
           width: `min(100cqw, calc(100cqh * ${r}))`,
           height: `min(100cqh, calc(100cqw / ${r}))`,
@@ -346,21 +358,95 @@ interface TileProps {
 }
 
 /** Odak modunun büyük döşemesi — yalnız KAMERA GÖRÜNTÜSÜ tıklanabilir
- *  (VideoFit kutusu); karanlık letterbox alanına tıklamak hiçbir şey yapmaz. */
+ *  (VideoFit kutusu); karanlık letterbox alanına tıklamak hiçbir şey yapmaz.
+ *  Odaklı YAYINDA (isFocus+isScreen): fare tekerleğiyle 1-4x yakınlaştırma,
+ *  sürükleyerek gezinme, çift tık sıfırlama, sığdır/doldur düğmesi. */
 function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false, overlay, onContextMenu, onVideoClick }: TileProps): React.ReactNode {
+  const { t } = useT();
   const aspect = trackAspect(trackRef);
+  const interactive = isFocus && isScreen;
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [fill, setFill] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ sx: number; sy: number; bx: number; by: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+
+  // wheel zoom — passive:false şart, aksi hâlde sayfa kayar ve preventDefault yok sayılır
+  useEffect(() => {
+    if (!interactive) return;
+    const el = wrapRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      setZoom((z) => {
+        const next = Math.min(4, Math.max(1, z * (e.deltaY > 0 ? 0.9 : 1.1)));
+        if (next <= 1.01) setPan({ x: 0, y: 0 });
+        return next;
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [interactive]);
+
+  const onPointerDown = (e: React.PointerEvent): void => {
+    if (!interactive || zoom <= 1) return;
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    dragRef.current = { sx: e.clientX, sy: e.clientY, bx: pan.x, by: pan.y, moved: false };
+  };
+  const onPointerMove = (e: React.PointerEvent): void => {
+    const d = dragRef.current;
+    if (!d) return;
+    const dx = e.clientX - d.sx;
+    const dy = e.clientY - d.sy;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) d.moved = true;
+    setPan({ x: d.bx + dx, y: d.by + dy });
+  };
+  const onPointerUp = (): void => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (d?.moved) suppressClick.current = true; // sürükleme = gezinme, tık sayılmasın
+  };
+  const resetView = (): void => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
   return (
     <SpeakingTile
       participant={trackRef.participant}
       isScreen={isScreen}
       aspect={aspect}
       onContextMenu={onContextMenu}
-      className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md [&_video]:object-contain"
+      className={`relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md ${fill ? '[&_video]:object-cover' : '[&_video]:object-contain'}`}
     >
-      <div className={`h-full w-full ${TILE_HIDE}`}>
+      <div
+        ref={wrapRef}
+        className={`h-full w-full ${TILE_HIDE}`}
+        style={{
+          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+          transformOrigin: 'center',
+          cursor: interactive && zoom > 1 ? 'grab' : undefined,
+          transition: dragRef.current ? 'none' : 'transform 0.15s ease-out',
+        }}
+      >
         <ParticipantTile trackRef={trackRef} className="h-full w-full [&_video]:h-full [&_video]:w-full" />
       </div>
-      <VideoFit aspect={aspect} onClick={onVideoClick}>
+      <VideoFit
+        aspect={aspect}
+        onClick={() => {
+          if (suppressClick.current) {
+            suppressClick.current = false;
+            return;
+          }
+          onVideoClick?.();
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onDoubleClick={interactive ? resetView : undefined}
+      >
         <NamePlate
           participant={trackRef.participant}
           identity={trackRef.participant.identity}
@@ -371,6 +457,36 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
         />
         <MuteBadge participant={trackRef.participant} isScreen={isScreen} />
       </VideoFit>
+      {interactive && (
+        // sağ üst: sığdır/doldur + yakınlaştırmayı sıfırla (odaklı yayın kontrolleri)
+        <div className="absolute right-2 top-2 z-10 flex gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setFill((v) => !v);
+            }}
+            className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-[11px] font-semibold text-paper-300 transition-colors hover:text-paper-100"
+            title={fill ? t('stream.fit') : t('stream.fill')}
+            aria-pressed={fill}
+          >
+            {fill ? t('stream.fit') : t('stream.fill')}
+          </button>
+          {zoom > 1 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                resetView();
+              }}
+              className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 font-mono text-[11px] font-semibold text-lamp-300 transition-colors hover:text-paper-100"
+              title={t('stream.zoomReset')}
+            >
+              {Math.round(zoom * 100)}% ↺
+            </button>
+          )}
+        </div>
+      )}
       {overlay}
     </SpeakingTile>
   );

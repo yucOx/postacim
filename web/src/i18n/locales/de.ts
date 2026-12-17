@@ -80,6 +80,9 @@ export default {
     acceptFailed: 'anruf konnte nicht gestartet werden',
   },
   stream: {
+    fit: 'einpassen',
+    fill: 'füllen',
+    zoomReset: 'zoom zurücksetzen',
     joinPrompt: 'möchtest du dem stream beitreten?',
     join: 'beitreten',
     decline: 'abbrechen',

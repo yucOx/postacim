@@ -86,6 +86,9 @@ export default {
   },
   // CallStage yayın izleme
   stream: {
+    fit: 'sığdır',
+    fill: 'doldur',
+    zoomReset: 'yakınlaştırmayı sıfırla',
     joinPrompt: 'yayına katılmak istiyor musun?',
     join: 'katıl',
     decline: 'vazgeç',
