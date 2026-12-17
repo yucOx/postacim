@@ -160,4 +160,51 @@ describe('presence', () => {
     a2.close();
     b3.close();
   });
+
+  it('ses odası snapshot: F5 sonrası odadakiler katılmadan listelenir', async () => {
+    // ortak topluluk + tek ses odası; baris consent-invite ile üye
+    const com = await ayse.call('POST', '/communities', {
+      name: 'ses-snap',
+      channels: [{ name: 'ses', type: 'voice', wrapped_key: 'Y'.repeat(48) }],
+    });
+    expect(com.status).toBe(201);
+    const comJ = (await com.json()) as { community: { id: string }; channels: { id: string; type: string }[] };
+    const voiceCh = comJ.channels[0]!.id;
+    const { inviteJoin } = await import('./helpers');
+    // inviteJoin: davet + hedef complete — son adım 204 döner
+    expect(
+      await inviteJoin(ayse, baris, comJ.community.id, [{ channel_id: voiceCh, wrapped_key: 'Y'.repeat(48) }]),
+    ).toBe(204);
+
+    // ayse ses odasına girer, sonra bağlantısını koparır (F5 simülasyonu) —
+    // grace penceresi içinde hâlâ odada sayılır
+    const { WebSocket } = await import('ws');
+    const ws = new WebSocket(srv.baseUrl.replace('/api', '').replace(/^http/, 'ws') + '/ws', {
+      headers: { Authorization: `Bearer ${ayse.token}` },
+    });
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error('ws ready timeout')), 5000);
+      ws.on('message', (d: { toString(): string }) => {
+        if ((JSON.parse(d.toString()) as { type: string }).type === 'ready') {
+          clearTimeout(t);
+          resolve();
+        }
+      });
+      ws.on('open', () => ws.send(JSON.stringify({ type: 'auth', token: ayse.token })));
+      ws.on('error', reject);
+    });
+    ws.send(JSON.stringify({ type: 'voice_state', channel_id: voiceCh, state: 'joined' }));
+    await new Promise((r) => setTimeout(r, 300));
+    ws.close();
+
+    // baris bağlanır (F5): katılmadan önce odada ayse listelenmeli
+    const b = await wsCollect(baris.token);
+    await new Promise((r) => setTimeout(r, 300));
+    const snap = b.events.find(
+      (e) => e.type === 'voice:update' && e.channel_id === voiceCh,
+    ) as { participants: { user_id: string }[] } | undefined;
+    expect(snap).toBeDefined();
+    expect(snap!.participants.map((p) => p.user_id)).toContain(ayse.userId);
+    b.close();
+  });
 });

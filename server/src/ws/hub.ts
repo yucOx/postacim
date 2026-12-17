@@ -85,6 +85,9 @@ class Hub {
     // F5 / yeni oturum: peers'ın şu anki DM arama presence'ını gönder ki
     // "X aramada" göstergesi kaybolmasın
     this.sendDmVoiceSnapshotTo(user.id);
+    // ses odası snapshot'ı: üyesi olduğum toplulukların ses odalarında kimler
+    // var — yoksa F5 sonrası odalar boş görünüyordu, kendi katılımına kadar
+    this.sendVoiceSnapshotTo(user.id);
     // aktiflik anlık görüntüsü: arkadaşlarım + topluluk üyelerinden kimler bağlı
     this.presenceSnapshot(user.id);
     // görünmez kullanıcı için online duyurusu YAPILMAZ — herkeste çevrimdışı
@@ -249,6 +252,29 @@ class Hub {
     for (const [uid, v] of this.dmVoice) {
       if (v.peerId === userId) {
         this.sendToUser(userId, { type: 'dm:voice', channel_id: v.channelId, user_id: uid, in: true });
+      }
+    }
+  }
+
+  /** register anlık görüntüsü: üyesi olunan toplulukların ses odalarındaki
+   *  mevcut katılımcılar — voice:update frame'leri yalnız bu kullanıcıya */
+  sendVoiceSnapshotTo(userId: string): void {
+    const myCommunities = new Set(
+      (
+        db.prepare('SELECT community_id FROM members WHERE user_id = ?').all(userId) as {
+          community_id: string;
+        }[]
+      ).map((r) => r.community_id),
+    );
+    for (const [communityId, byChannel] of this.voice) {
+      if (!myCommunities.has(communityId)) continue;
+      for (const [channelId, users] of byChannel) {
+        this.sendToUser(userId, {
+          type: 'voice:update',
+          community_id: communityId,
+          channel_id: channelId,
+          participants: Array.from(users.entries()).map(([user_id, nick]) => ({ user_id, nick })),
+        });
       }
     }
   }

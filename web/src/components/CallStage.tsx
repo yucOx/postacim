@@ -59,6 +59,7 @@ function ShareAudio({ volume, muted, activeIds }: { volume: number; muted: boole
   const tracks = useTracks([Track.Source.ScreenShareAudio], { onlySubscribed: true });
   const masterVol = useVoiceStore((s) => s.volume);
   const deafened = useVoiceStore((s) => s.deafened);
+  const vol = deafened || muted ? 0 : masterVol * volume;
 
   // teşhis: yayın sesinin gelip gelmediğini konsola doğrudur (gelen mesaj
   // yoksa sorun gönderimde, kayıt varsa alıcı tarafta)
@@ -71,25 +72,62 @@ function ShareAudio({ volume, muted, activeIds }: { volume: number; muted: boole
       '| muted:',
       muted,
       '| ses:',
-      deafened || muted ? 0 : masterVol * volume,
+      vol,
     );
-  }, [tracks, activeIds, muted, deafened, masterVol, volume]);
+  }, [tracks, activeIds, muted, deafened, vol]);
 
   return (
     <>
       {tracks
         .filter((t) => !t.participant.isLocal && activeIds.includes(t.participant.identity))
         .map((t) => (
-          <AudioTrack
+          <StreamAudioEl
             key={t.participant.identity}
             trackRef={t}
-            volume={deafened || muted ? 0 : masterVol * volume}
+            volume={Math.max(0, Math.min(1, vol))}
             muted={deafened || muted}
-            className="hidden"
           />
         ))}
     </>
   );
+}
+
+/** yayın ses elementi — LiveKit'in AudioTrack/gain zincirini BYPASS eder:
+ *  track'i doğrudan gizli bir <audio>'ya bağlar, sesi element.volume ile
+ *  verir. LiveKit setVolume'ü WebAudio gain düğümü üzerinden dolambaçlı ve
+ *  bazı kurulumlarda etkisizdi; element.volume DOM garantili çalışır. */
+function StreamAudioEl({
+  trackRef,
+  volume,
+  muted,
+}: {
+  trackRef: TrackReference;
+  volume: number;
+  muted: boolean;
+}): React.ReactNode {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const track =
+      trackRef.publication?.track ??
+      trackRef.participant.getTrackPublication(Track.Source.ScreenShareAudio)?.audioTrack;
+    if (!track) return;
+    el.srcObject = new MediaStream([track.mediaStreamTrack]);
+    void el.play().catch(() => {
+      // autoplay — izleme bir tıkla başlar, gesture vardır; olmazsa toast/hint var
+    });
+    return () => {
+      el.srcObject = null;
+    };
+  }, [trackRef]);
+  useEffect(() => {
+    if (ref.current) ref.current.volume = volume;
+  }, [volume]);
+  useEffect(() => {
+    if (ref.current) ref.current.muted = muted;
+  }, [muted]);
+  return <audio ref={ref} autoPlay className="hidden" />;
 }
 
 function MuteBadgeInner({ participant }: { participant: Participant }): React.ReactNode {
@@ -1062,6 +1100,10 @@ export default function CallStage({
                           onChange={(e) => {
                             setShareVolume(Number(e.target.value) / 100);
                             if (shareMuted) toggleShareMuted();
+                          }}
+                          // dolu kısım lamba, kalan kısım koyu — Discord slider görünümü
+                          style={{
+                            background: `linear-gradient(to right, var(--color-lamp-400) ${shareMuted ? 0 : Math.round(shareVolume * 100)}%, var(--color-night-700) ${shareMuted ? 0 : Math.round(shareVolume * 100)}%)`,
                           }}
                           className="vol-range w-24"
                           aria-label={t('stream.volLabel')}
