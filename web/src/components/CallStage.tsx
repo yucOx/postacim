@@ -3,7 +3,7 @@ import { ParticipantTile, useParticipants, useTracks, AudioTrack, useIsMuted } f
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
 import type { TrackReference } from '@livekit/components-react';
-import { MicOff, PictureInPicture2, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
+import { Maximize2, MicOff, PictureInPicture2, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { nickFor } from '../lib/nick';
 import { useT } from '../i18n/I18nProvider';
 import { useVoiceStore } from '../state/voiceStore';
@@ -228,6 +228,7 @@ function VideoFit({
   aspect,
   children,
   onClick,
+  innerRef,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -236,6 +237,9 @@ function VideoFit({
   aspect: number | null;
   children?: React.ReactNode;
   onClick?: () => void;
+  /** görüntü dikdörtgeni elementi — tekerlek dinleyicisi buraya takılır
+   *  (pointer olayları bu div'i hedefler, kardeş katmanlara inmez) */
+  innerRef?: React.Ref<HTMLDivElement>;
   onPointerDown?: (e: React.PointerEvent) => void;
   onPointerMove?: (e: React.PointerEvent) => void;
   onPointerUp?: (e: React.PointerEvent) => void;
@@ -245,6 +249,7 @@ function VideoFit({
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
       <div
+        ref={innerRef}
         onClick={onClick}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -369,14 +374,22 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [fill, setFill] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const fitRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ sx: number; sy: number; bx: number; by: number; moved: boolean } | null>(null);
   const suppressClick = useRef(false);
 
-  // wheel zoom — passive:false şart, aksi hâlde sayfa kayar ve preventDefault yok sayılır
+  const resetView = (): void => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  // wheel zoom — passive:false şart, aksi hâlde sayfa kayar ve preventDefault
+  // yok sayılır. İKİ elemente takılır: VideoFit'in görüntü dikdörtgeni (pointer
+  // olayları orayı hedefler, kardeş katmanlar event'i görmez) + tile sarmalayıcı
+  // (letterbox bantları + BROWSER TAM EKRAN modu — fullscreen elementinin
+  // alt ağacında yalnız sarmalayıcı render edilir)
   useEffect(() => {
     if (!interactive) return;
-    const el = wrapRef.current;
-    if (!el) return;
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault();
       e.stopPropagation();
@@ -386,9 +399,35 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
         return next;
       });
     };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    const onDbl = (e: Event): void => {
+      e.preventDefault();
+      resetView();
+    };
+    const els = [fitRef.current, wrapRef.current].filter((el): el is HTMLDivElement => !!el);
+    for (const el of els) {
+      el.addEventListener('wheel', onWheel, { passive: false });
+      el.addEventListener('dblclick', onDbl);
+    }
+    return () => {
+      for (const el of els) {
+        el.removeEventListener('wheel', onWheel);
+        el.removeEventListener('dblclick', onDbl);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interactive]);
+
+  const enterFullscreen = (): void => {
+    const el = wrapRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+      return;
+    }
+    void el.requestFullscreen().catch(() => {
+      // izin/red — yoksay
+    });
+  };
 
   const onPointerDown = (e: React.PointerEvent): void => {
     if (!interactive || zoom <= 1) return;
@@ -406,11 +445,7 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
   const onPointerUp = (): void => {
     const d = dragRef.current;
     dragRef.current = null;
-    if (d?.moved) suppressClick.current = true; // sürükleme = gezinme, tık sayılmasın
-  };
-  const resetView = (): void => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
+    if (d?.moved) suppressClick.current = true; // sürükleme = gezinme, tık sayılmaz
   };
 
   return (
@@ -435,6 +470,7 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
       </div>
       <VideoFit
         aspect={aspect}
+        innerRef={fitRef}
         onClick={() => {
           if (suppressClick.current) {
             suppressClick.current = false;
@@ -458,8 +494,20 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
         <MuteBadge participant={trackRef.participant} isScreen={isScreen} />
       </VideoFit>
       {interactive && (
-        // sağ üst: sığdır/doldur + yakınlaştırmayı sıfırla (odaklı yayın kontrolleri)
+        // sağ üst: tam ekran + sığdır/doldur + yakınlaştırma sıfırla
         <div className="absolute right-2 top-2 z-10 flex gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              enterFullscreen();
+            }}
+            className="rounded-md border border-night-700 bg-night-950/85 p-1.5 text-paper-300 transition-colors hover:text-paper-100"
+            title={t('stream.fullscreen')}
+            aria-label={t('stream.fullscreen')}
+          >
+            <Maximize2 size={12} />
+          </button>
           <button
             type="button"
             onClick={(e) => {

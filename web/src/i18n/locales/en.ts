@@ -83,6 +83,7 @@ export default {
     fit: 'fit',
     fill: 'fill',
     zoomReset: 'reset zoom',
+    fullscreen: 'fullscreen',
     joinPrompt: 'do you want to join the stream?',
     join: 'join',
     decline: 'cancel',

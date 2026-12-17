@@ -89,6 +89,7 @@ export default {
     fit: 'sığdır',
     fill: 'doldur',
     zoomReset: 'yakınlaştırmayı sıfırla',
+    fullscreen: 'tam ekran',
     joinPrompt: 'yayına katılmak istiyor musun?',
     join: 'katıl',
     decline: 'vazgeç',

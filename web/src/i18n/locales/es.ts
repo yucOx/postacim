@@ -83,6 +83,7 @@ export default {
     fit: 'ajustar',
     fill: 'llenar',
     zoomReset: 'restablecer zoom',
+    fullscreen: 'pantalla completa',
     joinPrompt: '¿quieres unirte a la transmisión?',
     join: 'unirse',
     decline: 'cancelar',
