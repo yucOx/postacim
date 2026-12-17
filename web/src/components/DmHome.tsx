@@ -7,6 +7,8 @@ import KeyFingerprintModal from './KeyFingerprintModal';
 import Modal from './Modal';
 import Avatar from './Avatar';
 import OnlineDot from './OnlineDot';
+import { PigeonMark } from './Brand';
+import { HOW_IT_WORKS_ROUTE } from '../router';
 import { useT } from '../i18n/I18nProvider';
 
 function NewGroupModal({ onClose }: { onClose: () => void }) {
@@ -208,6 +210,35 @@ export default function DmHome() {
 
   const avatar = (label: string, id: string): React.ReactNode => <Avatar userId={id} label={label} size={32} />;
 
+  // boş durum — liste boşken dev alanı dolduran merkezî kompozisyon:
+  // ne burada olacak, neden değerli, tek dokunuşla ilk adım
+  const emptyState = (
+    <div className="flex flex-col items-center gap-3 py-20 text-center">
+      <PigeonMark size={56} className="text-lamp-500" />
+      <p className="font-display text-xl font-bold uppercase tracking-[0.1em] text-paper-100">
+        {t('dmHome.noFriends')}
+      </p>
+      <p className="max-w-sm text-sm text-paper-400">{t('dmHome.noFriendsHint')}</p>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        <button type="button" onClick={() => setTab('add')} className="btn-lamp">
+          <span className="flex items-center gap-1.5">
+            <UserPlus size={14} />
+            {t('dmHome.addFriend')}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            location.hash = HOW_IT_WORKS_ROUTE;
+          }}
+          className="btn-ghost"
+        >
+          {t('how.title')}
+        </button>
+      </div>
+    </div>
+  );
+
   const friendRow = (f: (typeof friends)[number]): React.ReactNode => (
     <div
       key={f.id}
@@ -291,8 +322,9 @@ export default function DmHome() {
           </div>
         )}
 
-        {/* Discord araç çubuğu: sekmeler + sağda grup düğmesi */}
-        <div className="flex items-center gap-1 border-b border-night-700 pb-1">
+        {/* Discord araç çubuğu: solda görünümler, sağda EYLEM çipleri —
+            iki eylem aynı çip dilini konuşur (tek düğme ailesi) */}
+        <div className="flex flex-wrap items-center gap-1 border-b border-night-700 pb-2">
           <TabBtn active={tab === 'online'} onClick={() => setTab('online')} icon={<User size={14} />}>
             {t('dmHome.tabOnline')} {onlineFriends.length > 0 ? `— ${onlineFriends.length}` : ''}
           </TabBtn>
@@ -303,15 +335,26 @@ export default function DmHome() {
             {t('dmHome.tabPending')}
           </TabBtn>
           <div className="flex-1" />
-          <TabBtn active={tab === 'add'} onClick={() => setTab('add')} icon={<UserPlus size={14} />}>
-            {t('dmHome.addFriend')}
-          </TabBtn>
           <button
+            type="button"
+            onClick={() => setTab(tab === 'add' ? 'all' : 'add')}
+            aria-pressed={tab === 'add'}
+            className={`flex items-center gap-1.5 rounded border px-2 py-1.5 text-xs font-semibold uppercase tracking-[0.06em] transition-colors ${
+              tab === 'add'
+                ? 'border-lamp-500/70 bg-night-800 text-paper-50'
+                : 'border-night-700 text-paper-300 hover:border-lamp-500/50 hover:text-lamp-300'
+            }`}
+          >
+            <UserPlus size={14} />
+            <span className="hidden sm:inline">{t('dmHome.addFriend')}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setNewGroup(true)}
-            className="btn-ghost ml-1 !px-2 !py-1.5 !text-xs"
+            className="flex items-center gap-1.5 rounded border border-night-700 px-2 py-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-paper-300 transition-colors hover:border-lamp-500/50 hover:text-lamp-300"
             title={t('dmHome.newGroupTitle')}
           >
-            <Plus size={13} />
+            <Plus size={14} />
             <span className="hidden sm:inline">{t('dmHome.newGroup')}</span>
           </button>
         </div>
@@ -339,7 +382,7 @@ export default function DmHome() {
 
         {tab === 'online' && (
           <section>
-            {friends.length === 0 && <p className="text-sm text-paper-500">{t('dmHome.noFriends')}</p>}
+            {friends.length === 0 && emptyState}
             {friends.length > 0 && onlineFriends.length === 0 && (
               <p className="text-sm text-paper-500">{t('dmHome.emptyOnline')}</p>
             )}
@@ -353,7 +396,7 @@ export default function DmHome() {
 
         {tab === 'all' && (
           <section>
-            {friends.length === 0 && <p className="text-sm text-paper-500">{t('dmHome.noFriends')}</p>}
+            {friends.length === 0 && emptyState}
             {friends.length > 0 && (
               <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
                 {[...friends]

@@ -51,9 +51,9 @@ export function SealMark({
 }
 
 /** small postmark applied to a message the wagon just sealed and sent */
-export function Postmark({ className = '' }: { className?: string }) {
+export function Postmark({ className = '', size = 15 }: { className?: string; size?: number }) {
   return (
-    <svg viewBox="0 0 20 20" width="15" height="15" className={className} aria-hidden="true">
+    <svg viewBox="0 0 20 20" width={size} height={size} className={className} aria-hidden="true">
       <circle cx="10" cy="10" r="8.6" fill="none" stroke="currentColor" strokeWidth="1.3" />
       <circle cx="10" cy="10" r="5.9" fill="none" stroke="currentColor" strokeWidth="0.7" />
       {/* cancellation bars */}

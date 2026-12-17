@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { EyeOff, Fingerprint, Info, KeyRound, ServerOff, ShieldCheck } from 'lucide-react';
+import { Copy, Download, EyeOff, Fingerprint, Info, KeyRound, ServerOff, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '../state/authStore';
 import { generateMnemonic, quizPositions, validateMnemonic } from '../crypto/bip39';
 import { hasDeviceUnlock } from '../crypto/devicekey';
@@ -30,6 +30,9 @@ export default function Login() {
   // widget is remounted (key=attempt) to mint a fresh one for the next try.
   const [tsToken, setTsToken] = useState<string | null>(null);
   const [tsAttempt, setTsAttempt] = useState(0);
+  // kayıt 2. adımının fazı (göster → doğrula → kaydedildi) rota göstergesi
+  // için yukarı kalkar — sol sütun hangi durakta olduğunu bilmeli
+  const [phrasePhase, setPhrasePhase] = useState<'show' | 'quiz' | 'saved'>('show');
   const tsNeeded = turnstileEnabled() && !tsToken;
   const status = useAuthStore((s) => s.status);
   const sessionNick = useAuthStore((s) => s.user?.nick ?? '');
@@ -85,7 +88,10 @@ export default function Login() {
     setBusy(true);
     try {
       if (step === 'login') await login(nick.trim(), password, tsToken ?? undefined);
-      else setStep('phrase'); // phrase screen finishes registration
+      else {
+        setPhrasePhase('show'); // geri dönüp tekrar gelirse ritüel baştan
+        setStep('phrase'); // phrase screen finishes registration
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t('auth.genericError'));
       setTsToken(null); // token consumed server-side — force a fresh challenge
@@ -95,68 +101,120 @@ export default function Login() {
     }
   };
 
+  // kayıt rotası — senet → ifade → damga; adım göstergesi sol sütunda
+  const railState = (n: 1 | 2 | 3): 'done' | 'current' | 'future' => {
+    if (step === 'register') return n === 1 ? 'current' : 'future';
+    if (phrasePhase === 'saved') return 'done';
+    return n === 1 ? 'done' : n === 2 ? 'current' : 'future';
+  };
+
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center gap-10 bg-night-950 px-4 py-10 text-paper-100 lg:flex-row lg:gap-20">
+    <div className="relative flex min-h-screen flex-col items-center justify-center bg-night-950 px-4 py-10 text-paper-100">
       {/* dil seçici — giriş ekranında daima erişilebilir (sağ üst köşe) */}
       <div className="absolute right-3 top-3 z-20">
         <LocalePicker variant="full" />
       </div>
-      {step === 'phrase' ? (
-        <PhraseStep
-          nick={nick.trim()}
-          password={password}
-          tsToken={tsToken}
-          clearTsToken={() => setTsToken(null)}
-          onBack={() => setStep('register')}
-        />
-      ) : step === 'forgot' ? (
-        <ForgotStep onBack={() => setStep('login')} />
-      ) : (
-        <>
-          {/* vagon kapısı — the brand face; the promise in plain words */}
-          <div className="flex max-w-md flex-col items-center text-center lg:items-start lg:text-left">
-            <div className="text-brass-400">
-              <SealMark size={128} />
-            </div>
-            <h1 className="mt-4 font-display text-6xl font-bold uppercase tracking-[0.08em] text-paper-50">
-              postacim
-            </h1>
-            <p className="mt-2 max-w-xs text-sm text-paper-500">
-              {t('auth.tagline')}
-            </p>
-            <ul className="mt-6 flex flex-col gap-2.5 text-sm text-paper-300">
-              <li className="flex items-center gap-2.5">
-                <ShieldCheck size={16} className="shrink-0 text-lamp-500" />
-                {t('auth.featureE2ee')}
-              </li>
-              <li className="flex items-center gap-2.5">
-                <ServerOff size={16} className="shrink-0 text-lamp-500" />
-                {t('auth.featureNoServer')}
-              </li>
-              <li className="flex items-center gap-2.5">
-                <EyeOff size={16} className="shrink-0 text-lamp-500" />
-                {t('auth.featureNoRead')}
-              </li>
-            </ul>
-            <button
-              type="button"
-              onClick={() => {
-                location.hash = HOW_IT_WORKS_ROUTE;
-              }}
-              className="mt-6 flex w-full max-w-xs items-center justify-center gap-2 rounded border border-brass-600/70 bg-night-800/60 px-4 py-2.5 text-sm font-semibold text-lamp-300 transition-colors hover:border-lamp-500/70 hover:bg-lamp-100/40"
-            >
-              <Info size={15} />
-              {t('how.title')}
-            </button>
-          </div>
 
-          {/* posta senedi — the form card, stamped */}
+      <div className="flex w-full max-w-4xl flex-1 flex-col items-center justify-center gap-10 lg:flex-row lg:items-center lg:gap-16">
+        {/* vagon kapısı — marka yüzü; kayıt akışının HER adımında kalır */}
+        <div className="flex max-w-md flex-col items-center text-center lg:items-start lg:text-left">
+          <div className="text-brass-400">
+            <SealMark size={128} />
+          </div>
+          <h1 className="mt-4 font-display text-6xl font-bold uppercase tracking-[0.08em] text-paper-50">
+            postacim
+          </h1>
+          <p className="mt-2 max-w-xs text-sm text-paper-400">
+            {t('auth.tagline')}
+          </p>
+          <ul className="mt-7 flex flex-col gap-3 text-sm text-paper-300">
+            <li className="flex items-center gap-2.5">
+              <ShieldCheck size={16} className="shrink-0 text-lamp-500" />
+              {t('auth.featureE2ee')}
+            </li>
+            <li className="flex items-center gap-2.5">
+              <ServerOff size={16} className="shrink-0 text-lamp-500" />
+              {t('auth.featureNoServer')}
+            </li>
+            <li className="flex items-center gap-2.5">
+              <EyeOff size={16} className="shrink-0 text-lamp-500" />
+              {t('auth.featureNoRead')}
+            </li>
+          </ul>
+
+          {/* kayıt rotası — delgili hat üzerinde üç durak */}
+          {(step === 'register' || step === 'phrase') && (
+            <ol
+              className="mt-7 flex w-full max-w-xs items-center gap-2 font-display text-[10px] font-semibold uppercase tracking-[0.14em]"
+              aria-label={t('auth.stepsAria')}
+            >
+              {([1, 2, 3] as const).map((n) => {
+                const label = n === 1 ? t('auth.stepAccount') : n === 2 ? t('auth.stepPhrase') : t('auth.stepVerify');
+                const state = railState(n);
+                return (
+                  <li key={n} className="contents">
+                    {n > 1 && (
+                      <span
+                        className={`h-px flex-1 border-t border-dashed ${state === 'future' ? 'border-night-600' : 'border-brass-700'}`}
+                        aria-hidden
+                      />
+                    )}
+                    <span
+                      className={`flex items-center gap-1 ${state === 'current' ? 'text-lamp-300' : state === 'done' ? 'text-brass-400' : 'text-paper-500'}`}
+                      aria-current={state === 'current' ? 'step' : undefined}
+                    >
+                      <span
+                        className={`flex h-4 w-4 items-center justify-center rounded-full border text-[9px] tabular-nums ${
+                          state === 'current'
+                            ? 'border-lamp-500 text-lamp-300'
+                            : state === 'done'
+                              ? 'border-brass-500 text-brass-400'
+                              : 'border-night-600 text-paper-500'
+                        }`}
+                      >
+                        {n}
+                      </span>
+                      {label}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              location.hash = HOW_IT_WORKS_ROUTE;
+            }}
+            className="mt-7 flex w-full max-w-xs items-center justify-center gap-2 rounded border border-brass-600/70 bg-night-800/60 px-4 py-2.5 text-sm font-semibold text-lamp-300 transition-colors hover:border-lamp-500/70 hover:bg-lamp-100/40"
+          >
+            <Info size={15} />
+            {t('how.title')}
+          </button>
+        </div>
+
+        {/* posta senedi — adım kartı; içerik adıma göre değişir, kompozisyon sabit */}
+        <div className="flex w-full max-w-105 justify-center">
+          {step === 'phrase' ? (
+            <PhraseStep
+              nick={nick.trim()}
+              password={password}
+              tsToken={tsToken}
+              clearTsToken={() => setTsToken(null)}
+              onBack={() => setStep('register')}
+              phase={phrasePhase}
+              setPhase={setPhrasePhase}
+            />
+          ) : step === 'forgot' ? (
+            <ForgotStep onBack={() => setStep('login')} />
+          ) : (
           <form
             onSubmit={submit}
-            className="relative w-full max-w-88 rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]"
+            className="relative w-full rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]"
           >
-            <div className="animate-stamp absolute -right-3 -top-3 rotate-12 text-lamp-500" aria-hidden>
-              <Postmark />
+            <div className="animate-stamp absolute -right-3 -top-4 rotate-12 text-lamp-500" aria-hidden>
+              <Postmark size={34} />
             </div>
             <div className="mb-5 flex items-center gap-2.5 border-b border-night-700 pb-4">
               <PigeonMark size={22} className="text-lamp-500" />
@@ -264,7 +322,11 @@ export default function Login() {
                     setStep(step === 'login' ? 'register' : 'login');
                     setError(null);
                   }}
-                  className="text-paper-500 transition-colors hover:text-paper-100"
+                  className={
+                    step === 'login'
+                      ? 'font-semibold text-lamp-300 transition-colors hover:text-lamp-100'
+                      : 'text-paper-400 transition-colors hover:text-paper-100'
+                  }
                 >
                   {step === 'login' ? t('auth.switchToRegister') : t('auth.switchToLogin')}
                 </button>
@@ -275,7 +337,7 @@ export default function Login() {
                       setStep('forgot');
                       setError(null);
                     }}
-                    className="flex items-center gap-1 text-xs text-paper-500 transition-colors hover:text-paper-300"
+                    className="flex items-center gap-1 text-xs text-paper-400 transition-colors hover:text-paper-200"
                   >
                     <KeyRound size={12} />
                     {t('auth.forgotBtn')}
@@ -284,9 +346,23 @@ export default function Login() {
               </div>
             </div>
           </form>
-        </>
-      )}
-      <SponsorNote />
+          )}
+        </div>
+      </div>
+
+      {/* ray ağı — gizlilik sözleşmesi ve sponsor; kompozisyonu itmez */}
+      <footer className="mt-8 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-paper-500">
+        <a
+          href="/PRIVACY.md"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline decoration-brass-700 underline-offset-2 transition-colors hover:text-paper-100"
+        >
+          {t('auth.footerPrivacy')}
+        </a>
+        <span aria-hidden>·</span>
+        <SponsorNote />
+      </footer>
     </div>
   );
 }
@@ -337,7 +413,11 @@ function ReauthStep({ nick }: { nick: string }) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-10 bg-night-950 px-4 py-10 text-paper-100">
+    <div className="relative flex min-h-screen flex-col items-center justify-center gap-10 bg-night-950 px-4 py-10 text-paper-100">
+      {/* yeniden kimlik doğrulama ekranında da dil değiştirilebilsin */}
+      <div className="absolute right-3 top-3 z-20">
+        <LocalePicker variant="full" />
+      </div>
       <div className="text-brass-400">
         <SealMark size={96} />
       </div>
@@ -406,16 +486,19 @@ function PhraseStep({
   tsToken,
   clearTsToken,
   onBack,
+  phase,
+  setPhase,
 }: {
   nick: string;
   password: string;
   tsToken: string | null;
   clearTsToken: () => void;
   onBack: () => void;
+  phase: 'show' | 'quiz' | 'saved';
+  setPhase: (p: 'show' | 'quiz' | 'saved') => void;
 }) {
   const { t } = useT();
   const register = useAuthStore((s) => s.register);
-  const [phase, setPhase] = useState<'show' | 'quiz' | 'saved'>('show');
   // generated once, lives only in memory — the phrase never regenerates mid-ritual
   const [words, setWords] = useState<string[] | null>(null);
   useEffect(() => {
@@ -424,8 +507,20 @@ function PhraseStep({
   const [quiz] = useState(() => quizPositions());
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [downloaded, setDownloaded] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const copyWords = (): void => {
+    if (!words) return;
+    try {
+      void navigator.clipboard.writeText(words.join(' '));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // http (localhost dışı) gibi güvenli olmayan bağlamda yok
+    }
+  };
 
   const quizOk =
     !!words &&
@@ -465,9 +560,9 @@ function PhraseStep({
   };
 
   return (
-    <div className="w-full max-w-105 rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]">
+    <div className="w-full rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]">
       <div className="mb-5 flex items-center gap-2.5 border-b border-night-700 pb-4">
-        <KeyRound size={18} className="text-lamp-500" />
+        <KeyRound size={18} className="text-lamp-500" aria-hidden />
         <div>
           <div className="plate !text-sm !tracking-[0.2em] text-paper-100">{t('auth.phraseTitle')}</div>
           <p className="mt-0.5 text-[11px] text-paper-500">
@@ -489,11 +584,24 @@ function PhraseStep({
               </div>
             ))}
           </div>
+          <p className="mt-3 flex items-center gap-1.5 text-[11px] text-paper-400">
+            <EyeOff size={12} className="shrink-0 text-stamp-400" aria-hidden />
+            {t('auth.phraseWarn')}
+          </p>
           <div className="mt-4 flex gap-2">
-            <button onClick={download} className="btn-ghost flex-1">
-              {t('auth.phraseDownload')}
+            <button onClick={copyWords} className="btn-ghost shrink-0 !px-3">
+              <span className="flex items-center gap-1.5">
+                <Copy size={13} />
+                {copied ? t('auth.phraseCopied') : t('auth.phraseCopy')}
+              </span>
             </button>
-            <button onClick={() => setPhase('quiz')} disabled={!words} className="btn-lamp flex-1">
+            <button onClick={download} className="btn-ghost shrink-0 !px-3">
+              <span className="flex items-center gap-1.5">
+                <Download size={13} />
+                {t('auth.phraseDownload')}
+              </span>
+            </button>
+            <button onClick={() => setPhase('quiz')} disabled={!words} className="btn-lamp min-w-0 flex-1">
               {t('auth.phraseSavedContinue')}
             </button>
           </div>
@@ -539,7 +647,7 @@ function PhraseStep({
       {phase === 'saved' && (
         <>
           <div className="rounded-md border border-lamp-600/60 bg-lamp-100/60 p-3 text-sm text-lamp-300">
-            kayıt tamamlanıyor — kurtarma ifaden{' '}
+            {t('auth.phraseSavedPrefix')}{' '}
             <b className="text-paper-100">{downloaded ? t('auth.phraseSavedFile') : t('auth.phraseSavedTyped')}</b>.
           </div>
           {error && (
@@ -601,9 +709,9 @@ function ForgotStep({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <div className="w-full max-w-105 rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]">
+    <div className="w-full rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]">
       <div className="mb-5 flex items-center gap-2.5 border-b border-night-700 pb-4">
-        <KeyRound size={18} className="text-lamp-500" />
+        <KeyRound size={18} className="text-lamp-500" aria-hidden />
         <div>
           <div className="plate !text-sm !tracking-[0.2em] text-paper-100">{t('auth.headerForgot')}</div>
           <p className="mt-0.5 text-[11px] text-paper-500">
