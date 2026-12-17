@@ -24,6 +24,92 @@ import {
 import { sodiumReady } from '../crypto/sodium';
 import { serverMsg } from '../lib/serverMsg';
 
+// --- sekme-içi kilitsiz geri dönüş (F5 çözümü) ---
+// KEK diskte hiç tutulmaz; anahtarlar sekme açıkken ZATEN RAM'de JS-okunur.
+// sessionStorage aynı sekme oturumunun ömrünü yaşar: F5'i karşılar, sekme
+// kapanınca ölür — diske sekme ömrü ötesinde yazılmaz, risk deltası yok
+// denecek kadar küçük. Yeni sekmede hâlâ şifre/passkey sorulur (tab'lar
+// arası paylaşılmaz); oradaki yol cihaz kilidi + needs_password akışı.
+const UNLOCK_KEY = 'pgv_unlock';
+
+interface StashedUser {
+  id: string;
+  nick: string;
+  avatar_updated_at: number | null;
+}
+
+function stashUnlock(s: {
+  user: StashedUser | null;
+  publicKey: Uint8Array | null;
+  privateKey: Uint8Array | null;
+  signPublicKey: Uint8Array | null;
+  signPrivateKey: Uint8Array | null;
+  deviceId: Uint8Array | null;
+  authMaterial: Uint8Array | null;
+}): void {
+  try {
+    if (!s.user || !s.privateKey || !s.publicKey) return;
+    sessionStorage.setItem(
+      UNLOCK_KEY,
+      JSON.stringify({
+        u: s.user,
+        pk: b64(s.publicKey),
+        sk: b64(s.privateKey),
+        spk: s.signPublicKey ? b64(s.signPublicKey) : null,
+        ssk: s.signPrivateKey ? b64(s.signPrivateKey) : null,
+        dev: s.deviceId ? b64(s.deviceId) : null,
+        am: s.authMaterial ? b64(s.authMaterial) : null,
+      }),
+    );
+  } catch {
+    // private mode / kota — sessiz: F5'te şifre sorulur, eski davranış
+  }
+}
+
+function readUnlock(): {
+  user: StashedUser;
+  publicKey: Uint8Array;
+  privateKey: Uint8Array;
+  signPublicKey: Uint8Array | null;
+  signPrivateKey: Uint8Array | null;
+  deviceId: Uint8Array | null;
+  authMaterial: Uint8Array | null;
+} | null {
+  try {
+    const raw = sessionStorage.getItem(UNLOCK_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw) as {
+      u?: StashedUser;
+      pk?: string;
+      sk?: string;
+      spk?: string | null;
+      ssk?: string | null;
+      dev?: string | null;
+      am?: string | null;
+    };
+    if (!o.u || !o.pk || !o.sk) return null;
+    return {
+      user: o.u,
+      publicKey: unb64(o.pk),
+      privateKey: unb64(o.sk),
+      signPublicKey: o.spk ? unb64(o.spk) : null,
+      signPrivateKey: o.ssk ? unb64(o.ssk) : null,
+      deviceId: o.dev ? unb64(o.dev) : null,
+      authMaterial: o.am ? unb64(o.am) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearUnlock(): void {
+  try {
+    sessionStorage.removeItem(UNLOCK_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 // shared tail of login / reauthenticate / restore: unwrap key_blob under the
 // fresh KEK. A wrong password throws here, before any authed state is set.
 function authedPatch(user: AuthedUser, kek: Uint8Array, am: Uint8Array | null) {
@@ -181,6 +267,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       kek,
       authMaterial,
     });
+    stashUnlock(get());
   },
 
   ensureSignIdentity: async () => {
@@ -222,6 +309,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
     set(authedPatch(res.user, kek, authMaterial));
     await get().ensureSignIdentity();
+    stashUnlock(get());
   },
 
   // passkey ile aç (login ekranı butonu). Cihaz blob'u çözülünce iki yol:
@@ -236,6 +324,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const me = await api<{ user: AuthedUser }>('/auth/me');
       set(deviceAuthedPatch(me.user, u));
       await get().ensureSignIdentity();
+      stashUnlock(get());
       return true;
     }
     const res = await api<{ token: string; user: AuthedUser }>('/auth/login', {
@@ -248,6 +337,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
     set(deviceAuthedPatch(res.user, u));
     await get().ensureSignIdentity();
+    stashUnlock(get());
     return true;
   },
 
@@ -285,6 +375,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const me = await api<{ user: AuthedUser }>('/auth/me');
     set(authedPatch(me.user, kek, authMaterial));
     await get().ensureSignIdentity();
+    stashUnlock(get());
   },
 
   // Password change re-wraps the identity blob under the new KEK. Channel keys
@@ -315,6 +406,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       },
     });
     set({ kek: next.kek, authMaterial: next.authMaterial });
+    stashUnlock(get());
     // cihaz kilidi kaydındaki eski auth_material ölür — varsa yeniden sar
     await refreshDeviceUnlockAm(browserWebAuthn, b64(next.authMaterial));
   },
@@ -390,6 +482,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       kek: next.kek,
       authMaterial: next.authMaterial,
     });
+    stashUnlock(get());
     // v1 kurtarma blob'u imza anahtarını taşımaz → yeni imza kimliği üretilip
     // yayınlanır (deftere yeni satır düşer — key değişimi kanıtlı)
     await get().ensureSignIdentity();
@@ -400,7 +493,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     // cihaz kilidi kaydı bilinçli olarak kalır — login ekranındaki passkey
-    // butonu ona bağlı; RAM'deki anahtarlar temizlenir
+    // butonu ona bağlı; RAM'deki anahtarlar + sekme önbelleği temizlenir
+    clearUnlock();
     set({
       status: 'anonymous',
       user: null,
@@ -416,6 +510,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   // oturum zaten ölü — sunucuya logout isteği anlamsız; RAM temizliği yeter
   expireSession: () => {
+    clearUnlock();
     set({
       status: 'anonymous',
       user: null,
@@ -429,15 +524,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
-  // The KEK never persists — a JS-readable copy would let a single XSS unwrap
-  // the identity key. The httpOnly session cookie does outlive the tab, so
-  // restore consults /auth/me: anonymous → login, KEK still in memory → in,
-  // cookie alive without a KEK (reload) → password reprompt (needs_password).
+  // The KEK never persists to disk — a JS-readable long-lived copy would let a
+  // single XSS unwrap the identity key beyond the tab's life. The session
+  // cookie does outlive the tab, so restore consults /auth/me: anonymous →
+  // login, KEK still in memory → in, else sekme-içi önbellek (sessionStorage —
+  // F5'i karşılar, sekme kapanınca ölür; RAM ile aynı maruziyet sınıfı),
+  // then passkey (cihaz kilidi), last resort → password reprompt
+  // (needs_password). Cookie farklı bir hesaba aitse önbellek yok sayılır.
   restore: async () => {
+    const cached = readUnlock();
     let me: { user: AuthedUser };
     try {
       me = await api<{ user: AuthedUser }>('/auth/me');
     } catch {
+      clearUnlock();
       set({ status: 'anonymous' });
       return;
     }
@@ -445,6 +545,29 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (kek) {
       await sodiumReady;
       set(authedPatch(me.user, kek, authMaterial));
+      await get().ensureSignIdentity();
+      stashUnlock(get());
+      return;
+    }
+    // F5 / yenileme: sekme-içi önbellek canlıysa (cookie aynı hesaba ait)
+    // şifre/passkey sormadan gir — cihazAuthedPatch ile aynı şekil (kek null)
+    if (cached && cached.user.id === me.user.id) {
+      set({
+        status: 'authed',
+        user: {
+          id: me.user.id,
+          nick: me.user.nick,
+          avatar_updated_at: me.user.avatar_updated_at ?? null,
+        },
+        publicKey: cached.publicKey,
+        privateKey: cached.privateKey,
+        signPublicKey: cached.signPublicKey,
+        signPrivateKey: cached.signPrivateKey,
+        deviceId: cached.deviceId,
+        kek: null,
+        authMaterial: cached.authMaterial,
+      });
+      // eski stash'te imza anahtarı yoksa üretilip yayınlanır (kek'siz yol)
       await get().ensureSignIdentity();
       return;
     }
@@ -456,6 +579,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (u) {
       set(deviceAuthedPatch(me.user, u));
       await get().ensureSignIdentity();
+      stashUnlock(get());
       return;
     }
     set({

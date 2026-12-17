@@ -6,6 +6,14 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+### Değişen
+
+- **F5'te oturum düşmüyor**: yenilemede artık şifre sorulmaz — kimlik
+  anahtarları sekme-içi önbellekte (sessionStorage) tutulur; F5'i yaşar,
+  sekme kapanınca ölür, diske sekme ömrü ötesinde yazılmaz (KEK diskte
+  hâlâ hiç tutulmaz). Yeni sekmede hâlâ şifre/passkey sorulur; cihaz
+  kilidi (passkey) kurulduysa oradaki akış önce çalışır
+
 ### Eklenen
 
 - **Aktiflik (presence)**: kim bağlı, kim değil — arkadaş listesinde ve
