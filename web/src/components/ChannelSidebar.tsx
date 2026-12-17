@@ -52,7 +52,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
       setName('');
       onNavigate?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'hata');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }

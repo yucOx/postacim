@@ -103,8 +103,8 @@ export default function CallView({
         <button
           onClick={() => void toggleFullscreen()}
           className="btn-ghost !px-2 !py-1"
-          title={isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
-          aria-label={isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
+          title={isFullscreen ? t('call.fullscreenExit') : t('call.fullscreenEnter')}
+          aria-label={isFullscreen ? t('call.fullscreenExit') : t('call.fullscreenEnter')}
         >
           {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
         </button>

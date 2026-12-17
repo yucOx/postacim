@@ -8,6 +8,16 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ### Eklenen
 
+- **UI denetimi 2. paket (i18n + odak yönetimi)**: bileşenlere gömülü 15+
+  sabit Türkçe metin 5 dile taşındı (tam ekran etiketleri, PiP pencere
+  büyüt/küçült, "sen", cihaz bağlama açıklaması, hata/yedek metinleri —
+  yeni `common` bölümü). Gelen arama örtüsüne Modal deseninde odak
+  yönetimi: açılışta kabul düğmesine odak, Tab panelde kalır, kapanınca
+  eski odağa dönüş (Escape bilinçli olarak reddetmez). Mobil gezinme
+  çekmecesine Escape + odak tuzağı + `role="dialog"`. Ses kaydırıcısı
+  artık yalnız hover'da değil odaklanınca da açılıyor; ekran paylaş
+  düğmesinin aria-label'ı title ile aynı koşullu metne bağlandı
+
 - **Auth yüzeyi yeniden kompozisyonu**: marka sütunu ("vagon kapısı")
   kayıt akışının her adımında kalır; blok artık ekranda merkezli
   (sola kayma bitti). Kayıt rotası göstergesi: **1 senet · 2 ifade ·

@@ -53,7 +53,7 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
       else await enrollDeviceUnlock();
       setDeviceActive(!deviceActive);
     } catch (err) {
-      setDeviceError(err instanceof Error ? err.message : 'işlem başarısız');
+      setDeviceError(err instanceof Error ? err.message : t('common.failed'));
     } finally {
       setDeviceBusy(false);
     }

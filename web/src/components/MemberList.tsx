@@ -60,7 +60,7 @@ export default function MemberList() {
       setAdding(false);
       setNick('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'hata');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -70,7 +70,7 @@ export default function MemberList() {
     try {
       await fn();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'işlem başarısız');
+      toast.error(err instanceof Error ? err.message : t('common.failed'));
     } finally {
       setPendingAct(null);
     }

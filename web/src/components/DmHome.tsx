@@ -37,7 +37,7 @@ function NewGroupModal({ onClose }: { onClose: () => void }) {
       await createGroupDm(name.trim(), [...picked]);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'hata');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -202,7 +202,7 @@ export default function DmHome() {
       setMsg(t('dmHome.requestSent', { nick }));
       setNick('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'hata');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }

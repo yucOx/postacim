@@ -164,7 +164,7 @@ export default function CallControls({
         onClick={() => (screenOn ? void toggleScreen() : setScreenPrompt(true))}
         className={round(screenOn)}
         title={screenOn ? t('call.shareStop') : t('call.shareStart')}
-        aria-label={t('call.shareStart')}
+        aria-label={screenOn ? t('call.shareStop') : t('call.shareStart')}
         aria-pressed={screenOn}
       >
         <MonitorUp size={18} />
@@ -173,6 +173,11 @@ export default function CallControls({
         className="relative flex items-center"
         onMouseEnter={() => setShowVolumeSlider(true)}
         onMouseLeave={() => setShowVolumeSlider(false)}
+        onFocusCapture={() => setShowVolumeSlider(true)}
+        onBlurCapture={(e) => {
+          // odak blok dışına çıkarsa kaydırıcıyı kapat — klavyeyle de açılır
+          if (!e.currentTarget.contains(e.relatedTarget)) setShowVolumeSlider(false);
+        }}
       >
         <button
           type="button"
@@ -215,8 +220,8 @@ export default function CallControls({
         type="button"
         onClick={() => void toggleFullscreen()}
         className={round(true)}
-        title={isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
-        aria-label={isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
+        title={isFullscreen ? t('call.fullscreenExit') : t('call.fullscreenEnter')}
+        aria-label={isFullscreen ? t('call.fullscreenExit') : t('call.fullscreenEnter')}
       >
         {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
       </button>

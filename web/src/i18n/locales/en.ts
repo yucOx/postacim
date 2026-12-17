@@ -1,6 +1,13 @@
 export default {
+  common: {
+    error: 'error',
+    failed: 'action failed',
+    ok: 'ok',
+  },
   call: {
     verifiedSender: 'sender identity verified (Ed25519)',
+    fullscreenExit: 'exit full screen',
+    fullscreenEnter: 'full screen',
     micOn: 'mute microphone',
     micOff: 'unmute microphone',
     camOn: 'turn camera off',
@@ -120,6 +127,9 @@ export default {
   },
   pip: {
     maximize: 'enlarge',
+    shrink: 'shrink window',
+    expand: 'enlarge window',
+    you: 'you',
     maximizeAria: 'enlarge call',
     popout: 'float on top of everything',
     popoutAria: 'float the call on top of everything',
@@ -146,6 +156,7 @@ export default {
     sealText: 'POSTACIM · END TO END · ',
   },
   shell: {
+    drawerLabel: 'navigation drawer',
     menu: 'menu',
     profile: 'profile',
     notifSettings: 'notification settings',
@@ -228,6 +239,7 @@ export default {
       linkedAt: 'linked {when}',
       noDevices: 'no devices found',
       linkBtn: 'link a new device',
+      linkIntro: 'Starts a new account link on this device. Your other device must already be signed in to this account.',
       linkInProgress: 'linking…',
       linkRequestTitle: 'Link request',
       linkRequestBody: 'a new device wants to join: {name}',

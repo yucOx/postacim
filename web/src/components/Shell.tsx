@@ -32,6 +32,7 @@ import { useTypingStore } from '../state/typingStore';
 import { useUnreadStore, unreadCount } from '../state/unreadStore';
 import { useSettingsStore } from '../state/settingsStore';
 import { useT } from '../i18n/I18nProvider';
+import { hasOpenModal } from './Modal';
 import { useVoiceStore } from '../state/voiceStore';
 import { useSecurityStore } from '../state/securityStore';
 import { readRoute } from '../router';
@@ -64,6 +65,43 @@ export default function Shell() {
   const [settingsModal, setSettingsModal] = useState(false);
   const [deviceOffer, setDeviceOffer] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  // mobil drawer: açılınca panele odak, Tab panelde kalır, Escape kapatır —
+  // modal/gelen arama katmanları üstteyse drawer Escape'i yutamaz (Modal deseni)
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!navOpen) return;
+    const panel = drawerRef.current;
+    if (!panel) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
+    panel.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        if (hasOpenModal() || document.querySelector('[data-incoming-call]')) return;
+        e.stopPropagation();
+        setNavOpen(false);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const focusables = panel.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"]):not(:disabled)',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (prevFocus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
+    };
+  }, [navOpen]);
   const loaded = useAppStore((s) => s.loaded);
   const loadBootstrap = useAppStore((s) => s.loadBootstrap);
   const wireEvents = useAppStore((s) => s.wireEvents);
@@ -382,8 +420,15 @@ export default function Shell() {
       {/* mobile drawer — rail + channels as one pull-out sorting tray */}
       {navOpen && (
         <div className="fixed inset-0 z-40 lg:hidden" role="presentation">
-          <div className="absolute inset-0 bg-night-950/80" onClick={closeNav} />
-          <div className="absolute inset-y-0 left-0 flex animate-seal-in border-r border-brass-700/70 bg-night-900 shadow-[0_0_60px_rgba(0,0,0,0.7)]">
+          <div className="absolute inset-0 bg-night-950/80" onClick={closeNav} aria-hidden />
+          <div
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('shell.drawerLabel')}
+            tabIndex={-1}
+            className="absolute inset-y-0 left-0 flex animate-seal-in border-r border-brass-700/70 bg-night-900 shadow-[0_0_60px_rgba(0,0,0,0.7)] outline-none"
+          >
             <ServerRail onNavigate={closeNav} onOpenSettings={() => { closeNav(); setSettingsModal(true); }} />
             {view === 'community' && <ChannelSidebar onNavigate={closeNav} />}
             {view === 'dm' && <DmSidebar onNavigate={closeNav} />}

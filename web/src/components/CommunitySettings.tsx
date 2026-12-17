@@ -232,7 +232,7 @@ function InvitesTab({ communityId }: { communityId: string }) {
       setFreshLink(link);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'hata');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -414,7 +414,7 @@ function PasswordTab({ communityId }: { communityId: string }) {
       setPw('');
       setPw2('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'hata');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }

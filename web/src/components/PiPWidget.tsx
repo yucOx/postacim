@@ -180,8 +180,8 @@ export default function PiPWidget(): React.ReactNode {
         <button
           onClick={toggleExpanded}
           className="rounded p-1 text-paper-400 transition-colors hover:bg-night-800 hover:text-paper-100"
-          title={expanded ? 'Pencereyi küçült (310px)' : 'Pencereyi büyüt (460px)'}
-          aria-label={expanded ? 'Pencereyi küçült' : 'Pencereyi büyüt'}
+          title={expanded ? t('pip.shrink') : t('pip.expand')}
+          aria-label={expanded ? t('pip.shrink') : t('pip.expand')}
         >
           {expanded ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
         </button>
@@ -231,6 +231,7 @@ export default function PiPWidget(): React.ReactNode {
  *  CallPopout da kullanır — className verilirse yükseklik onunla ezilir.
  */
 export function PiPStage({ expanded, className }: { expanded?: boolean; className?: string }): React.ReactNode {
+  const { t } = useT();
   const tracks = useTracks([Track.Source.Camera, Track.Source.ScreenShare], {
     onlySubscribed: false,
   });
@@ -292,7 +293,7 @@ export function PiPStage({ expanded, className }: { expanded?: boolean; classNam
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center bg-night-850">
             {user && <Avatar userId={user.id} label={user.nick} size={expanded ? 32 : 24} srcOverride={user.avatar_updated_at ? undefined : null} />}
-            <span className="font-display text-[8px] uppercase tracking-wider text-paper-400">sen</span>
+            <span className="font-display text-[8px] uppercase tracking-wider text-paper-400">{t('pip.you')}</span>
           </div>
         )}
       </div>

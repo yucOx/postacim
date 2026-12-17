@@ -526,7 +526,7 @@ function PasswordInline({ onBack }: { onBack: () => void }): React.ReactNode {
       await changePassword(oldPw, newPw);
       setDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'hata');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -897,9 +897,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
     return (
       <Modal title={t('settings.devices.linkBtn')} onClose={onClose}>
         <div className="flex w-80 flex-col gap-3 text-sm text-paper-200">
-          <p className="text-[11px] text-paper-500">
-            Bu cihazda yeni bir hesap bağlantısı başlatılır. Diğer cihazınızda bu hesap zaten açık olmalı.
-          </p>
+          <p className="text-[11px] text-paper-500">{t('settings.devices.linkIntro')}</p>
           <button onClick={() => void start()} className="btn-lamp">{t('settings.devices.linkBtn')}</button>
           <button onClick={onClose} className="btn-ghost">{t('settings.devices.linkDecline')}</button>
         </div>
@@ -920,7 +918,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
       <Modal title={t('settings.devices.linkApprovedTitle')} onClose={onClose}>
         <div className="flex w-80 flex-col gap-3 text-sm text-paper-200">
           <p className="text-lamp-300">{t('settings.devices.linkApprovedBody', { name: 'new device' })}</p>
-          <button onClick={onClose} className="btn-lamp">OK</button>
+          <button onClick={onClose} className="btn-lamp">{t('common.ok')}</button>
         </div>
       </Modal>
     );

@@ -1,6 +1,13 @@
 export default {
+  common: {
+    error: 'Fehler',
+    failed: 'Aktion fehlgeschlagen',
+    ok: 'ok',
+  },
   call: {
     verifiedSender: 'absenderidentität verifiziert (Ed25519)',
+    fullscreenExit: 'Vollbild verlassen',
+    fullscreenEnter: 'Vollbild',
     micOn: 'Mikrofon stummschalten',
     micOff: 'Mikrofon einschalten',
     camOn: 'Kamera ausschalten',
@@ -120,6 +127,9 @@ export default {
   },
   pip: {
     maximize: 'vergrößern',
+    shrink: 'Fenster verkleinern',
+    expand: 'Fenster vergrößern',
+    you: 'du',
     maximizeAria: 'anruf vergrößern',
     popout: 'über allem schweben',
     popoutAria: 'anruf über allem schweben lassen',
@@ -146,6 +156,7 @@ export default {
     sealText: 'POSTACIM · ENDE ZU ENDE · ',
   },
   shell: {
+    drawerLabel: 'Navigationsleiste',
     menu: 'menü',
     profile: 'profil',
     notifSettings: 'benachrichtigungseinstellungen',
@@ -223,6 +234,7 @@ export default {
       linkedAt: 'verbunden am {when}',
       noDevices: 'keine Geräte gefunden',
       linkBtn: 'neues Gerät verbinden',
+      linkIntro: 'Startet eine neue Konto-Verknüpfung auf diesem Gerät. Auf deinem anderen Gerät muss dieses Konto bereits offen sein.',
       linkInProgress: 'verbinden…',
       linkRequestTitle: 'Verbindungsanfrage',
       linkRequestBody: 'ein neues Gerät möchte beitreten: {name}',

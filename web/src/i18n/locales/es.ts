@@ -1,6 +1,13 @@
 export default {
+  common: {
+    error: 'error',
+    failed: 'acción fallida',
+    ok: 'vale',
+  },
   call: {
     verifiedSender: 'identidad del emisor verificada (Ed25519)',
+    fullscreenExit: 'salir de pantalla completa',
+    fullscreenEnter: 'pantalla completa',
     micOn: 'silenciar micrófono',
     micOff: 'activar micrófono',
     camOn: 'apagar cámara',
@@ -120,6 +127,9 @@ export default {
   },
   pip: {
     maximize: 'ampliar',
+    shrink: 'reducir ventana',
+    expand: 'ampliar ventana',
+    you: 'tú',
     maximizeAria: 'ampliar llamada',
     popout: 'flotar sobre todo',
     popoutAria: 'flotar la llamada sobre todo',
@@ -146,6 +156,7 @@ export default {
     sealText: 'POSTACIM · EXTREMO A EXTREMO · ',
   },
   shell: {
+    drawerLabel: 'cajón de navegación',
     menu: 'menú',
     profile: 'perfil',
     notifSettings: 'ajustes de notificaciones',
@@ -223,6 +234,7 @@ export default {
       linkedAt: 'vinculado el {when}',
       noDevices: 'no se encontraron dispositivos',
       linkBtn: 'vincular nuevo dispositivo',
+      linkIntro: 'Inicia un nuevo vínculo de cuenta en este dispositivo. Tu otro dispositivo ya debe tener esta cuenta abierta.',
       linkInProgress: 'vinculando…',
       linkRequestTitle: 'Solicitud de vinculación',
       linkRequestBody: 'un nuevo dispositivo quiere unirse: {name}',

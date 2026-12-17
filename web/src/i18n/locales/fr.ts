@@ -1,6 +1,13 @@
 export default {
+  common: {
+    error: 'erreur',
+    failed: 'échec de l action',
+    ok: 'ok',
+  },
   call: {
     verifiedSender: 'identité de l émetteur vérifiée (Ed25519)',
+    fullscreenExit: 'quitter le plein écran',
+    fullscreenEnter: 'plein écran',
     micOn: 'couper le micro',
     micOff: 'activer le micro',
     camOn: 'éteindre la caméra',
@@ -120,6 +127,9 @@ export default {
   },
   pip: {
     maximize: 'agrandir',
+    shrink: 'réduire la fenêtre',
+    expand: 'agrandir la fenêtre',
+    you: 'toi',
     maximizeAria: 'agrandir l appel',
     popout: 'flotter au-dessus de tout',
     popoutAria: 'faire flotter l appel au-dessus de tout',
@@ -146,6 +156,7 @@ export default {
     sealText: 'POSTACIM · DE BOUT EN BOUT · ',
   },
   shell: {
+    drawerLabel: 'tiroir de navigation',
     menu: 'menu',
     profile: 'profil',
     notifSettings: 'paramètres de notifications',
@@ -223,6 +234,7 @@ export default {
       linkedAt: 'lié le {when}',
       noDevices: 'aucun appareil trouvé',
       linkBtn: 'lier un nouvel appareil',
+      linkIntro: 'Démarre une nouvelle liaison de compte sur cet appareil. Ton autre appareil doit déjà avoir ce compte ouvert.',
       linkInProgress: 'liaison…',
       linkRequestTitle: 'Demande de liaison',
       linkRequestBody: 'un nouvel appareil veut rejoindre : {name}',

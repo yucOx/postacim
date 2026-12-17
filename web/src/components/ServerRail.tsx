@@ -179,7 +179,7 @@ export default function ServerRail({
       setName('');
       onNavigate?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'hata');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -458,7 +458,7 @@ export default function ServerRail({
                   setApplyMsg(t('nav.applySent'));
                   setApplyName('');
                 } catch (err) {
-                  setError(err instanceof Error ? err.message : 'hata');
+                  setError(err instanceof Error ? err.message : t('common.error'));
                 } finally {
                   setApplyBusy(false);
                 }

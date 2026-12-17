@@ -1,9 +1,16 @@
 // Türkçe — referans anahtarlar burada. Yeni anahtar = buraya ekle, sonra
 // tüm diğer locale dosyalarına da ekle (TypeScript eksik çeviri uyarısı).
 export default {
+  common: {
+    error: 'hata',
+    failed: 'işlem başarısız',
+    ok: 'tamam',
+  },
   // CallControls (araç çubuğu + yayın diyaloğu)
   call: {
     verifiedSender: 'yayıncı kimliği doğrulandı (Ed25519)',
+    fullscreenExit: 'tam ekrandan çık',
+    fullscreenEnter: 'tam ekran',
     micOn: 'mikrofonu kapat',
     micOff: 'mikrofonu aç',
     camOn: 'kamerayı kapat',
@@ -127,6 +134,9 @@ export default {
   },
   pip: {
     maximize: 'büyüt',
+    shrink: 'pencereyi küçült',
+    expand: 'pencereyi büyüt',
+    you: 'sen',
     maximizeAria: 'arama büyüt',
     popout: 'her şeyin üstünde aç',
     popoutAria: 'aramayı her şeyin üstünde aç',
@@ -156,6 +166,7 @@ export default {
   },
   // Shell üst başlık + drawer
   shell: {
+    drawerLabel: 'gezinme çekmecesi',
     menu: 'menü',
     profile: 'profil',
     notifSettings: 'bildirim ayarları',
@@ -239,6 +250,7 @@ export default {
       linkedAt: '{when} tarihinde bağlandı',
       noDevices: 'cihaz bulunamadı',
       linkBtn: 'yeni cihaz bağla',
+      linkIntro: 'Bu cihazda yeni bir hesap bağlantısı başlatılır. Diğer cihazınızda bu hesap zaten açık olmalı.',
       linkInProgress: 'bağlanıyor…',
       linkRequestTitle: 'Cihaz bağlama isteği',
       linkRequestBody: 'yeni bir cihaz hesabına katılmak istiyor: {name}',
