@@ -93,6 +93,7 @@ export default {
     sideBySide: 'mostrar en paralelo',
     leaveStream: 'dejar de ver — volver a las cámaras',
     leaveStreamBtn: 'dejar de ver',
+    popoutTitle: 'abrir en ventana',
     unmute: 'activar audio de la transmisión',
     mute: 'silenciar audio de la transmisión',
     volLabel: 'volumen de la transmisión',

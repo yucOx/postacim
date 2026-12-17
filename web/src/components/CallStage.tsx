@@ -3,7 +3,7 @@ import { ParticipantTile, useParticipants, useTracks, AudioTrack, useIsMuted } f
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
 import type { TrackReference } from '@livekit/components-react';
-import { MicOff, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
+import { MicOff, PictureInPicture2, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { nickFor } from '../lib/nick';
 import { useT } from '../i18n/I18nProvider';
 import { useVoiceStore } from '../state/voiceStore';
@@ -543,7 +543,10 @@ export default function CallStage({
   const [joinPrompt, setJoinPrompt] = useState<string | null>(null);
   const liveBadgeBtn = (identity: string): React.ReactNode => {
     const open = joinPrompt === identity;
-    const windowOpen = streamWindowId === identity;
+    // Discord modeli: CANLI İZLE → yayın SAHNEDE büyür (spotlight + odak
+    // düzeni, altta herkes). Ayrı pencere odaklı yayın üzerine küçük
+    // düğmeyle açılır (izlerken sohbet gezmek için).
+    const watching = spotlight === `screen:${identity}`;
     return (
       <div
         onClick={(e) => e.stopPropagation()}
@@ -560,7 +563,7 @@ export default function CallStage({
                 type="button"
                 onClick={() => {
                   setJoinPrompt(null);
-                  setStreamWindowId(identity);
+                  watchScreen(identity);
                 }}
                 className="flex-1 rounded border border-lamp-500/70 bg-lamp-100/60 px-2 py-1 text-[11px] font-semibold text-lamp-300 transition-colors hover:bg-lamp-500 hover:text-night-950"
                 title={t('stream.badgeTitle')}
@@ -579,17 +582,17 @@ export default function CallStage({
           </div>
         ) : (
           // BELİRGİN buton: kameranın üstünde "CANLI — İZLE" — Discord'daki
-          // Go Live rozeti gibi gözüksün, tek tıkla AYRI pencere açsın
+          // Go Live rozeti gibi. Tık: sahneye al (zaten sahnedeyse bırak)
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              // zaten açıksa kapat (aç/kapa), değilse aç
-              setStreamWindowId(streamWindowId === identity ? null : identity);
+              if (watching) unwatch();
+              else watchScreen(identity);
             }}
-            aria-pressed={windowOpen}
+            aria-pressed={watching}
             className={`flex items-center gap-1.5 rounded-md border px-2 py-1 font-display text-[10px] font-semibold uppercase tracking-[0.12em] shadow-[0_4px_14px_-4px_rgba(0,0,0,0.75)] transition-colors ${
-              windowOpen
+              watching
                 ? 'border-lamp-500 bg-lamp-500 text-night-950'
                 : 'border-stamp-500 bg-stamp-500 text-white hover:bg-stamp-400'
             }`}
@@ -1002,17 +1005,32 @@ export default function CallStage({
                   <div className="absolute left-2 top-2 z-10 flex items-center gap-1.5">
                     {focusedVideo.isScreen && focusedVideo.trackRef.participant.isLocal && stopBtn(false)}
                     {focusedVideo.isScreen && !focusedVideo.trackRef.participant.isLocal && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          unwatch();
-                        }}
-                        className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-xs font-semibold text-paper-300 transition-colors hover:text-paper-100"
-                        title={t('stream.leaveStream')}
-                      >
-                        {t('stream.leaveStreamBtn')}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            // Discord "popout": sahne kalır, yayın üstte ayrı pencerede de açılır
+                            setStreamWindowId(focusedVideo.identity);
+                          }}
+                          className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-xs text-paper-300 transition-colors hover:text-paper-100"
+                          title={t('stream.popoutTitle')}
+                          aria-label={t('stream.popoutTitle')}
+                        >
+                          <PictureInPicture2 size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            unwatch();
+                          }}
+                          className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-xs font-semibold text-paper-300 transition-colors hover:text-paper-100"
+                          title={t('stream.leaveStream')}
+                        >
+                          {t('stream.leaveStreamBtn')}
+                        </button>
+                      </>
                     )}
                     {!focusedVideo.trackRef.participant.isLocal && (
                       <div className="flex items-center gap-1.5 rounded-md border border-night-700 bg-night-950/85 px-2 py-1">

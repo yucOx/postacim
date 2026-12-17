@@ -99,6 +99,7 @@ export default {
     sideBySide: 'yan yana göster',
     leaveStream: 'yayını izlemeyi bırak — kameralara dön',
     leaveStreamBtn: 'izlemeyi bırak',
+    popoutTitle: 'pencerede aç',
     unmute: 'yayın sesini aç',
     mute: 'yayın sesini kapat',
     volLabel: 'yayın sesi seviyesi',

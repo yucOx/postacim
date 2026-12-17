@@ -93,6 +93,7 @@ export default {
     sideBySide: 'nebeneinander anzeigen',
     leaveStream: 'beobachten beenden — zurück zu kameras',
     leaveStreamBtn: 'beobachten beenden',
+    popoutTitle: 'im fenster öffnen',
     unmute: 'stream-ton einschalten',
     mute: 'stream-ton stummschalten',
     volLabel: 'stream-lautstärke',

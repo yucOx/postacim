@@ -93,6 +93,7 @@ export default {
     sideBySide: 'afficher côte à côte',
     leaveStream: 'arrêter de regarder — retour aux caméras',
     leaveStreamBtn: 'arrêter de regarder',
+    popoutTitle: 'ouvrir en fenêtre',
     unmute: 'réactiver le son du stream',
     mute: 'couper le son du stream',
     volLabel: 'volume du stream',

@@ -93,6 +93,7 @@ export default {
     sideBySide: 'show side by side',
     leaveStream: 'stop watching — back to cameras',
     leaveStreamBtn: 'stop watching',
+    popoutTitle: 'open in window',
     unmute: 'unmute stream',
     mute: 'mute stream',
     volLabel: 'stream volume',
