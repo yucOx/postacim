@@ -8,6 +8,13 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ### Değişen
 
+- **Tepsidesinde bildirim sesi (Electron istemci)**: pencere tepsiye
+  gizliyken yeni mesaj → zil + OS bildirimi, tıklayınca pencere açılır
+  (Discord mantığı). main tarafı okunmamış sayacı izleyip zili çalar
+  (paplay → shell.beep yedeği); tepsi menüsündeki "Bildirim sesi
+  (tepside)" anahtarıyla kapatılır. Web tarafında gizli+Electron
+  durumunda renderer chime'ı atlanır — çift zil olmasın; tarayıcı
+  davranışı değişmez
 - **F5'te oturum düşmüyor**: yenilemede artık şifre sorulmaz — kimlik
   anahtarları sekme-içi önbellekte (sessionStorage) tutulur; F5'i yaşar,
   sekme kapanınca ölür, diske sekme ömrü ötesinde yazılmaz (KEK diskte
