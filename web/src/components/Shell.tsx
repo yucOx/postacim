@@ -322,7 +322,7 @@ export default function Shell() {
       <div className="flex min-h-0 flex-1">
         {/* desktop rails */}
         <div className="hidden lg:flex">
-          <ServerRail />
+          <ServerRail onOpenSettings={() => setSettingsModal(true)} />
           {view === 'community' && <ChannelSidebar />}
           {view === 'dm' && <DmSidebar />}
         </div>
@@ -377,7 +377,7 @@ export default function Shell() {
         <div className="fixed inset-0 z-40 lg:hidden" role="presentation">
           <div className="absolute inset-0 bg-night-950/80" onClick={closeNav} />
           <div className="absolute inset-y-0 left-0 flex animate-seal-in border-r border-brass-700/70 bg-night-900 shadow-[0_0_60px_rgba(0,0,0,0.7)]">
-            <ServerRail onNavigate={closeNav} />
+            <ServerRail onNavigate={closeNav} onOpenSettings={() => { closeNav(); setSettingsModal(true); }} />
             {view === 'community' && <ChannelSidebar onNavigate={closeNav} />}
             {view === 'dm' && <DmSidebar onNavigate={closeNav} />}
           </div>

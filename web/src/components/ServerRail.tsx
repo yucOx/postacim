@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Plus, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Check, Plus, Settings, X } from 'lucide-react';
 import { api } from '../api/client';
 import { useAppStore } from '../state/appStore';
+import { useAuthStore } from '../state/authStore';
 import { useDmChatStore } from '../state/dmChatStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { unreadCount, useUnreadStore } from '../state/unreadStore';
@@ -43,7 +44,13 @@ const loadHiddenDms = (): string[] => {
   }
 };
 
-export default function ServerRail({ onNavigate }: { onNavigate?: () => void }) {
+export default function ServerRail({
+  onNavigate,
+  onOpenSettings,
+}: {
+  onNavigate?: () => void;
+  onOpenSettings?: () => void;
+}) {
   const { t } = useT();
   const communities = useAppStore((s) => s.communities);
   const activeId = useAppStore((s) => s.activeCommunityId);
@@ -121,6 +128,27 @@ export default function ServerRail({ onNavigate }: { onNavigate?: () => void }) 
   const [applyName, setApplyName] = useState('');
   const [applyMsg, setApplyMsg] = useState<string | null>(null);
   const [applyBusy, setApplyBusy] = useState(false);
+  // --- sol alt kullanıcı alanı (Discord): aktiflik menüsü ---
+  const me = useAuthStore((s) => s.user);
+  const presenceHidden = useAppStore((s) => s.presenceHidden);
+  const setPresenceHidden = useAppStore((s) => s.setPresenceHidden);
+  const [dock, setDock] = useState(false);
+  const dockRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!dock) return;
+    const close = (e: MouseEvent): void => {
+      if (dockRef.current && !dockRef.current.contains(e.target as Node)) setDock(false);
+    };
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setDock(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [dock]);
   // sürükle-bırak sıralama — bilinmeyenler (yeni katılan) en sona düşer
   const [order, setOrder] = useState<string[]>(loadOrder);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -312,6 +340,71 @@ export default function ServerRail({ onNavigate }: { onNavigate?: () => void }) 
       <button onClick={() => setJoining(true)} title={t('nav.joinWithInvite')} className={tag(false)}>
         <ArrowUpRight size={18} />
       </button>
+
+      {/* sol alt kullanıcı alanı (Discord): aktiflik durumu + hızlı menü.
+          Nokta her zaman görünür — amber = bağlı, koyu = görünmez mod. */}
+      <div className="relative mt-auto flex w-full justify-center" ref={dockRef}>
+        {dock && (
+          <div className="absolute bottom-12 left-0 z-50 w-60 rounded-lg border border-night-700 bg-night-900 p-2 shadow-xl">
+            <div className="mb-1 flex items-center gap-2 border-b border-night-700 px-2 pb-2">
+              <span className="relative shrink-0">
+                <Avatar userId={me?.id ?? ''} label={me?.nick ?? '?'} size={30} />
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-night-900 ${
+                    presenceHidden ? 'bg-night-600' : 'bg-lamp-400'
+                  }`}
+                />
+              </span>
+              <span className="flex-1 truncate text-sm font-semibold text-paper-100">{me?.nick}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void setPresenceHidden(false).catch(() => {})}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-paper-300 transition-colors hover:bg-night-800"
+            >
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-lamp-400" aria-hidden />
+              <span className="flex-1">{t('presence.online')}</span>
+              {!presenceHidden && <Check size={13} className="shrink-0 text-lamp-300" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => void setPresenceHidden(true).catch(() => {})}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-paper-300 transition-colors hover:bg-night-800"
+            >
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-night-600" aria-hidden />
+              <span className="flex-1">{t('presence.hidden')}</span>
+              {presenceHidden && <Check size={13} className="shrink-0 text-lamp-300" />}
+            </button>
+            <div className="my-1 border-t border-night-700" />
+            <button
+              type="button"
+              onClick={() => {
+                setDock(false);
+                onOpenSettings?.();
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-paper-300 transition-colors hover:bg-night-800"
+            >
+              <Settings size={14} className="shrink-0 text-paper-500" />
+              <span className="flex-1">{t('nav.settings')}</span>
+            </button>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setDock((v) => !v)}
+          title={me?.nick}
+          aria-label={t('shell.profile')}
+          className={tag(false)}
+        >
+          {me && <Avatar userId={me.id} label={me.nick} size={36} />}
+          <span
+            className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-night-900 ${
+              presenceHidden ? 'bg-night-600' : 'bg-lamp-400'
+            }`}
+            aria-label={presenceHidden ? t('presence.hidden') : t('presence.online')}
+          />
+        </button>
+      </div>
 
       {joining && (
         <Modal title={t('nav.joinSubmit')} onClose={() => setJoining(false)}>
