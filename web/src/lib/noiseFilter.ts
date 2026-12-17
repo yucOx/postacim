@@ -49,6 +49,17 @@ export function createRnnoiseProcessor(): NoiseFilterProcessor {
   const self: NoiseFilterProcessor = {
     name: 'rnnoise-noise-filter',
     async init({ track, audioContext }: AudioProcessorOptions): Promise<void> {
+      // yeniden init koruması: aynı processor örneğiyle her yeni yakalamada
+      // init bir kez daha koşar — eskisi gibi eski kendi bağlamımızı kapatmadan
+      // yeni 48k bağlam açarsak her mute/unmute bir bağlam sızdırır ve Chrome
+      // AudioContext limiti (~6) dolunca mikrofon açılmaz (filtre açıkken)
+      if (ownCtx && ctx) {
+        void ctx.close().catch(() => undefined);
+        ctx = null;
+        ownCtx = false;
+        source = node = dest = null;
+        self.processedTrack = undefined;
+      }
       // Tarayıcının kendi gürültü engelleyicisi (LiveKit varsayılanı:
       // noiseSuppression + voiceIsolation) RNNoise ile ÇİFT işleme yapmasın —
       // ikincisi daha agresif, çift katman sesi "bottle" gibi yapar. Yankı

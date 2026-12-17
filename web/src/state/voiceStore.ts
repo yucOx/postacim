@@ -760,8 +760,15 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
               micOpened = true;
               await applyNoiseFilter(room, get().noiseFilter);
             } catch (err) {
-              // mic permission denied or no mic
-              console.warn('[mic] odaya girerken açılamadı:', err);
+              // seçili cihaz bayat olabilir — varsayılan cihazla bir kez daha dene
+              try {
+                await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(true, undefined);
+                micOpened = true;
+                await applyNoiseFilter(room, get().noiseFilter);
+              } catch (err2) {
+                // mic permission denied or no mic
+                console.warn('[mic] odaya girerken açılamadı:', err2 ?? err);
+              }
             }
             if (seq !== joinSeq) {
               cleanup(room);
@@ -827,11 +834,21 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     const next = !get().micOn;
     try {
       await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(next, next ? withMicDevice() : undefined);
-    } catch (err) {
-      // cihaz gitmiş / izin geri alınmış — sessiz no-op yerine haber ver
-      console.warn('[mic] açılamadı:', err);
-      toast.error(t('call.toggleFail'));
-      return;
+    } catch {
+      // seçili cihaz bayat olabilir (reboot / cihaz değişimi → OverconstrainedError):
+      // sistem varsayılanıyla bir kez daha dene, açılamazsa haber ver
+      if (!next || !useMediaStore.getState().selected.mic) {
+        console.warn('[mic] açılamadı:', new Error('cihaz/izin'));
+        toast.error(t('call.toggleFail'));
+        return;
+      }
+      try {
+        await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(next, undefined);
+      } catch (err2) {
+        console.warn('[mic] açılamadı (varsayılan cihazla da):', err2);
+        toast.error(t('call.toggleFail'));
+        return;
+      }
     }
     // mikrofon yeniden yakalandı (unmute) → filtreyi (yeniden) uygula
     if (next) await applyNoiseFilter(room, get().noiseFilter);
