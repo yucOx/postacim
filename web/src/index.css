@@ -287,3 +287,32 @@ body {
     opacity: 1;
   }
 }
+
+/* yayın ses kaydırıcısı — ince hat + yuvarlak lamba başlı (Discord kapsülü) */
+.vol-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-night-700);
+  cursor: pointer;
+}
+.vol-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 12px;
+  width: 12px;
+  border-radius: 999px;
+  background: var(--color-lamp-400);
+  border: 2px solid var(--color-night-900);
+  transition: transform 0.12s ease;
+}
+.vol-range:hover::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+.vol-range::-moz-range-thumb {
+  height: 12px;
+  width: 12px;
+  border-radius: 999px;
+  background: var(--color-lamp-400);
+  border: 2px solid var(--color-night-900);
+}

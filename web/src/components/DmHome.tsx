@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Key, Plus, X } from 'lucide-react';
+import { Check, Key, MessageSquare, Plus, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useDmChatStore } from '../state/dmChatStore';
 import { unreadCount, useUnreadStore } from '../state/unreadStore';
@@ -229,24 +229,36 @@ export default function DmHome() {
         {incoming.length > 0 && (
           <section>
             <h2 className="plate mb-2">{t('dmHome.incoming')}</h2>
-            {incoming.map((f) => (
-              <div key={f.id} className="flex items-center gap-2 py-1">
-                {avatar(f.nick, f.id)}
-                <span className="flex-1 truncate text-sm text-paper-100">{f.nick}</span>
-                <button onClick={() => void acceptFriend(f.id)} className="btn-ghost !text-xs" title={t('dmHome.acceptTitle')}>
-                  <Check size={13} />
-                  {t('dmHome.accept')}
-                </button>
-                <button
-                  onClick={() => void declineFriend(f.id)}
-                  className="btn-ghost !text-xs hover:!border-stamp-500/70 hover:!text-stamp-400"
-                  title={t('dmHome.declineTitle')}
+            <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
+              {incoming.map((f) => (
+                <div
+                  key={f.id}
+                  className="flex items-center gap-3 border-b border-night-800/60 px-3 py-2 last:border-b-0 hover:bg-night-800/60"
                 >
-                  <X size={13} />
-                  {t('dmHome.decline')}
-                </button>
-              </div>
-            ))}
+                  <span className="relative shrink-0">{avatar(f.nick, f.id)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-paper-100">{f.nick}</span>
+                    <span className="block text-[11px] text-paper-500">{t('dmHome.waiting')}</span>
+                  </span>
+                  <button
+                    onClick={() => void acceptFriend(f.id)}
+                    className="rounded-full border border-lamp-500/60 p-1.5 text-lamp-300 transition-colors hover:bg-lamp-500 hover:text-night-950"
+                    title={t('dmHome.acceptTitle')}
+                    aria-label={t('dmHome.accept')}
+                  >
+                    <Check size={14} />
+                  </button>
+                  <button
+                    onClick={() => void declineFriend(f.id)}
+                    className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-stamp-500/70 hover:bg-stamp-100 hover:text-stamp-400"
+                    title={t('dmHome.declineTitle')}
+                    aria-label={t('dmHome.decline')}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
           </section>
         )}
 
@@ -276,133 +288,168 @@ export default function DmHome() {
           {dms.length === 0 && gdms.length === 0 && (
             <p className="text-sm text-paper-500">{t('dmHome.noConversations')}</p>
           )}
-          {gdms.map((g) => {
-            const unread = unreadCount(g.id, dmMessages[g.id]);
-            return (
-              <button
-                key={g.id}
-                onClick={() => openDmChat(g.id)}
-                className={`flex w-full items-center gap-2 rounded px-1 py-1.5 text-left transition-colors hover:bg-night-800 ${
-                  g.id === activeDmId ? 'bg-night-800' : ''
-                }`}
-              >
-                {avatar(g.name, g.id)}
-                <span className={`flex-1 truncate text-sm ${unread > 0 ? 'font-semibold text-paper-50' : 'text-paper-300'}`}>
-                  {g.name}
-                  <span className="ml-1 text-[10px] text-paper-500">{t('dmHome.groupMembers', { n: g.members.length })}</span>
-                </span>
-                {g.last_message_at && (
-                  <span className="font-mono text-[10px] text-paper-500">{formatTime(g.last_message_at)}</span>
-                )}
-                {unread > 0 && (
-                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-lamp-500 px-1 font-display text-[9px] font-bold text-night-950">
-                    {unread > 99 ? '99+' : unread}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          {dms.map((d) => {
-            const unread = unreadCount(d.id, dmMessages[d.id]);
-            // div instead of button — the row contains the key-icon button (no nested buttons)
-            return (
-              <div
-                key={d.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => openDmChat(d.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    openDmChat(d.id);
-                  }
-                }}
-                className={`flex w-full cursor-pointer items-center gap-2 rounded px-1 py-1.5 text-left transition-colors hover:bg-night-800 ${
-                  d.id === activeDmId ? 'bg-night-800' : ''
-                }`}
-              >
-                <span className="relative shrink-0">
-                  {avatar(d.peer.nick, d.id)}
-                  <OnlineDot online={!!online[d.peer.id]} />
-                </span>
-                <span className={`flex-1 truncate text-sm ${unread > 0 ? 'font-semibold text-paper-50' : 'text-paper-300'}`}>
-                  {d.peer.nick}
-                </span>
-                {d.last_message_at && (
-                  <span className="font-mono text-[10px] text-paper-500">{formatTime(d.last_message_at)}</span>
-                )}
-                {unread > 0 && (
-                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-lamp-500 px-1 font-display text-[9px] font-bold text-night-950">
-                    {unread > 99 ? '99+' : unread}
-                  </span>
-                )}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openFingerprint(d.peer.id, d.peer.nick);
-                  }}
-                  className="relative rounded p-1 text-paper-700 transition-colors hover:text-paper-100"
-                  title={t('dmHome.fingerprint')}
-                  aria-label={t('dmHome.fingerprintOf', { name: d.peer.nick })}
-                >
-                  <Key size={13} />
-                  {keyFlagged[d.peer.id] && (
-                    <span
-                      className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-stamp-500"
-                      aria-label={t('dmHome.keyChanged')}
-                    />
-                  )}
-                </button>
-              </div>
-            );
-          })}
+          {(dms.length > 0 || gdms.length > 0) && (
+            <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
+              {gdms.map((g) => {
+                const unread = unreadCount(g.id, dmMessages[g.id]);
+                return (
+                  <button
+                    key={g.id}
+                    onClick={() => openDmChat(g.id)}
+                    className={`flex w-full items-center gap-3 border-b border-night-800/60 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-night-800/60 ${
+                      g.id === activeDmId ? 'bg-night-800' : ''
+                    }`}
+                  >
+                    {avatar(g.name, g.id)}
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-sm font-medium ${unread > 0 ? 'text-paper-50' : 'text-paper-100'}`}>
+                        {g.name}
+                      </span>
+                      <span className="block text-[11px] text-paper-500">{t('dmHome.groupMembers', { n: g.members.length })}</span>
+                    </span>
+                    {g.last_message_at && (
+                      <span className="font-mono text-[10px] text-paper-500">{formatTime(g.last_message_at)}</span>
+                    )}
+                    {unread > 0 && (
+                      <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-lamp-500 px-1 font-display text-[9px] font-bold text-night-950">
+                        {unread > 99 ? '99+' : unread}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+              {dms.map((d) => {
+                const unread = unreadCount(d.id, dmMessages[d.id]);
+                // div instead of button — the row contains the key-icon button (no nested buttons)
+                return (
+                  <div
+                    key={d.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openDmChat(d.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openDmChat(d.id);
+                      }
+                    }}
+                    className={`group flex w-full cursor-pointer items-center gap-3 border-b border-night-800/60 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-night-800/60 ${
+                      d.id === activeDmId ? 'bg-night-800' : ''
+                    }`}
+                  >
+                    <span className="relative shrink-0">
+                      {avatar(d.peer.nick, d.id)}
+                      <OnlineDot online={!!online[d.peer.id]} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-sm font-medium ${unread > 0 ? 'text-paper-50' : 'text-paper-100'}`}>
+                        {d.peer.nick}
+                      </span>
+                      <span className="block text-[11px] text-paper-500">
+                        {online[d.peer.id] ? t('presence.online') : t('presence.offline')}
+                      </span>
+                    </span>
+                    {d.last_message_at && (
+                      <span className="font-mono text-[10px] text-paper-500">{formatTime(d.last_message_at)}</span>
+                    )}
+                    {unread > 0 && (
+                      <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-lamp-500 px-1 font-display text-[9px] font-bold text-night-950">
+                        {unread > 99 ? '99+' : unread}
+                      </span>
+                    )}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openFingerprint(d.peer.id, d.peer.nick);
+                      }}
+                      className="relative rounded p-1 text-paper-700 opacity-0 transition-colors hover:text-paper-100 group-hover:opacity-100 coarse-opacity"
+                      title={t('dmHome.fingerprint')}
+                      aria-label={t('dmHome.fingerprintOf', { name: d.peer.nick })}
+                    >
+                      <Key size={13} />
+                      {keyFlagged[d.peer.id] && (
+                        <span
+                          className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-stamp-500"
+                          aria-label={t('dmHome.keyChanged')}
+                        />
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         <section>
-          <h2 className="plate mb-2">{t('dmHome.friends')}</h2>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="plate">{t('dmHome.friends')}</h2>
+            {friends.length > 0 && (
+              <span className="font-display text-[10px] uppercase tracking-[0.12em] text-paper-500">
+                {friends.filter((f) => online[f.id]).length}/{friends.length} {t('presence.online')}
+              </span>
+            )}
+          </div>
           {friends.length === 0 && <p className="text-sm text-paper-500">{t('dmHome.noFriends')}</p>}
-          {/* aktiflik: çevrimiçi arkadaşlar üstte, çevrimdışı sönük */}
-          {[...friends]
-            .sort((a, b) => Number(!!online[b.id]) - Number(!!online[a.id]))
-            .map((f) => (
-            <div key={f.id} className="group flex items-center gap-2 rounded px-1 py-1.5 hover:bg-night-800">
-              <span className="relative shrink-0">
-                {avatar(f.nick, f.id)}
-                <OnlineDot online={!!online[f.id]} />
-              </span>
-              <span className={`flex-1 truncate text-sm ${online[f.id] ? 'text-paper-300' : 'text-paper-500'}`}>
-                {f.nick}
-              </span>
-              <button
-                onClick={() => openFingerprint(f.id, f.nick)}
-                className="relative rounded p-1 text-paper-700 transition-colors hover:text-paper-100"
-                title={t('dmHome.fingerprint')}
-                aria-label={t('dmHome.fingerprintOf', { name: f.nick })}
-              >
-                <Key size={13} />
-                {keyFlagged[f.id] && (
-                  <span
-                    className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-stamp-500"
-                    aria-label={t('dmHome.keyChanged')}
-                  />
-                )}
-              </button>
-              <button
-                onClick={() => void openDm(f.id)}
-                className="btn-ghost !py-0.5 !text-xs opacity-0 transition-opacity group-hover:opacity-100 coarse-opacity"
-              >
-                {t('dmHome.message')}
-              </button>
-              <button
-                onClick={() => setUnfriendNick(f.nick)}
-                className="rounded p-1 text-paper-700 opacity-0 transition-opacity hover:text-stamp-400 group-hover:opacity-100 coarse-opacity"
-                title={t('dmHome.unfriendTitle')}
-                aria-label={t('dmHome.unfriendOf', { name: f.nick })}
-              >
-                <X size={13} />
-              </button>
+          {friends.length > 0 && (
+            // Discord listesi: tek kart, satırlar ince ayraçlı; çevrimiçiler
+            // üstte (kararlı sort), çevrimdışı sönük + durum satırı
+            <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
+              {[...friends]
+                .sort((a, b) => Number(!!online[b.id]) - Number(!!online[a.id]))
+                .map((f) => (
+                <div
+                  key={f.id}
+                  className="group flex items-center gap-3 border-b border-night-800/60 px-3 py-2 last:border-b-0 hover:bg-night-800/60"
+                >
+                  <span className="relative shrink-0">
+                    {avatar(f.nick, f.id)}
+                    <OnlineDot online={!!online[f.id]} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate text-sm font-medium ${online[f.id] ? 'text-paper-100' : 'text-paper-500'}`}>
+                      {f.nick}
+                    </span>
+                    <span className="block text-[11px] text-paper-500">
+                      {online[f.id] ? t('presence.online') : t('presence.offline')}
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 coarse-opacity">
+                    <button
+                      onClick={() => void openDm(f.id)}
+                      className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-lamp-500/60 hover:text-lamp-300"
+                      title={t('dmHome.message')}
+                      aria-label={t('dmHome.message')}
+                    >
+                      <MessageSquare size={13} />
+                    </button>
+                    <button
+                      onClick={() => openFingerprint(f.id, f.nick)}
+                      className="relative rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-lamp-500/60 hover:text-lamp-300"
+                      title={t('dmHome.fingerprint')}
+                      aria-label={t('dmHome.fingerprintOf', { name: f.nick })}
+                    >
+                      <Key size={13} />
+                      {keyFlagged[f.id] && (
+                        <span
+                          className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-stamp-500"
+                          aria-label={t('dmHome.keyChanged')}
+                        />
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setUnfriendNick(f.nick)}
+                      className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-stamp-500/70 hover:text-stamp-400"
+                      title={t('dmHome.unfriendTitle')}
+                      aria-label={t('dmHome.unfriendOf', { name: f.nick })}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
+          )}
         </section>
       </div>
 

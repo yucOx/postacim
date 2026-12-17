@@ -1033,18 +1033,25 @@ export default function CallStage({
                       </>
                     )}
                     {!focusedVideo.trackRef.participant.isLocal && (
-                      <div className="flex items-center gap-1.5 rounded-md border border-night-700 bg-night-950/85 px-2 py-1">
+                      // Discord tarzı ses kapsülü: yuvarlak sessize-al düğmesi +
+                      // ince özel kaydırıcı (accent-lamp yerine .vol-range)
+                      <div className="flex items-center gap-1.5 rounded-full border border-night-700/70 bg-night-950/80 py-1 pl-1.5 pr-2.5 backdrop-blur-sm">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             toggleShareMuted();
                           }}
-                          className="text-paper-300 transition-colors hover:text-lamp-400"
+                          className={`rounded-full p-1 transition-colors ${
+                            shareMuted || shareVolume === 0
+                              ? 'bg-stamp-100 text-stamp-400 hover:text-stamp-400'
+                              : 'text-paper-300 hover:bg-night-800 hover:text-lamp-400'
+                          }`}
                           title={shareMuted ? t('stream.unmute') : t('stream.mute')}
                           aria-label={shareMuted ? t('stream.unmute') : t('stream.mute')}
+                          aria-pressed={shareMuted}
                         >
-                          {shareMuted || shareVolume === 0 ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                          {shareMuted || shareVolume === 0 ? <VolumeX size={13} /> : <Volume2 size={13} />}
                         </button>
                         <input
                           type="range"
@@ -1056,7 +1063,7 @@ export default function CallStage({
                             setShareVolume(Number(e.target.value) / 100);
                             if (shareMuted) toggleShareMuted();
                           }}
-                          className="w-20 accent-lamp-500"
+                          className="vol-range w-24"
                           aria-label={t('stream.volLabel')}
                         />
                       </div>

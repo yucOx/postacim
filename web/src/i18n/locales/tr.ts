@@ -863,6 +863,7 @@ export default {
   // aktiflik (presence) — kim bağlı, kim değil
   presence: {
     online: 'çevrimiçi',
+    offline: 'çevrimdışı',
     title: 'aktiflik',
     hint: 'kapalıyken herkeste çevrimdışı görünürsün — başkalarının durumu görmesi etkilenmez',
     visible: 'görünür',

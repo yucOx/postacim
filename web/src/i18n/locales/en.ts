@@ -829,6 +829,7 @@ export default {
   // presence — who is connected, who is not
   presence: {
     online: 'online',
+    offline: 'offline',
     title: 'activity status',
     hint: 'when off, you appear offline to everyone — seeing others\' status is unaffected',
     visible: 'visible',
