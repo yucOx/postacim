@@ -128,7 +128,7 @@ export default function MemberList() {
               {m.id !== me?.id && (
                 <button
                   onClick={() => setFingerprint({ id: m.id, nick: m.nick, keyB64: publicKeys[m.id] })}
-                  className="relative rounded p-0.5 text-paper-700 transition-colors hover:text-paper-100"
+                  className="relative rounded p-0.5 text-paper-500 transition-colors hover:text-paper-100"
                   title={t('members.fingerprint')}
                   aria-label={t('members.fingerprintOf', { name: m.nick })}
                 >
@@ -142,27 +142,30 @@ export default function MemberList() {
                 </button>
               )}
               {canActOn && (
-                <div className="hidden items-center gap-0.5 group-hover:flex coarse-flex">
+                <div className="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex coarse-flex">
                   {isOwner && (
                     <button
                       onClick={() => void act(() => setRole(community.id, m.id, m.role === 'member'))}
-                      className="rounded p-0.5 text-paper-500 transition-colors hover:text-brass-400"
+                      className="rounded p-1 text-paper-500 transition-colors hover:text-brass-400"
                       title={m.role === 'member' ? t('members.makeAdmin') : t('members.removeAdmin')}
+                      aria-label={m.role === 'member' ? t('members.makeAdmin') : t('members.removeAdmin')}
                     >
                       <Star size={11} />
                     </button>
                   )}
                   <button
                     onClick={() => void act(() => banMember(community.id, m.id), t('members.kickBanConfirm', { name: m.nick }))}
-                    className="rounded p-0.5 text-paper-500 transition-colors hover:text-stamp-400"
+                    className="rounded p-1 text-paper-500 transition-colors hover:text-stamp-400"
                     title={t('members.kickBan')}
+                    aria-label={t('members.kickBan')}
                   >
                     <Ban size={11} />
                   </button>
                   <button
                     onClick={() => void act(() => removeMember(community.id, m.id), t('members.kickConfirm', { name: m.nick }))}
-                    className="rounded p-0.5 text-paper-500 transition-colors hover:text-stamp-400"
+                    className="rounded p-1 text-paper-500 transition-colors hover:text-stamp-400"
                     title={t('members.kick')}
+                    aria-label={t('members.kick')}
                   >
                     <X size={12} />
                   </button>

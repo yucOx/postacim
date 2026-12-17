@@ -273,7 +273,7 @@ export default function ServerRail({
               onClick={(e) => hideDm(d.id, e)}
               title={t('nav.hideFromList')}
               aria-label={t('nav.hideFromList')}
-              className="absolute -right-1 -top-1 z-20 hidden h-4 w-4 items-center justify-center rounded-full border border-night-700 bg-night-950/95 text-paper-400 opacity-0 shadow transition-all hover:border-stamp-500 hover:text-stamp-400 group-hover:flex group-hover:opacity-100"
+              className="absolute -right-1.5 -top-1.5 z-20 hidden h-6 w-6 items-center justify-center rounded-full border border-night-700 bg-night-950/95 text-paper-400 opacity-0 shadow transition-all hover:border-stamp-500 hover:text-stamp-400 group-hover:flex group-hover:opacity-100 group-focus-within:flex group-focus-within:opacity-100 coarse-flex"
             >
               <X size={10} />
             </button>

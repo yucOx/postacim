@@ -19,7 +19,7 @@ postacim gece posta vagonudur: Discord ritmi, kayıtlı-posta disiplini, sıfır
 - **gece** — `night-950/900/850/800/700/600`. Vagon zemini: en derin sayfa arka planı, kademeli kalkık yüzeyler, sürgülü drawer.
 - **lamba** — `lamp-700/600/500/400/300/100`. Tek ivme. Amber, gece üzerinde tek vurgu olarak çalışır; birincil eylemler, aktif ray, mühür rengi, focus halkası.
 - **pirinç** — `brass-700/600/500/400`. Saç-tel sınırlar, fokus, ayraç noktaları. Donanım.
-- **kağıt** — `paper-700/500/300/100/50`. Sıcak mürekkep, gri değil. Gövde ve başlık tonları.
+- **kağıt** — `paper-700/500/400/300/200/100/50`. Sıcak mürekkep, gri değil. Gövde ve başlık tonları.
 - **damga** — `stamp-600/500/400/100`. Yalnız resmi: bitir butonu, hata, kilit onayı, eşleşmeyen şifre uyarısı.
 
 Tipografi: `--font-display` Barlow Condensed (rota plakaları, başlıklar, büyük harfli etiketler); `--font-sans` Public Sans Variable (gövde); `--font-mono` JetBrains Mono Variable (saat, parmak-izi, kurtarma ifadesi). Hepsi self-hosted — CDN yok, CSP dostu.

@@ -226,7 +226,7 @@ export default function Login() {
               )}
 
               {error && (
-                <p className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
+                <p role="alert" className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
               )}
 
               {turnstileEnabled() && <Turnstile key={tsAttempt} onToken={setTsToken} />}

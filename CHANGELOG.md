@@ -6,6 +6,23 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+### Düzeltilen
+
+- **UI denetimi 1. paket (erişilebilirlik + tasarım sözleşmesi)**: hover'a
+  saklı eylem kümeleri (mesaj yanıtla/tepki/sil, üye at/ban/yetki, DM gizle)
+  artık klavye odağıyla da açılıyor (`group-focus-within`) ve dokunmatikte
+  kalıcı görünür — WCAG 2.1.1. Mobil DM aramasındaki ölü "sohbet" düğmesi:
+  panel <768px'de artık tam ekran katman olarak açılıyor (başlık çubuğu
+  üstte kalır). Eksik `paper-400`/`paper-200` tokenları tanımlandı (7
+  dosyada 25 sessiz renk kaybını kapatar) + DESIGN.md güncellendi.
+  `text-red-400` → `stamp-400`; CANLI izle rozeti ve bekleyen-istek sayacı
+  damga kırmızısından lamba ailesine çekildi ("damga yalnız tehlike"
+  sözleşmesi). Giriş/Composer hata satırlarına `role="alert"`. "daha eski
+  mesajlar" düğmesi istek sürerken kilitlenip "yükleniyor…" gösterir.
+  Anahtar yenileme, DM arama başlatma ve tepki/silme hataları artık
+  sessizce yutulmak yerine toast ile bildirilir (5 dile çevirildi).
+  MemberList eylem ikonlarına aria-label + dokunma alanı büyütüldü
+
 ### Değişen
 
 - **Tepsidesinde bildirim sesi (Electron istemci)**: pencere tepsiye

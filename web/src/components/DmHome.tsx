@@ -100,7 +100,7 @@ function TabBtn({
       {icon}
       <span className="hidden sm:inline">{children}</span>
       {!!badge && badge > 0 && (
-        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-stamp-500 px-1 font-display text-[9px] font-bold text-white">
+        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-lamp-500 px-1 font-display text-[9px] font-bold text-night-950">
           {badge > 99 ? '99+' : badge}
         </span>
       )}
@@ -225,7 +225,7 @@ export default function DmHome() {
           {online[f.id] ? t('presence.online') : t('presence.offline')}
         </span>
       </span>
-      <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 coarse-opacity">
+      <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 coarse-opacity">
         <button
           onClick={() => void openDm(f.id)}
           className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-lamp-500/60 hover:text-lamp-300"

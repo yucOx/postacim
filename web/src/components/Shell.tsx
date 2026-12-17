@@ -339,7 +339,8 @@ export default function Shell() {
                   onToggleChat={() => setShowCallChat((v) => !v)}
                   chat={
                     activeDm ? (
-                      <div className="hidden w-80 shrink-0 flex-col border-l border-night-700 md:flex">
+                      // mobilde tam ekran katman (Discord mobile gibi), masaüstünde yan panel
+                      <div className="absolute inset-0 z-10 flex w-full flex-col bg-night-950 md:static md:z-auto md:w-80 md:shrink-0 md:border-l md:border-night-700">
                         {/* key: DM değişince taslak/reply/scroll state'i taşımasın */}
                         <DmChat key={activeDm.id} dmId={activeDm.id} />
                       </div>

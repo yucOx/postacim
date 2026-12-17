@@ -85,7 +85,7 @@ export default function CallView({
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-night-950"
       >
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-night-700 bg-night-900/60 px-3 py-2">
+      <div className="relative z-20 flex shrink-0 items-center gap-2.5 border-b border-night-700 bg-night-900/60 px-3 py-2 max-md:bg-night-900">
         <span className="plate">{t('call.plate')}</span>
         <span className="font-display text-base font-semibold uppercase tracking-[0.08em] text-paper-50">{peerNick}</span>
         <span className="sealed-band">{status}</span>

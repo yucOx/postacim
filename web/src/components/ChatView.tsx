@@ -13,6 +13,7 @@ import { deleteForEveryone, DeletedRow, HoverActions } from './MsgDelete';
 import Composer from './Composer';
 import { isExpired, useExpiryTick } from '../lib/ttl';
 import { useT } from '../i18n/I18nProvider';
+import { toast } from './Toast';
 
 // stable ref: `?? []` in a zustand selector recreates it each call and loops React 19 (#185)
 const NO_MESSAGES: DisplayMessage[] = [];
@@ -37,6 +38,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   const rekeyAffected = useAppStore((s) => s.rekeyAffected);
   const toggleReaction = useChatStore((s) => s.toggleReaction);
   const [rekeying, setRekeying] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
   // reply target while composing — snippet lives here, cleared on send/cancel
   const [reply, setReply] = useState<{ id: number; nick: string; body: string | null } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -108,7 +110,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
               onClick={() => {
                 setRekeying(true);
                 void rekeyAffected(communityId, [channelId])
-                  .catch(() => {})
+                  .catch(() => toast.error(t('chat.rekeyFailed')))
                   .finally(() => setRekeying(false));
               }}
               disabled={rekeying}
@@ -123,8 +125,15 @@ export default function ChatView({ channelId, channelName }: { channelId: string
       <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto py-2">
         {hasMore && (
           <div className="flex justify-center py-2">
-            <button onClick={() => void loadOlder(channelId)} className="btn-ghost !py-1 !text-xs">
-              {t('chat.loadOlder')}
+            <button
+              onClick={() => {
+                setOlderBusy(true);
+                void loadOlder(channelId).finally(() => setOlderBusy(false));
+              }}
+              disabled={olderBusy}
+              className="btn-ghost !py-1 !text-xs"
+            >
+              {olderBusy ? t('chat.loadOlderBusy') : t('chat.loadOlder')}
             </button>
           </div>
         )}

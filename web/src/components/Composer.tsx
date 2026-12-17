@@ -101,7 +101,7 @@ export default function Composer({
 
   return (
     <div className="px-4 pb-4">
-      {error && <p className="mb-1 text-xs text-stamp-400">{error}</p>}
+      {error && <p role="alert" className="mb-1 text-xs text-stamp-400">{error}</p>}
       <div className="flex items-end gap-2">
         {channelId && (
           <div ref={ttlRef} className="relative shrink-0">

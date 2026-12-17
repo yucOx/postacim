@@ -796,7 +796,7 @@ export default function CallStage({
             className={`flex items-center gap-1.5 rounded-md border px-2 py-1 font-display text-[10px] font-semibold uppercase tracking-[0.12em] shadow-[0_4px_14px_-4px_rgba(0,0,0,0.75)] transition-colors ${
               watching
                 ? 'border-lamp-500 bg-lamp-500 text-night-950'
-                : 'border-stamp-500 bg-stamp-500 text-white hover:bg-stamp-400'
+                : 'border-lamp-500/80 bg-night-950/85 text-lamp-300 hover:bg-night-800'
             }`}
             title={streamSilent(identity) ? `${t('stream.badgeTitle')} — ${t('stream.silent')}` : t('stream.badgeTitle')}
           >

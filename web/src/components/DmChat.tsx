@@ -94,6 +94,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const [adding, setAdding] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
   const [showLeave, setShowLeave] = useState(false);
   const [safety, setSafety] = useState(false);
 
@@ -188,7 +189,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
               {callChannelId !== dmId && (
                 <>
                   <button
-                    onClick={() => void startDmCall(dmId, false).catch(() => {})}
+                    onClick={() => void startDmCall(dmId, false).catch(() => toast.error(t('dm.callFailed')))}
                     disabled={callLocked}
                     className="btn-ghost !px-2 !py-1 !text-xs"
                     title={callLocked && callChannelId === dmId ? t('dm.voiceCallActive') : t('dm.voiceCall')}
@@ -197,7 +198,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
                     <span className="hidden 2xl:inline">{t('dm.voiceCallShort')}</span>
                   </button>
                   <button
-                    onClick={() => void startDmCall(dmId, true).catch(() => {})}
+                    onClick={() => void startDmCall(dmId, true).catch(() => toast.error(t('dm.callFailed')))}
                     disabled={callLocked}
                     className="btn-ghost !px-2 !py-1 !text-xs"
                     title={callLocked && callChannelId === dmId ? t('dm.videoCallActive') : t('dm.videoCall')}
@@ -231,7 +232,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
             {t('dm.peerInCall', { nick: dm.peer.nick })}
           </span>
           <button
-            onClick={() => void startDmCall(dmId, true).catch(() => {})}
+            onClick={() => void startDmCall(dmId, true).catch(() => toast.error(t('dm.callFailed')))}
             className="btn-lamp !py-1 !text-xs"
             title={t('dm.joinCall')}
           >
@@ -243,8 +244,15 @@ export default function DmChat({ dmId }: { dmId: string }) {
       <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto py-2">
         {hasMore && (
           <div className="flex justify-center py-2">
-            <button onClick={() => void loadOlder(dmId)} className="btn-ghost !py-1 !text-xs">
-              {t('dm.loadOlder')}
+            <button
+              onClick={() => {
+                setOlderBusy(true);
+                void loadOlder(dmId).finally(() => setOlderBusy(false));
+              }}
+              disabled={olderBusy}
+              className="btn-ghost !py-1 !text-xs"
+            >
+              {olderBusy ? t('dm.loadOlderBusy') : t('dm.loadOlder')}
             </button>
           </div>
         )}
@@ -282,7 +290,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
                     m={m}
                     prev={prev}
                     replyBody={m.replyTo ? (visible.find((x) => x.id === m.replyTo!.id)?.body ?? null) : undefined}
-                    onToggleReaction={(emoji, mine) => void toggleReaction(dmId, m.id, emoji, mine).catch(() => {})}
+                    onToggleReaction={(emoji, mine) => void toggleReaction(dmId, m.id, emoji, mine).catch(() => toast.error(t('dm.reactFailed')))}
                     canDeleteAll={amSender(m) || (!dm && gdm?.creator_id === useAuthStore.getState().user?.id)}
                     onReply={() => setReply({ id: m.id, nick: m.nick, body: m.body })}
                     onReact={(emoji) =>
@@ -291,7 +299,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
                       )
                     }
                     onDeleteForMe={() => hideForMe(dmId, m.id)}
-                    onDeleteAll={() => void deleteForEveryone(dmId, m.id).catch(() => {})}
+                    onDeleteAll={() => void deleteForEveryone(dmId, m.id).catch(() => toast.error(t('dm.deleteFailed')))}
                   />
                   <HoverActions
                     // delete-for-everyone is the sender's call (dm + gdm same
@@ -303,7 +311,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
                         () => {},
                       )
                     }
-                    onDeleteAll={() => void deleteForEveryone(dmId, m.id).catch(() => {})}
+                    onDeleteAll={() => void deleteForEveryone(dmId, m.id).catch(() => toast.error(t('dm.deleteFailed')))}
                     onDeleteForMe={() => hideForMe(dmId, m.id)}
                   />
                 </div>

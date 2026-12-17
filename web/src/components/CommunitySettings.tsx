@@ -195,7 +195,7 @@ function OverviewTab({ communityId }: { communityId: string }) {
         </>
       )}
       {msg && <p className="text-sm text-emerald-400">{msg}</p>}
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-stamp-400">{error}</p>}
     </div>
   );
 }
@@ -267,7 +267,7 @@ function InvitesTab({ communityId }: { communityId: string }) {
         className="btn-lamp">
         {busy ? t('community.generating') : t('community.generate')}
       </button>
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p className="text-sm text-stamp-400">{error}</p>}
       {freshLink && (
         <div className="rounded-md border border-lamp-600/50 bg-lamp-100/60 p-2">
           <p className="mb-1 text-[11px] text-lamp-300">{t('community.freshLinkHint')}</p>
@@ -362,7 +362,7 @@ function RequestsTab({ communityId }: { communityId: string }) {
     <div>
       {requests === null && <p className="text-sm text-paper-500">{t('community.loading')}</p>}
       {requests?.length === 0 && <p className="text-sm text-paper-500">{t('community.noRequests')}</p>}
-      {error && <p className="mb-2 text-sm text-red-400">{error}</p>}
+      {error && <p className="mb-2 text-sm text-stamp-400">{error}</p>}
       {requests?.map((r) => (
         <div key={r.user_id} className="flex items-center gap-2 py-1">
           <span className="flex-1 truncate text-sm text-paper-100">{r.nick}</span>
@@ -439,7 +439,7 @@ function PasswordTab({ communityId }: { communityId: string }) {
           className="input" />
         <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder={t('community.passwordAgain')} minLength={4}
           className="input" />
-        {error && <p className="text-sm text-red-400">{error}</p>}
+        {error && <p className="text-sm text-stamp-400">{error}</p>}
         {msg && <p className="text-sm text-emerald-400">{msg}</p>}
         <div className="flex gap-2">
           <button type="submit" disabled={busy || pw.length < 4}
