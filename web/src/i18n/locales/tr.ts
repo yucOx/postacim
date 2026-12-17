@@ -859,4 +859,8 @@ export default {
       'kanıt makinada değil, matematikte: anahtar yalnız üyelerin tarayıcısında türetilir ve hiçbir noktaya şifresiz iletilmez. sunucunun "görememe" iddiası testle de sabit — hardening testi veritabanında düz metin oluşursa otomatik kırmızı çizer.',
     dbLabel: 'sunucu veritabanında mesaj böyle durur',
   },
+  // aktiflik (presence) — kim bağlı, kim değil
+  presence: {
+    online: 'çevrimiçi',
+  },
 } as const;

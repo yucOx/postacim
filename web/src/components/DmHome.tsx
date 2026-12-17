@@ -9,6 +9,7 @@ import ConfirmDialog from './ConfirmDialog';
 import KeyFingerprintModal from './KeyFingerprintModal';
 import Modal from './Modal';
 import Avatar from './Avatar';
+import OnlineDot from './OnlineDot';
 import { useT } from '../i18n/I18nProvider';
 
 function NewGroupModal({ onClose }: { onClose: () => void }) {
@@ -84,6 +85,7 @@ export default function DmHome() {
   const outgoing = useAppStore((s) => s.friendOutgoing);
   const dms = useAppStore((s) => s.dms);
   const gdms = useAppStore((s) => s.gdms);
+  const online = useAppStore((s) => s.online);
   const publicKeys = useAppStore((s) => s.publicKeys);
   const activeDmId = useAppStore((s) => s.activeDmId);
   const openDm = useAppStore((s) => s.openDm);
@@ -319,7 +321,10 @@ export default function DmHome() {
                   d.id === activeDmId ? 'bg-night-800' : ''
                 }`}
               >
-                {avatar(d.peer.nick, d.id)}
+                <span className="relative shrink-0">
+                  {avatar(d.peer.nick, d.id)}
+                  <OnlineDot online={!!online[d.peer.id]} />
+                </span>
                 <span className={`flex-1 truncate text-sm ${unread > 0 ? 'font-semibold text-paper-50' : 'text-paper-300'}`}>
                   {d.peer.nick}
                 </span>
@@ -356,10 +361,18 @@ export default function DmHome() {
         <section>
           <h2 className="plate mb-2">{t('dmHome.friends')}</h2>
           {friends.length === 0 && <p className="text-sm text-paper-500">{t('dmHome.noFriends')}</p>}
-          {friends.map((f) => (
+          {/* aktiflik: çevrimiçi arkadaşlar üstte, çevrimdışı sönük */}
+          {[...friends]
+            .sort((a, b) => Number(!!online[b.id]) - Number(!!online[a.id]))
+            .map((f) => (
             <div key={f.id} className="group flex items-center gap-2 rounded px-1 py-1.5 hover:bg-night-800">
-              {avatar(f.nick, f.id)}
-              <span className="flex-1 truncate text-sm text-paper-300">{f.nick}</span>
+              <span className="relative shrink-0">
+                {avatar(f.nick, f.id)}
+                <OnlineDot online={!!online[f.id]} />
+              </span>
+              <span className={`flex-1 truncate text-sm ${online[f.id] ? 'text-paper-300' : 'text-paper-500'}`}>
+                {f.nick}
+              </span>
               <button
                 onClick={() => openFingerprint(f.id, f.nick)}
                 className="relative rounded p-1 text-paper-700 transition-colors hover:text-paper-100"

@@ -9,12 +9,14 @@ import UserCard from './UserCard';
 import Modal from './Modal';
 import { toast } from './Toast';
 import Avatar from './Avatar';
+import OnlineDot from './OnlineDot';
 import { useT } from '../i18n/I18nProvider';
 
 export default function MemberList() {
   const { t } = useT();
   const community = useAppStore((s) => s.communities.find((c) => c.id === s.activeCommunityId));
   const publicKeys = useAppStore((s) => s.publicKeys);
+  const online = useAppStore((s) => s.online);
   const addMember = useAppStore((s) => s.addMember);
   const removeMember = useAppStore((s) => s.removeMember);
   const banMember = useAppStore((s) => s.banMember);
@@ -97,20 +99,28 @@ export default function MemberList() {
         )}
       </div>
       <div className="flex-1 overflow-y-auto p-2">
-        {community.members.map((m) => {
+        {/* aktiflik: çevrimiçiler üstte (JS sort kararlı — aynı grupta mevcut sıra korunur) */}
+        {[...community.members]
+          .sort((a, b) => Number(!!online[b.id]) - Number(!!online[a.id]))
+          .map((m) => {
           const canActOn =
             isStaff && m.id !== me?.id && m.role !== 'owner' && !(myRole === 'admin' && m.role === 'admin');
           return (
             <div key={m.id} className="group flex items-center gap-2 rounded px-2 py-1.5 hover:bg-night-800">
               <button
                 onClick={() => setCard({ id: m.id, nick: m.nick })}
-                className="shrink-0 rounded-sm transition-transform hover:scale-105"
+                className="relative shrink-0 rounded-sm transition-transform hover:scale-105"
                 title={t('members.memberCardTitle', { name: m.nick })}
                 aria-label={t('members.memberCard', { name: m.nick })}
               >
                 <Avatar userId={m.id} label={m.nick} size={28} />
+                <OnlineDot online={!!online[m.id]} />
               </button>
-              <span className={`flex-1 truncate text-sm ${m.id === me?.id ? 'text-paper-100' : 'text-paper-300'}`}>
+              <span
+                className={`flex-1 truncate text-sm ${
+                  m.id === me?.id ? 'text-paper-100' : online[m.id] ? 'text-paper-300' : 'text-paper-500'
+                }`}
+              >
                 {m.nick}
               </span>
               {m.role === 'owner' && <Crown size={12} className="shrink-0 text-lamp-500" aria-label={t('members.roleOwner')} />}

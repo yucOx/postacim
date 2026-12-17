@@ -8,6 +8,12 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ### Eklenen
 
+- **Aktiflik (presence)**: kim bağlı, kim değil — arkadaş listesinde ve
+  topluluk üye listesinde avatar köşesinde nokta + çevrimdışı sönük
+  gösterim, çevrimiçiler üstte sıralanır. Sunucu yalnız zaten tuttuğu
+  canlı WS bağlantı bilgisini yayınlar; kitle arkadaşlar + üyesi
+  olunan topluluklarla sınırlı. Bağlantı düşmesi 2 dakikalık
+  hoşgörü penceresinde toparlanırsa nokta hiç sönmez (Discord mantığı)
 - **Gürültü engelleyici (RNNoise, tarayıcı tabanlı)**: mikrofon track'ine
   wasm AudioWorklet olarak RNNoise bağlanır — ses istemcide işlenir,
   sunucuya işlenmiş ve SFrame şifreli gider. Yalnız yayın track'i

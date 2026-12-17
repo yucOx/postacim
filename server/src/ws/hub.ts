@@ -54,6 +54,10 @@ class Hub {
   private leaveGraces = new Map<string, NodeJS.Timeout>();
 
   register(ws: WebSocket, user: { id: string; nick: string }): void {
+    // grace içinde geri döndüyse presence hiç düşmedi — "online" duyurusu
+    // gerekmez (tekrar yayın peers'ta fark yaratmaz ama gereksiz)
+    const returning = this.leaveGraces.has(user.id);
+    const alreadyOnline = !returning && this.hasSocket(user.id);
     const communities = new Set(
       (
         db.prepare('SELECT community_id FROM members WHERE user_id = ?').all(user.id) as {
@@ -72,6 +76,9 @@ class Hub {
     // F5 / yeni oturum: peers'ın şu anki DM arama presence'ını gönder ki
     // "X aramada" göstergesi kaybolmasın
     this.sendDmVoiceSnapshotTo(user.id);
+    // aktiflik anlık görüntüsü: arkadaşlarım + topluluk üyelerinden kimler bağlı
+    this.presenceSnapshot(user.id);
+    if (!returning && !alreadyOnline) this.broadcastPresence(user.id, true);
   }
 
   unregister(ws: WebSocket): void {
@@ -96,6 +103,8 @@ class Hub {
       this.endDmCallFor(userId, 'peer_disconnected');
       // DM presence de bitti — peer'daki "X aramada" göstergesi insin
       this.dropDmVoiceFor(userId);
+      // aktiflik: gerçek ayrılma — yeşil nokta insin
+      this.broadcastPresence(userId, false);
     }, VOICE_GRACE_MS);
     // never keep the process alive just for a grace timer (tests, shutdown)
     t.unref?.();
@@ -231,6 +240,58 @@ class Hub {
         this.sendToUser(userId, { type: 'dm:voice', channel_id: v.channelId, user_id: uid, in: true });
       }
     }
+  }
+
+  // --- aktiflik (presence): canlı WS varlığı — Discord yeşil nokta.
+  // Sunucunun yönlendirme için zaten tuttuğu bağlantı bilgisinin
+  // yayınlanması; kitle arkadaşlar + üyesi olunan toplulukların üyeleriyle
+  // sınırlı (toplulukta olmayan yabancıya sızmaz).
+
+  /** arkadaşlar + üyesi olunan toplulukların üyeleri (kendisi hariç) */
+  private presencePeers(userId: string): string[] {
+    const peers = new Set<string>();
+    const friends = db
+      .prepare(
+        'SELECT user_b AS id FROM friends WHERE user_a = ? UNION SELECT user_a FROM friends WHERE user_b = ?',
+      )
+      .all(userId, userId) as { id: string }[];
+    for (const f of friends) peers.add(f.id);
+    const comms = db
+      .prepare('SELECT community_id FROM members WHERE user_id = ?')
+      .all(userId) as { community_id: string }[];
+    for (const c of comms) {
+      const ms = db
+        .prepare('SELECT user_id FROM members WHERE community_id = ?')
+        .all(c.community_id) as { user_id: string }[];
+      for (const m of ms) peers.add(m.user_id);
+    }
+    peers.delete(userId);
+    return [...peers];
+  }
+
+  private hasSocket(userId: string): boolean {
+    for (const c of this.clients.values()) if (c.userId === userId) return true;
+    return false;
+  }
+
+  /** ilk soket açıldı / son soket kapandı — kitleye duyur */
+  private broadcastPresence(userId: string, online: boolean): void {
+    const payload = { type: 'presence:update', user_id: userId, online };
+    const comms = db
+      .prepare('SELECT community_id FROM members WHERE user_id = ?')
+      .all(userId) as { community_id: string }[];
+    for (const c of comms) this.broadcast(c.community_id, payload);
+    this.sendToUsers(this.presencePeers(userId), payload);
+  }
+
+  /** bana relevant kişilerden kimlerin bağlı olduğu — F5'te ve arkadaşlık
+   *  kabulünde çağrılır ki noktalar bayat kalmasın */
+  presenceSnapshot(userId: string): void {
+    const online: string[] = [];
+    for (const p of this.presencePeers(userId)) {
+      if (this.hasSocket(p)) online.push(p);
+    }
+    this.sendToUser(userId, { type: 'presence:snapshot', online });
   }
 
   setVoice(userId: string, nick: string, communityId: string, channelId: string, joined: boolean): void {

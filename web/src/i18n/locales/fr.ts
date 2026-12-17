@@ -820,4 +820,8 @@ export default {
       'la garantie repose sur les maths, pas sur la machine : les clés ne sont dérivées que dans le navigateur des membres et ne voyagent jamais en clair. L\'aveuglement du serveur est garanti par test — le test de hardening échoue automatiquement si du texte en clair touche la base de données.',
     dbLabel: 'dans la base du serveur, le message ressemble à ceci',
   },
+  // présence — qui est connecté, qui ne l'est pas
+  presence: {
+    online: 'en ligne',
+  },
 } as const;

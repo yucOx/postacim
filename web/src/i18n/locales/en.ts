@@ -825,4 +825,8 @@ export default {
       'the guarantee rests on math, not the machine: keys are derived only inside members\' browsers and never travel in the clear. The server\'s blindness is test-enforced — the hardening test automatically fails if plaintext ever touches the database.',
     dbLabel: 'in the server database the message looks like this',
   },
+  // presence — who is connected, who is not
+  presence: {
+    online: 'online',
+  },
 } as const;

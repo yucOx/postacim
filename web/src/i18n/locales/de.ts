@@ -820,4 +820,8 @@ export default {
       'die garantie ruht auf mathe, nicht auf der maschine: schlüssel werden nur im browser der mitglieder abgeleitet und reisen nie im klartext. Die blindheit des servers ist testfest — der hardening-test schlägt automatisch rot, wenn je klartext die datenbank berührt.',
     dbLabel: 'in der server-datenbank sieht die nachricht so aus',
   },
+  // aktivität — wer verbunden ist, wer nicht
+  presence: {
+    online: 'online',
+  },
 } as const;

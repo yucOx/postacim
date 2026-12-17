@@ -89,6 +89,10 @@ interface AppState {
   friendOutgoing: FriendBrief[];
   dms: DmInfo[];
   gdms: GdmInfo[];
+  /** canlı WS varlığı (aktiflik) — friend + topluluk üyesi id'ler; sunucu
+   *  presence:snapshot (register/arkadaşlık kabulü) + presence:update
+   *  (ilk soket / son soket, grace'li) besler */
+  online: Record<string, true>;
   dmChannelKeys: KeyEpochs;
   activeDmId: string | null;
   activeCommunityId: string | null;
@@ -193,6 +197,7 @@ export const useAppStore = create<AppState>((set, get) => {
   friendOutgoing: [],
   dms: [],
   gdms: [],
+  online: {},
   dmChannelKeys: {},
   activeDmId: null,
   activeCommunityId: null,
@@ -706,6 +711,20 @@ export const useAppStore = create<AppState>((set, get) => {
         e.type === 'gdm:updated'
       ) {
         void get().loadBootstrap();
+      } else if (e.type === 'presence:snapshot') {
+        // aktiflik: register/arkadaşlık kabulü anlık görüntüsü — mevcut
+        // haritayı komple değiştir (bayat true'lar birikmesin)
+        const list = (e as unknown as { online?: string[] }).online ?? [];
+        const next: Record<string, true> = {};
+        for (const id of list) next[id] = true;
+        set({ online: next });
+      } else if (e.type === 'presence:update') {
+        const p = e as unknown as { user_id: string; online: boolean };
+        if (p.user_id === me) return;
+        const next = { ...get().online };
+        if (p.online) next[p.user_id] = true;
+        else delete next[p.user_id];
+        set({ online: next });
       } else if (e.type === 'dh_update') {
         // self-update duyurusu (Faz 5c): Ed25519 doğrulaması + TOFU pin.
         // Faz 5d: imza REDDİ kırmızı güvenlik bandına bağlanır; malformed /

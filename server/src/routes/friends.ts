@@ -92,6 +92,10 @@ export async function friendRoutes(app: FastifyInstance): Promise<void> {
       | undefined;
     hub.sendToUser(uid, { type: 'friend:new', user: { id: req.user.id, nick: req.user.nick } });
     hub.sendToUser(req.user.id, { type: 'friend:new', user: { id: uid, nick: other?.nick ?? '?' } });
+    // yeni arkadaşın aktiflik anlık görüntüsü — her iki taraf da bağlıysa
+    // yeşil noktalar bir sonraki reconnect'i beklemeden doğru kurulsun
+    hub.presenceSnapshot(uid);
+    hub.presenceSnapshot(req.user.id);
     return reply.code(204).send();
   });
 

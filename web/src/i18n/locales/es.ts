@@ -820,4 +820,8 @@ export default {
       'la garantía descansa en las matemáticas, no en la máquina: las claves solo se derivan en el navegador de los miembros y nunca viajan en claro. La ceguera del servidor está garantizada por test — el test de hardening falla automáticamente si texto claro toca la base de datos.',
     dbLabel: 'en la base de datos del servidor el mensaje se ve así',
   },
+  // presencia — quién está conectado, quién no
+  presence: {
+    online: 'en línea',
+  },
 } as const;
