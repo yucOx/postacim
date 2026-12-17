@@ -6,6 +6,21 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+### Eklenen
+
+- **Auth yüzeyi yeniden kompozisyonu**: marka sütunu ("vagon kapısı")
+  kayıt akışının her adımında kalır; blok artık ekranda merkezli
+  (sola kayma bitti). Kayıt rotası göstergesi: **1 senet · 2 ifade ·
+  3 damga** — delgili hat üzerinde durak çipleri (aktif kehribar,
+  bitmiş pirinç). Kurtarma ifadesi kartına kopyala düğmesi + güvenlik
+  uyarısı; kart köşesindeki mühür 15px'ten 34px'e ("artık mühür gibi
+  okunuyor"). Footer'a gizlilik politikası bağlantısı. Yeniden giriş
+  ekranında dil değiştirici. Sabit Türkçe cümleler 5 dile taşındı
+- **DM ana sayfa**: boş arkadaş listesi artık merkezî kompozisyon
+  (güvercin nişanı + başlık + dürüst açıklama + "arkadaş ekle" /
+  "nasıl çalışır" çipleri); "ARKADAŞ EKLE" sekmelikten eylem çipine
+  taşındı. DM kenar çubuğunda **dm/grup arama filtresi**
+
 ### Düzeltilen
 
 - **UI denetimi 1. paket (erişilebilirlik + tasarım sözleşmesi)**: hover'a
