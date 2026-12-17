@@ -815,14 +815,12 @@ export default function CallStage({
     const paneFor = (v: { key: string; trackRef: TrackReference; isScreen: boolean; identity: string }): React.ReactNode => {
       const own = v.trackRef.participant.isLocal && v.isScreen;
       const silent = v.isScreen && !v.trackRef.participant.isLocal && streamSilent(v.identity);
-      // Discord mantığı: yan yana modda yayına TIKLAYINCA görüntü yan yana
-      // kalır ama O YAYININ SESİ bağlanır (ses her zaman tek yayında).
-      // Daha önce tıklama odak moduna geçiriyordu — "sesi dinle" ile
-      // "büyüt" aynı tıklamada karışıyordu.
-      const listenTo = (identity: string): void => {
-        setSuppressAutoFocus(false);
-        setSpotlight(`screen:${identity}`);
-      };
+      // Discord mantığı: yan yana düzende yayına TIKLAYINCA yayın büyür
+      // (odak moduna geçer) ve o yayının sesi bağlanır — tek kural: tıkladığın
+      // yayın = izlediğin yayın. Önceki davranış (yalnız ses bağla, yerleşim
+      // yan yana kalsın) spotlight'i set ediyor ama side dalı render'da önce
+      // koştuğu için görüntü büyümüyordu — tık "sarı çerçeve" kalıyordu.
+      // Yan yana görünüme dönmek: büyük alana tıkla (odak<->yan yana geçişi).
       return (
         <SpeakingTile
           key={v.key}
@@ -840,7 +838,7 @@ export default function CallStage({
           />
           <VideoFit
             aspect={trackAspect(v.trackRef)}
-            onClick={() => (v.isScreen ? listenTo(v.identity) : focusFromSide(v.identity))}
+            onClick={() => (v.isScreen ? watchScreen(v.identity) : focusFromSide(v.identity))}
           >
             <NamePlate
               participant={v.trackRef.participant}
