@@ -12,6 +12,7 @@ import { useSafeIsSpeaking } from '../lib/speaking';
 import Avatar from './Avatar';
 import StreamWindow from './StreamWindow';
 import ParticipantMenu from './ParticipantMenu';
+import { hasOpenModal } from './Modal';
 
 /** Remote mic audio — invisible <audio> elements. Without this nothing in the
  *  app attaches RemoteAudioTracks (stage tiles are video-only), so peers would
@@ -486,6 +487,25 @@ export default function CallStage({
   const shareByIdentity = new Map(
     screens.filter((t) => !t.participant.isLocal).map((t) => [t.participant.identity, t]),
   );
+
+  // kişi döşemesine tıklama (Discord): kamerası canlıysa kamerayı büyüt,
+  // kamera kapalıysa ama canlı yayını varsa YAYINI büyüt. Önceden burada
+  // hep cam odaklanıyordu — kamera track'i olmadığı için temizlik effect'i
+  // spotlight'ı anında düşürüyor, tık "hiçbir şey yapmıyor" gibi yutuluyordu
+  const focusPersonTile = (identity: string): void => {
+    if (!camByIdentity.has(identity) && shareByIdentity.has(identity)) {
+      watchScreen(identity);
+      return;
+    }
+    toggleSpotlight('cam', identity);
+  };
+  // döşeme başlığı: yayıncıya tıklamak yayını büyütür — doğru ipucu göster
+  const personTileTitle = (identity: string, focused: boolean): string => {
+    if (focused) return t('stream.enlargeExit');
+    return !camByIdentity.has(identity) && shareByIdentity.has(identity)
+      ? t('stream.enlargeStream')
+      : t('stream.enlarge');
+  };
   // YAYIN SESİ — DISCORD KURALI: "bir anda yalnız bir yayın dinlenir".
   // Discord resmi dokümanı: "You can only view one stream, within one voice
   // channel at a time" — sesler karıştırılmaz, hangi yayına tıklarsan onun
@@ -640,6 +660,18 @@ export default function CallStage({
     }
   }, [spotlight, camByIdentity]);
 
+  // Esc = odaktan çık (Discord tam ekran mantığı) — modal açıkken karışmasın
+  useEffect(() => {
+    if (!spotlight) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || hasOpenModal()) return;
+      if (spotlight.startsWith('screen:')) unwatch();
+      else releaseSpot();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [spotlight]);
+
   // Discord tarzı sağ tık menüsü (her düzende ortak)
   // AYRI YAYIN PENCERESİ (Discord mantığı): sahne değişmez, yayın üstte
   // ayrı pencerede açılır/kapanır. Pencerede yayın sesi de duyulur.
@@ -693,14 +725,14 @@ export default function CallStage({
         active={focused}
         aspect={aspect}
         onContextMenu={openCtx(p.identity, nickFor(p.identity), shareByIdentity.has(p.identity))}
-        title={focused ? t('stream.enlargeExit') : t('stream.enlarge')}
+        title={personTileTitle(p.identity, focused)}
         className={`relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md ${TILE_HIDE}`}
       >
         <ParticipantTile
           trackRef={cam}
           className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
         />
-        <VideoFit aspect={aspect} onClick={() => toggleSpotlight('cam', p.identity)}>
+        <VideoFit aspect={aspect} onClick={() => focusPersonTile(p.identity)}>
           <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
           <MuteBadge participant={p} isScreen={false} />
         </VideoFit>
@@ -713,10 +745,10 @@ export default function CallStage({
         active={focused}
         aspect={AVATAR_ASPECT}
         onContextMenu={openCtx(p.identity, nickFor(p.identity), shareByIdentity.has(p.identity))}
-        title={focused ? t('stream.enlargeExit') : t('stream.enlarge')}
+        title={personTileTitle(p.identity, focused)}
         className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-md"
       >
-        <VideoFit aspect={AVATAR_ASPECT} onClick={() => toggleSpotlight('cam', p.identity)}>
+        <VideoFit aspect={AVATAR_ASPECT} onClick={() => focusPersonTile(p.identity)}>
           <div className="flex h-full w-full items-center justify-center rounded-md bg-night-850">
             <Avatar userId={p.identity} label={nickFor(p.identity)} size={56} srcOverride={null} />
           </div>
@@ -921,9 +953,9 @@ export default function CallStage({
           key={slotKey(p.identity) + '-slot'}
           participant={p}
           aspect={AVATAR_ASPECT}
-          onClick={p.identity === focusId ? undefined : () => spotCam(p.identity)}
+          onClick={p.identity === focusId ? undefined : () => focusPersonTile(p.identity)}
           onContextMenu={openCtx(p.identity, nickFor(p.identity), shareByIdentity.has(p.identity))}
-          title={p.identity === focusId ? undefined : t('stream.enlarge')}
+          title={p.identity === focusId ? undefined : personTileTitle(p.identity, false)}
           className={`relative h-full min-h-0 min-w-0 overflow-hidden rounded-md ${
             p.identity === focusId ? '' : 'cursor-pointer'
           }`}
@@ -1077,7 +1109,7 @@ export default function CallStage({
                 active={focused}
                 aspect={aspect}
                 onContextMenu={openCtx(p.identity, nickFor(p.identity), shareByIdentity.has(p.identity))}
-                title={focused ? t('stream.enlargeExit') : t('stream.enlarge')}
+                title={personTileTitle(p.identity, focused)}
                 className={`relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md ${TILE_HIDE}`}
               >
                 {cam ? (
@@ -1086,13 +1118,13 @@ export default function CallStage({
                       trackRef={cam}
                       className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
                     />
-                    <VideoFit aspect={aspect} onClick={() => toggleSpotlight('cam', p.identity)}>
+                    <VideoFit aspect={aspect} onClick={() => focusPersonTile(p.identity)}>
                       <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
                       <MuteBadge participant={p} isScreen={false} />
                     </VideoFit>
                   </>
                 ) : (
-                  <VideoFit aspect={AVATAR_ASPECT} onClick={() => toggleSpotlight('cam', p.identity)}>
+                  <VideoFit aspect={AVATAR_ASPECT} onClick={() => focusPersonTile(p.identity)}>
                     <div className="flex h-full w-full items-center justify-center rounded-md bg-night-850">
                       <Avatar userId={p.identity} label={nickFor(p.identity)} size={104} srcOverride={null} />
                     </div>
