@@ -43,6 +43,10 @@
   --color-stamp-400: #d66a5a;
   --color-stamp-100: #3a1512;
 
+  /* bağlantı — URL mavi (Discord kuralı); koyu gece paletinde okunur ton */
+  --color-link: #55a6f6;
+  --color-link-hover: #85c1fa;
+
   --font-sans: "Public Sans Variable", system-ui, sans-serif;
   --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;

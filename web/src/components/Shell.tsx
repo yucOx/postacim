@@ -328,18 +328,24 @@ export default function Shell() {
         </div>
 
         {view === 'dm' ? (
-          <main className={`flex min-w-0 flex-1 ${isDmCall && !isCallMinimized && showCallChat ? 'flex-row' : 'flex-col'}`}>
+          <main className="flex min-w-0 flex-1 flex-col">
             {isDmCall && !isCallMinimized ? (
-              // Discord mantığı: sohbet varsayılan KAPALI — video önceliklidir.
-              // Kullanıcı CallView'daki düğmeyle açınca sağda belirir.
+              // sohbet paneli CallView'ın chat prop'unda — tam ekran
+              // kapsayıcısının İÇİNDE render edilir (dışarıda olsa tam
+              // ekranda görünmez kalırdı)
               <>
-                <CallView showChat={showCallChat} onToggleChat={() => setShowCallChat((v) => !v)} />
-                {showCallChat && activeDm && (
-                  <div className="hidden w-80 shrink-0 flex-col border-l border-night-700 md:flex">
-                    {/* key: DM değişince taslak/reply/scroll state'i taşımasın */}
-                    <DmChat key={activeDm.id} dmId={activeDm.id} />
-                  </div>
-                )}
+                <CallView
+                  showChat={showCallChat}
+                  onToggleChat={() => setShowCallChat((v) => !v)}
+                  chat={
+                    activeDm ? (
+                      <div className="hidden w-80 shrink-0 flex-col border-l border-night-700 md:flex">
+                        {/* key: DM değişince taslak/reply/scroll state'i taşımasın */}
+                        <DmChat key={activeDm.id} dmId={activeDm.id} />
+                      </div>
+                    ) : null
+                  }
+                />
               </>
             ) : activeDm ? (
               <DmChat key={activeDm.id} dmId={activeDm.id} />

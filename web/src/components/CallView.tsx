@@ -12,13 +12,17 @@ import CallQualityPicker from './CallQualityPicker';
 
 /** 1:1 DM call surface — sabit kutu, kalan alanı kaplar (Discord). Sohbet
  *  paneli varsayılan kapalı; düğmeyle açılır ve sağda görünür. Küçült
- *  PiP köşesine devreder, sohbet tamamen kullanılabilir kalır. */
+ *  PiP köşesine devreder, sohbet tamamen kullanılabilir kalır.
+ *  Sohbet paneli TAM EKRAN kapsayıcısının İÇİNDE render edilir — dışarıda
+ *  kalsaydı tam ekranda düğme state'i değişip panel görünmez kalırdı. */
 export default function CallView({
   showChat,
   onToggleChat,
+  chat,
 }: {
   showChat: boolean;
   onToggleChat: () => void;
+  chat?: React.ReactNode;
 }): React.ReactNode {
   const { t } = useT();
   const room = useVoiceStore((s) => s.room);
@@ -73,11 +77,14 @@ export default function CallView({
     // tüm ekranı kaplayıp ortada küçülmüyordu.
     // Çözüm: aspect-video + max-h-full + max-w-full → kutu 16:9 oranını
     // korur, kalan alana sığar, sohbet açılınca oranı bozmadan küçülür.
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    // containerRef (tam ekran hedefi) SOHBET PANELİNİ DE KAPSAR — panel
+    // frame'in kardeşi olarak bu satırın içinde, tam ekranda görünür kalır.
+    <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <div
         ref={containerRef}
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-night-950"
+        className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-night-950"
       >
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 items-center gap-2.5 border-b border-night-700 bg-night-900/60 px-3 py-2">
         <span className="plate">{t('call.plate')}</span>
         <span className="font-display text-base font-semibold uppercase tracking-[0.08em] text-paper-50">{peerNick}</span>
@@ -154,6 +161,10 @@ export default function CallView({
           )}
         </RoomContext.Provider>
       )}
+        </div>
+        {/* sohbet paneli — tam ekran kapsayıcısının içinde; yalnız geniş
+            ekranda görünür (dar ekranda Discord gibi gizli) */}
+        {showChat && chat}
       </div>
     </div>
   );

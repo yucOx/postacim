@@ -26,6 +26,34 @@ function renderBodyWithMentions(body: string, nick: string): React.ReactNode[] {
   );
 }
 
+// URL ayırıcı — split ile yakalanır, test için ayrı global'siz desen kullanılır
+// (/g regex'in lastIndex durumu .test'te yanlış negatif yapar)
+const URL_SPLIT_RE = /(https?:\/\/[^\s<>"]+)/;
+const IS_URL_RE = /^https?:\/\//i;
+
+// mesaj gövdesi: URL'ler tıklanır mavi bağlantı (Discord kuralı), geri kalan
+// metin kendi adının geçtiği yerde mention pill'i alır
+function renderBody(body: string, myNick: string | null | undefined): React.ReactNode[] {
+  return body.split(URL_SPLIT_RE).map((part, i) =>
+    IS_URL_RE.test(part) ? (
+      <a
+        key={i}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        onClick={(e) => e.stopPropagation()}
+        className="break-words text-link underline decoration-link/40 underline-offset-2 transition-colors hover:text-link-hover hover:decoration-link-hover"
+      >
+        {part}
+      </a>
+    ) : myNick ? (
+      <span key={i}>{renderBodyWithMentions(part, myNick)}</span>
+    ) : (
+      <span key={i}>{part}</span>
+    ),
+  );
+}
+
 interface Props {
   m: DisplayMessage;
   prev: DisplayMessage | null;
@@ -51,7 +79,6 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
   const fresh = !!sealAt && Date.now() - sealAt < 5_000;
   const own = amSender(m);
   const myNick = useAuthStore((s) => s.user?.nick);
-  const mentioned = !!myNick && m.body !== null && m.body.toLowerCase().includes(myNick.toLowerCase());
   const [userCard, setUserCard] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -156,7 +183,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
           </p>
         ) : (
           <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-paper-100">
-            {mentioned && myNick ? renderBodyWithMentions(m.body!, myNick) : m.body}
+            {renderBody(m.body!, myNick)}
           </p>
         )}
         {m.reactions.length > 0 && (
