@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { EyeOff, Reply, Smile, Trash2 } from 'lucide-react';
+import { EyeOff, MoreHorizontal, Reply, Smile, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { formatTime } from '../lib/format';
 import { QUICK_EMOJIS } from '../lib/reactions';
 import { useT } from '../i18n/I18nProvider';
+import EmojiPicker from './EmojiPicker';
 
 // dm_/gdm_ channel ids pick their own endpoint + AAD scope; community channels are 'ch'
 const scopeOf = (channelId: string): 'ch' | 'dm' | 'gdm' =>
@@ -63,6 +64,8 @@ export function HoverActions({
   onDeleteForMe: () => void;
 }) {
   const [picking, setPicking] = useState(false);
+  // hızlı set yerine tam seçici mi? ("daha fazla" düğmesi açar)
+  const [expanded, setExpanded] = useState(false);
   const [up, setUp] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -72,10 +75,16 @@ export function HoverActions({
   useEffect(() => {
     if (!picking) return;
     const onDown = (e: PointerEvent): void => {
-      if (!wrapRef.current?.contains(e.target as Node)) setPicking(false);
+      if (!wrapRef.current?.contains(e.target as Node)) {
+        setPicking(false);
+        setExpanded(false);
+      }
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setPicking(false);
+      if (e.key === 'Escape') {
+        setPicking(false);
+        setExpanded(false);
+      }
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
@@ -84,6 +93,12 @@ export function HoverActions({
       document.removeEventListener('keydown', onKey);
     };
   }, [picking]);
+
+  // panel alta sığmayacaksa yukarı aç — tam seçici daha uzun, eşiği büyütür
+  const flipUp = (tall: boolean): void => {
+    const r = wrapRef.current?.getBoundingClientRect();
+    setUp(!!r && r.bottom + (tall ? 420 : 180) > window.innerHeight);
+  };
 
   const cls = (active: boolean): string =>
     `rounded border p-1 text-paper-500 transition-colors ${
@@ -103,9 +118,9 @@ export function HoverActions({
       <button
         type="button"
         onClick={() => {
-          // viewport'te alta sığmayacaksa seçici yukarı açılır
-          const r = wrapRef.current?.getBoundingClientRect();
-          setUp(!!r && r.bottom + 180 > window.innerHeight);
+          // hızlı set modunda aç/kapa; tam seçici açıkken kapat
+          setExpanded(false);
+          flipUp(false);
           setPicking((v) => !v);
         }}
         title={t('delete.react')}
@@ -123,28 +138,56 @@ export function HoverActions({
       <button type="button" onClick={onDeleteForMe} title={t('delete.forMe')} aria-label={t('delete.forMe')} className={cls(false)}>
         <EyeOff size={12} />
       </button>
-      {picking && (
-        <div
-          className={`animate-seal-in absolute right-0 z-20 flex gap-0.5 rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)] ${
-            up ? 'bottom-full mb-1' : 'top-full mt-1'
-          }`}
-        >
-          {QUICK_EMOJIS.map((emoji) => (
+      {picking &&
+        (expanded ? (
+          // tam seçici — tepki modu: seçim doğrudan toggleReaction'a gider
+          <EmojiPicker
+            onPick={(emoji) => {
+              setPicking(false);
+              setExpanded(false);
+              onReact(emoji);
+            }}
+            className={`animate-seal-in absolute right-0 z-20 ${
+              up ? 'bottom-full mb-1' : 'top-full mt-1'
+            }`}
+          />
+        ) : (
+          <div
+            className={`animate-seal-in absolute right-0 z-20 flex items-center gap-0.5 rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)] ${
+              up ? 'bottom-full mb-1' : 'top-full mt-1'
+            }`}
+          >
+            {QUICK_EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => {
+                  setPicking(false);
+                  onReact(emoji);
+                }}
+                className="rounded p-0.5 text-sm transition-transform hover:scale-125"
+                aria-label={t('delete.reactAria', { emoji })}
+              >
+                {emoji}
+              </button>
+            ))}
+            {/* hızlı setin sonunda tam seçiciye geçiş */}
+            <span className="mx-0.5 h-4 w-px bg-night-700" aria-hidden />
             <button
-              key={emoji}
               type="button"
               onClick={() => {
-                setPicking(false);
-                onReact(emoji);
+                flipUp(true);
+                setExpanded(true);
               }}
-              className="rounded p-0.5 text-sm transition-transform hover:scale-125"
-              aria-label={t('delete.reactAria', { emoji })}
+              title={t('composer.moreEmojis')}
+              aria-label={t('composer.moreEmojis')}
+              aria-expanded={expanded}
+              className="rounded p-0.5 text-paper-500 transition-colors hover:text-stamp-400"
             >
-              {emoji}
+              <MoreHorizontal size={12} />
             </button>
-          ))}
-        </div>
-      )}
+          </div>
+        ))}
     </div>
   );
 }

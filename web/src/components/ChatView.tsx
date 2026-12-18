@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '../state/appStore';
+import { useAuthStore } from '../state/authStore';
 import { useChatStore, type DisplayMessage, amSender } from '../state/chatStore';
 import { useHiddenStore, NO_HIDDEN } from '../state/hiddenStore';
 import { useUnreadStore } from '../state/unreadStore';
@@ -51,6 +52,9 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   // anahtarı değişen üye için sohbet içi bilgi balonu basılır
   const community = useAppStore((s) => s.communities.find((c) => c.id === s.activeCommunityId));
   const publicKeys = useAppStore((s) => s.publicKeys);
+  // @ tamamlama bağlamı: kanalın topluluk üyeleri (kendisi hariç)
+  const myId = useAuthStore((s) => s.user?.id);
+  const mentionMembers = community?.members.filter((m) => m.id !== myId) ?? [];
   const [flaggedMembers, setFlaggedMembers] = useState<{ id: string; nick: string }[]>([]);
   const [fp, setFp] = useState<{ id: string; nick: string } | null>(null);
 
@@ -306,6 +310,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
       <TypingLine channelId={channelId} />
       <Composer
         channelId={channelId}
+        mentionMembers={mentionMembers}
         send={(body) => {
           const target = reply;
           setReply(null);
