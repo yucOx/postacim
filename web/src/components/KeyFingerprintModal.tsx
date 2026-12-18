@@ -2,13 +2,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAuthStore } from '../state/authStore';
 import { unb64 } from '../crypto/bytes';
 import { fingerprintPair, shortFingerprint } from '../crypto/fingerprint';
+import { sasEmojiPair } from '../lib/sas';
 import { getSignKeys } from '../lib/signkeys';
 import { ensurePinned, pinKey, type PinStatus } from '../lib/keypins';
 import Modal from './Modal';
 import { useT } from '../i18n/I18nProvider';
 
-/** fingerprint value block + copy button */
-function CopyBlock({
+/** fingerprint value block + copy button */function CopyBlock({
   copyText,
   className = '',
   children,
@@ -42,6 +42,40 @@ function CopyBlock({
   );
 }
 
+/** emoji SAS bloğu — damganın insan-gözü karşılığı. Glifler seçilemez
+ *  (yanlışlıkla kopyalanan hex karışmasın); ayrı küçük düğme ister emojileri verir */
+function EmojiSas({ emojis }: { emojis: string[] }): ReactNode {
+  const { t } = useT();
+  const [copied, setCopied] = useState(false);
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(emojis.join(' '));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // pano engelliyse düğme sessiz kalır
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <div
+        aria-hidden
+        className="flex select-none flex-wrap justify-center gap-x-2 rounded border border-brass-700/40 bg-night-950/70 px-3 py-2.5 text-3xl leading-none tracking-[0.1em]"
+      >
+        {emojis.map((e, i) => (
+          <span key={i}>{e}</span>
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] text-paper-500">{t('fingerprint.emojiHint')}</p>
+        <button onClick={() => void copy()} className="btn-ghost shrink-0 !py-0.5 !text-xs">
+          {copied ? t('fingerprint.copied') : t('fingerprint.copyEmojis')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function KeyFingerprintModal({
   peerId,
   peerNick,
@@ -64,6 +98,7 @@ export default function KeyFingerprintModal({
   const [peerKeyB64, setPeerKeyB64] = useState<string | null>(null);
   const [short, setShort] = useState<string | null>(null);
   const [full, setFull] = useState<string | null>(null);
+  const [sas, setSas] = useState<string[] | null>(null);
 
   useEffect(() => {
     if (!myPublicKey) {
@@ -85,14 +120,17 @@ export default function KeyFingerprintModal({
         // damga imza anahtarlarını da kapsar; karşı taraf birden çok yayınladıysa
         // (anahtar yenilemesi) en güncel olanı esas alınır
         const peerSign = getSignKeys(peerId)?.at(-1) ?? null;
-        const [s, f] = await Promise.all([
+        const [s, f, e] = await Promise.all([
           Promise.resolve(shortFingerprint(peerBytes)),
           fingerprintPair(myPublicKey, peerBytes, mySignPublicKey, peerSign),
+          // SAS damgayla AYNI kanonik girdiden → emoji eşleşmesi ⇔ 40 hane eşleşmesi
+          sasEmojiPair(myPublicKey, peerBytes, mySignPublicKey, peerSign),
         ]);
         if (!alive) return;
         setPeerKeyB64(key);
         setShort(s);
         setFull(f);
+        setSas(e);
         setStatus(pinStatus);
       } catch {
         if (alive) setStatus('error');
@@ -117,6 +155,8 @@ export default function KeyFingerprintModal({
 
         {status === 'loading' && <p className="text-sm text-paper-500">{t('fingerprint.loading')}</p>}
         {status === 'error' && <p className="text-sm text-stamp-400">{t('fingerprint.keyError')}</p>}
+
+        {sas && <EmojiSas emojis={sas} />}
 
         {short && (
           <CopyBlock copyText={short.replace(/ /g, '')} className="text-center text-lg tracking-[0.12em]">

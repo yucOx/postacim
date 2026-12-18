@@ -253,6 +253,8 @@ export default {
       linkRequestTitle: 'Link request',
       linkRequestBody: 'a new device wants to join: {name}',
       linkRequestHint: 'verify the fingerprint below matches the screen of the other device',
+      linkEmojiHint: 'approve only if these 4 emojis match the screen of the new device',
+      linkCompareHint: 'if they match the 4 emojis on your main device, the link is sound',
       linkApprove: 'approve',
       linkDecline: 'decline',
       linkApprovedTitle: 'Linked',
@@ -772,6 +774,8 @@ export default {
     sealed: 'end to end · x25519',
     copied: 'copied',
     copy: 'copy',
+    emojiHint: 'if the emojis match on both screens, the chat is secure',
+    copyEmojis: 'copy emojis',
   },
   // CommunitySettings
   community: {

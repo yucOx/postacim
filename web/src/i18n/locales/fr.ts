@@ -248,6 +248,8 @@ export default {
       linkRequestTitle: 'Demande de liaison',
       linkRequestBody: 'un nouvel appareil veut rejoindre : {name}',
       linkRequestHint: 'vérifie que l’empreinte ci-dessous correspond à l’écran de l’autre appareil',
+      linkEmojiHint: 'approuve uniquement si ces 4 emojis correspondent à l’écran du nouvel appareil',
+      linkCompareHint: 's’ils correspondent aux 4 emojis de ton appareil principal, la liaison est correcte',
       linkApprove: 'approuver',
       linkDecline: 'refuser',
       linkApprovedTitle: 'Lié',
@@ -767,6 +769,8 @@ export default {
     sealed: 'de bout en bout · x25519',
     copied: 'copié',
     copy: 'copier',
+    emojiHint: 'si les mêmes emojis s’affichent des deux côtés, la conversation est sécurisée',
+    copyEmojis: 'copier les emojis',
   },
   // CommunitySettings
   community: {

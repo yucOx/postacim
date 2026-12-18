@@ -38,6 +38,7 @@ import { newDhEphemeral } from '../crypto/dhratchet';
 import { encodeDhUpdatePayload } from '../lib/dhupdate';
 import { generateMnemonic, quizPositions } from '../crypto/bip39';
 import { deviceUnlockSupported, hasDeviceUnlock } from '../crypto/devicekey';
+import { sasEmoji } from '../lib/sas';
 import { generateIdentity, generateSignIdentity, sealIdentityBlob } from '../crypto/identity';
 import { b64, unb64 } from '../crypto/bytes';
 import { shortFingerprint } from '../crypto/fingerprint';
@@ -750,6 +751,35 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [approved, setApproved] = useState<{ link_token: string; approval: string } | null>(null);
   const [completed, setCompleted] = useState<string | null>(null);
+  // SAS: her iki taraf aynı ephemeral pub'tan aynı 4 emojiyi üretir — iki
+  // ekran karşılaştırma deseni (Element çapraz imza doğrulaması gibi).
+  // primary için pendingLink.ephemeral_pub, joinee için kendi ürettiği pub.
+  const [ephPubB64, setEphPubB64] = useState<string | null>(() => {
+    // remount kurtarması: linking sürerken modal kapanıp açılırsa emoji kaybolmasın
+    try {
+      const st = sessionStorage.getItem('pgv:device-link');
+      return st ? ((JSON.parse(st) as { eph_pub?: string }).eph_pub ?? null) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [linkSas, setLinkSas] = useState<string[] | null>(null);
+
+  // ortak SAS kaynağı: primary'de link isteğindeki pub, joinee'de kendi pub'ı
+  const sasSource = pendingLink?.ephemeral_pub ?? ephPubB64;
+  useEffect(() => {
+    if (!sasSource) {
+      setLinkSas(null);
+      return;
+    }
+    let alive = true;
+    void sasEmoji(sasSource, 4).then((e) => {
+      if (alive) setLinkSas(e);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [sasSource]);
 
   // primary onay akışı: pendingLink göründüğünde otomatik onay butonu aç
   if (pendingLink && phase === 'idle') setPhase('approved');
@@ -779,6 +809,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
       if (!r.ok) throw new Error(`link start: ${r.status}`);
       const j = (await r.json()) as { link_token: string };
       setLinkToken(j.link_token);
+      setEphPubB64(b64(eph.publicKey));
       // joinee'in kendi public key'lerini geçici sakla (finish'te kullanılacak)
       sessionStorage.setItem(
         'pgv:device-link',
@@ -790,6 +821,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
           ed25519_priv: b64(sign.signPrivateKey),
           device_id: b64(newDeviceId),
           eph_priv: b64(eph.privateKey),
+          eph_pub: b64(eph.publicKey),
         }),
       );
       setPhase('waiting');
@@ -875,7 +907,17 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
       <Modal title={t('settings.devices.linkRequestTitle')} onClose={onClose}>
         <div className="flex w-80 flex-col gap-3 text-sm text-paper-200">
           <p>{t('settings.devices.linkRequestBody', { name: pendingLink.device_name })}</p>
-          <p className="text-[11px] text-paper-500">{t('settings.devices.linkRequestHint')}</p>
+          <p className="text-[11px] text-paper-500">{t('settings.devices.linkEmojiHint')}</p>
+          {linkSas && (
+            <div
+              aria-hidden
+              className="flex select-none justify-center gap-2 rounded border border-brass-700/40 bg-night-950 px-3 py-2 text-xl leading-none"
+            >
+              {linkSas.map((e, i) => (
+                <span key={i}>{e}</span>
+              ))}
+            </div>
+          )}
           <div className="rounded border border-night-700 bg-night-950 px-3 py-2 font-mono text-xs text-lamp-300">
             {shortFingerprint(unb64(pendingLink.ephemeral_pub))}
           </div>
@@ -910,6 +952,19 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
       <Modal title={t('settings.devices.linkBtn')} onClose={onClose}>
         <div className="flex w-80 flex-col gap-3 text-sm text-paper-200">
           <p>{t('settings.devices.linkInProgress')}…</p>
+          {linkSas && (
+            <>
+              <div
+                aria-hidden
+                className="flex select-none justify-center gap-2 rounded border border-brass-700/40 bg-night-950 px-3 py-2 text-xl leading-none"
+              >
+                {linkSas.map((e, i) => (
+                  <span key={i}>{e}</span>
+                ))}
+              </div>
+              <p className="text-[11px] text-paper-500">{t('settings.devices.linkCompareHint')}</p>
+            </>
+          )}
         </div>
       </Modal>
     );

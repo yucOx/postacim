@@ -264,6 +264,8 @@ export default {
       linkRequestTitle: 'Cihaz bağlama isteği',
       linkRequestBody: 'yeni bir cihaz hesabına katılmak istiyor: {name}',
       linkRequestHint: 'aşağıdaki parmak izinin diğer cihazın ekranındakiyle eşleştiğini doğrula',
+      linkEmojiHint: 'yeni cihazın ekranındaki 4 emojiyle eşleşiyorsa onayla',
+      linkCompareHint: 'ana cihazda görünen 4 emojiyle aynıysa bağlantı doğru kuruluyor',
       linkApprove: 'onayla',
       linkDecline: 'reddet',
       linkApprovedTitle: 'Bağlandı',
@@ -806,6 +808,8 @@ export default {
     sealed: 'uçtan uca · x25519',
     copied: 'kopyalandı',
     copy: 'kopyala',
+    emojiHint: 'iki tarafta da aynı emojiler görünüyorsa sohbet güvenli',
+    copyEmojis: 'emojileri kopyala',
   },
   // CommunitySettings
   community: {

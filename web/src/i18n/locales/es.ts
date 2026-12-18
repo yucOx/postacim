@@ -248,6 +248,8 @@ export default {
       linkRequestTitle: 'Solicitud de vinculación',
       linkRequestBody: 'un nuevo dispositivo quiere unirse: {name}',
       linkRequestHint: 'comprueba que la huella de abajo coincide con la pantalla del otro dispositivo',
+      linkEmojiHint: 'aprueba solo si estos 4 emojis coinciden con la pantalla del nuevo dispositivo',
+      linkCompareHint: 'si coinciden con los 4 emojis de tu dispositivo principal, la conexión es correcta',
       linkApprove: 'aprobar',
       linkDecline: 'rechazar',
       linkApprovedTitle: 'Vinculado',
@@ -767,6 +769,8 @@ export default {
     sealed: 'extremo a extremo · x25519',
     copied: 'copiado',
     copy: 'copiar',
+    emojiHint: 'si los emojis coinciden en ambas pantallas, el chat es seguro',
+    copyEmojis: 'copiar emojis',
   },
   // CommunitySettings
   community: {
