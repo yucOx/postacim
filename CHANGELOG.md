@@ -8,6 +8,25 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ### Eklenen
 
+- **Engelleme (blok) + raporlama**: kullanıcı engelleme ve raporlama.
+  Sunucu: schema v22 `user_blocks(user_id, blocked_id)` + `reports(id,
+  reporter_id, reported_id, reason, created_at)` tabloları; rota
+  `POST/DELETE /users/:id/block`, `GET /users/me/blocks`, `POST
+  /users/:id/report` (rate limit'li). Blok tek yönlü kayıt, çift yönlü
+  denetim: engelli çift arasında arkadaşlık isteği gönderilemez (blok anında
+  bekleyen istekler otomatik silinir, mevcut arkadaşlık düşer), DM
+  açılamaz, açık DM'e iki yön de mesaj yazamaz (geçmiş okunur kalır; DM
+  arama jetonu arkadaşlık düştüğü için kendiliğinden kapanır). gDM üyeliği
+  ve topluluk mesajları bilinçli olarak etkilenmez — engelli kişi yalnız
+  YENİ gDM kurulumuna/eklenmesine reddedilir; topluluk kapsamı ban/kick
+  araçlarına aittir. Rapor yalnız metadata taşır (kim, kimi, sabit
+  'spam'|'harassment'|'impersonation'|'other' enum'u, zaman) — serbest
+  metin yoktur, mesaj içeriği E2EE olduğundan sunucuya zaten hiç gitmez.
+  İstemci: UserCard ve arkadaş satırında "engelle" (ConfirmDialog —
+  kapsamı açıkça listeler) + "rapor et" (neden seçici mini modal);
+  engellinin DM'i açıksa başlıkta kırmızı bant + composer pasif kilit
+  barı; DM yan listesinde soluk satır + engel rozeti; Ayarlar → Güvenlik
+  altında engellenenler listesi (kaldır düğmesiyle). 5 dil.
 - **Şifreli dosya/resim paylaşımı (kanal + DM + grup DM)**: Composer'da ataç
   (Paperclip) düğmesi ile dosya seçilir — aşama çipi (isim + boyut + kaldır),
   8MB üstü istemcide reddedilir (toast). Gönderim tek multipart POST: parça 1

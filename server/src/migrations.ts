@@ -420,4 +420,27 @@ CREATE TABLE attachments(
 );
 CREATE INDEX idx_attachments_message ON attachments(scope, message_id);
 `,
+  // v22 — kullanıcı engelleme + raporlama. Blok tek yönlü kayıt (A, B'yi
+  // engeller) ama denetim çift yönlüdür: engelli çift arasında arkadaşlık
+  // isteği gönderilemez, DM açılamaz, açık DM'e mesaj yazılamaz; blok anında
+  // mevcut arkadaşlık düşer, bekleyen istekler silinir. Topluluk ve grup DM
+  // kapsamı bilinçli olarak etkilenmez. reports yalnız metadata taşır
+  // (reporter, reported, sabit neden enum'u, zaman) — mesaj içeriği E2EE
+  // olduğundan zaten sunucuya hiç gelmemiştir; rapor gövdesi de taşınmaz.
+  `
+CREATE TABLE user_blocks(
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY(user_id, blocked_id)
+);
+CREATE INDEX idx_user_blocks_blocked ON user_blocks(blocked_id);
+CREATE TABLE reports(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reporter_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reported_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL CHECK(reason IN('spam','harassment','impersonation','other')),
+  created_at INTEGER NOT NULL
+);
+`,
 ];

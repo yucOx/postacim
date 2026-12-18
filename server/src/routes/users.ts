@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db.js';
 import { revokeAllSessions } from '../auth/sessions.js';
+import { areFriends, removeFriend } from '../lib/social.js';
 import { hub } from '../ws/hub.js';
 
 export async function userRoutes(app: FastifyInstance): Promise<void> {
@@ -15,6 +16,81 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       db.prepare('UPDATE users SET presence_hidden = ? WHERE id = ?').run(hidden ? 1 : 0, req.user.id);
       hub.setPresenceHidden(req.user.id, hidden);
       return { hidden };
+    },
+  );
+
+  // --- Engelleme (blok) ---
+  // Blok tek yönlü kayıt, çift yönlü etki: engelli çift arasında arkadaşlık
+  // isteği gönderilemez, DM açılamaz, açık DM'e yazılamaz. Blok anında
+  // arkadaşlık düşer, iki yöndeki bekleyen istekler silinir (engellenenin
+  // isteği otomatik reddedilmiş olur). Topluluk ve grup DM kapsamı bilinçli
+  // olarak etkilenmez — orada moderation araçları (ban/kick) geçerli.
+  app.post(
+    '/users/:id/block',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const target = db.prepare('SELECT 1 FROM users WHERE id = ?').get(id);
+      if (!target) return reply.code(404).send({ error: 'kullanıcı bulunamadı' });
+      if (id === req.user.id) return reply.code(400).send({ error: 'kendini engelleyemezsin' });
+      const wasFriends = areFriends(req.user.id, id);
+      const tx = db.transaction(() => {
+        // tekrar blok idempotent — satır zaten varsa yalnız yan etkiler tazelenir
+        db.prepare(
+          'INSERT OR IGNORE INTO user_blocks(user_id, blocked_id, created_at) VALUES (?, ?, ?)',
+        ).run(req.user.id, id, Date.now());
+        db.prepare(
+          'DELETE FROM friend_requests WHERE (from_user = ? AND to_user = ?) OR (from_user = ? AND to_user = ?)',
+        ).run(req.user.id, id, id, req.user.id);
+        removeFriend(req.user.id, id);
+      });
+      tx();
+      // arkadaşlık düştiyse karşı tarafın listesi WS ile tazelensin
+      if (wasFriends) hub.sendToUser(id, { type: 'friend:removed', user_id: req.user.id });
+      return reply.code(204).send();
+    },
+  );
+
+  app.delete('/users/:id/block', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const info = db
+      .prepare('DELETE FROM user_blocks WHERE user_id = ? AND blocked_id = ?')
+      .run(req.user.id, id);
+    if (info.changes === 0) return reply.code(404).send({ error: 'böyle bir engel yok' });
+    return reply.code(204).send();
+  });
+
+  app.get('/users/me/blocks', async (req) => ({
+    blocks: db
+      .prepare(
+        `SELECT b.blocked_id AS id, u.nick, b.created_at FROM user_blocks b
+         JOIN users u ON u.id = b.blocked_id WHERE b.user_id = ? ORDER BY b.created_at`,
+      )
+      .all(req.user.id),
+  }));
+
+  // --- Raporlama ---
+  // Zero-knowledge sınırları: rapor YALNIZ metadata taşır — kim, kimi, sabit
+  // neden enum'u, zaman. Serbest metin yoktur; mesaj içeriği E2EE olduğundan
+  // zaten sunucuya hiç gelmemiştir, rapor gövdesinde de taşınmaz.
+  app.post(
+    '/users/:id/report',
+    { config: { rateLimit: { max: 10, timeWindow: '1 hour' } } },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const { reason } = (req.body ?? {}) as { reason?: string };
+      const REASONS = new Set(['spam', 'harassment', 'impersonation', 'other']);
+      if (typeof reason !== 'string' || !REASONS.has(reason)) {
+        return reply.code(400).send({ error: 'geçersiz rapor nedeni' });
+      }
+      if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id)) {
+        return reply.code(404).send({ error: 'kullanıcı bulunamadı' });
+      }
+      if (id === req.user.id) return reply.code(400).send({ error: 'kendini raporlayamazsın' });
+      db.prepare(
+        'INSERT INTO reports(reporter_id, reported_id, reason, created_at) VALUES (?, ?, ?, ?)',
+      ).run(req.user.id, id, reason, Date.now());
+      return reply.code(204).send();
     },
   );
 

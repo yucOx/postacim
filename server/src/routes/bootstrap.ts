@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db.js';
 import { communityChannels, communityMembers, type Role } from '../lib/access.js';
+import { blockedIds } from '../lib/social.js';
 import { friendsPayload } from './friends.js';
 import { dmsPayload } from './dms.js';
 import { gdmPayload } from './gdms.js';
@@ -84,6 +85,11 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
       communities: result,
       public_keys: publicKeys,
       friends: friendsPayload(req.user.id),
+      // engellenenler — istemci DM bandı/soluk satır ve ayarlar listesi için
+      blocks: blockedIds(req.user.id).map((id) => {
+        const u = db.prepare('SELECT nick FROM users WHERE id = ?').get(id) as { nick: string };
+        return { id, nick: u.nick };
+      }),
       dms: dmsPayload(req.user.id),
       gdms: gdmPayload(req.user.id),
       devices: deviceList(req.user.id),

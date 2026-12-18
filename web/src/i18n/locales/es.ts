@@ -288,6 +288,13 @@ export default {
         sndTest: 'Escuchar',
     on: 'activado',
     off: 'desactivado',
+    // lista de usuarios bloqueados (pestaña seguridad)
+    blockedTitle: 'Usuarios bloqueados',
+    blockedHint:
+      'las personas que bloqueaste no pueden enviarte solicitudes de amistad ni abrir un DM contigo; las membresías en comunidades y DM de grupo no se ven afectadas',
+    blockedEmpty: 'no has bloqueado a nadie',
+    blockedUnblock: 'desbloquear',
+    blockedUnblockOf: 'desbloquear a {name}',
     desktop: 'notificaciones de escritorio',
     desktopHint: 'cuando la pestaña está en segundo plano — nunca se muestra el contenido, solo el remitente',
     notifUnsupported: 'este navegador no admite notificaciones de escritorio — requiere contexto seguro (https o localhost)',
@@ -723,6 +730,10 @@ export default {
     createGroup: 'crear grupo ({n})',
     creatingGroup: 'creando…',
     keyRotationHint: 'añadir/retirar miembros renueva la clave del grupo',
+    // vistas de bloqueo — insignia de la barra lateral + banda DM / candado del compositor
+    blockedBadge: 'bloqueado',
+    dmBlockedBand: 'has bloqueado a esta persona — conversación cerrada',
+    dmBlockedComposer: 'bloqueado — no puedes escribir en este chat',
   },
   // ProfileModal
   profile: {
@@ -746,6 +757,27 @@ export default {
     deleteTitle: 'Eliminar cuenta',
     deleteConfirm: 'eliminar permanentemente',
     deleteMessage: 'tu cuenta, todos los mensajes que escribiste, DM, grupos que creaste y comunidades se eliminarán permanentemente. esto no se puede deshacer — ni siquiera tu frase de recuperación recuperará la cuenta antigua.',
+    // bloquear + reportar (textos compartidos UserCard / filas DmHome / ReportModal)
+    blockedTag: 'bloqueado',
+    blockAction: 'bloquear',
+    blockOf: 'bloquear a {name}',
+    blockTitle: 'Bloquear',
+    blockMessage:
+      '¿bloquear a {name}? la amistad se elimina, la conversación DM queda cerrada en ambos sentidos y no puede enviarte solicitudes de amistad. la comunicación en comunidades y DM de grupo no se ve afectada.',
+    blockConfirm: 'bloquear',
+    unblockAction: 'desbloquear',
+    unblockOf: 'desbloquear a {name}',
+    reportAction: 'reportar',
+    reportOf: 'reportar a {name}',
+    reportTitle: 'Reportar',
+    reportIntro:
+      '¿por qué reportas a {name}? el reporte solo guarda hora y motivo — el contenido de los mensajes está cifrado de extremo a extremo y nunca llegó al servidor.',
+    reportSpam: 'spam',
+    reportHarassment: 'acoso',
+    reportImpersonation: 'suplantación de identidad',
+    reportOther: 'otro',
+    reportSubmit: 'reportar',
+    reportFail: 'no se pudo guardar el reporte',
   },
   // UserCard
   userCard: {

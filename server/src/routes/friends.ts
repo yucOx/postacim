@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db.js';
 import { NICK_REGEX } from '../schemas.js';
-import { addFriend, areFriends, friendIds, removeFriend } from '../lib/social.js';
+import { addFriend, areFriends, friendIds, isBlocked, removeFriend } from '../lib/social.js';
 import { hub } from '../ws/hub.js';
 
 export function friendsPayload(userId: string): {
@@ -57,6 +57,11 @@ export async function friendRoutes(app: FastifyInstance): Promise<void> {
     }
     if (!target) return reply.code(404).send({ error: 'kullanıcı bulunamadı' });
     if (target.id === req.user.id) return reply.code(400).send({ error: 'kendine arkadaş olamazsın' });
+    // engelleme çift yönlüdür: taraflardan biri diğerini engellemişse istek
+    // hiç bir yönde gitmez (blok anında mevcut istekler de silinir)
+    if (isBlocked(req.user.id, target.id)) {
+      return reply.code(403).send({ error: 'engelli kullanıcıyla arkadaş olunamaz' });
+    }
     if (areFriends(req.user.id, target.id)) {
       return reply.code(409).send({ error: 'zaten arkadaşsınız' });
     }

@@ -8,7 +8,7 @@ import {
   coerceMultipartFields,
   maxAttachmentBytes,
 } from '../lib/attachments.js';
-import { areFriends, findDmByPair, getDm, newDmChannelId } from '../lib/social.js';
+import { areFriends, findDmByPair, getDm, isBlocked, newDmChannelId } from '../lib/social.js';
 import { reactionsFor } from '../lib/reactions.js';
 import { isExpired, parseExpiresAt } from '../lib/ttl.js';
 import { hub } from '../ws/hub.js';
@@ -84,6 +84,10 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(404).send({ error: 'kullanıcı bulunamadı' });
     }
     if (peerId === req.user.id) return reply.code(400).send({ error: 'kendine DM olmaz' });
+    // engelli çift arasında DM açılamaz (tek yönlü kayıt, çift yönlü denetim)
+    if (isBlocked(req.user.id, peerId)) {
+      return reply.code(403).send({ error: 'engelli kullanıcıyla DM açılamaz' });
+    }
     if (!areFriends(req.user.id, peerId)) {
       return reply.code(403).send({ error: 'sadece arkadaşlarına mesaj atabilirsin' });
     }
@@ -152,6 +156,13 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       const { id } = req.params as { id: string };
       const dm = getDm(id, req.user.id);
       if (!dm) return reply.code(404).send({ error: 'DM bulunamadı' });
+      // engelleme mevcut DM'i de kilitler — iki yön de yazamaz (geçmiş okunur
+      // kalır). Blok arkadaşlığı da düşürdüğü için bu denetim arkadaşlık
+      // denetiminden önce olmalı; yoksa bloklu kullanıcı yanıltıcı "artık
+      // arkadaş değilsiniz" hata mesajı alır.
+      if (isBlocked(dm.user_a, dm.user_b)) {
+        return reply.code(403).send({ error: 'engelleme nedeniyle yazışma kapalı' });
+      }
       if (!areFriends(dm.user_a, dm.user_b)) {
         return reply.code(403).send({ error: 'artık arkadaş değilsiniz' });
       }
