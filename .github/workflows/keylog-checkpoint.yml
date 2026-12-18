@@ -6,6 +6,10 @@
 # Not: bu kanal da aynı GitHub hesabının altında — hesabın kendisi düşerse
 # checkpoint güvenilirliğini yitirir. Tehdit modelinde "bant dışı" = postacim
 # sunucusu DIŞI her kanal; pratik en iyi ayrılık bu.
+#
+# DİKKAT: adım gövdelerinde heredoc KULLANMA. YAML blok skaleri sütun 1'e
+# inen satırda biter — heredoc gövdesi workflow'u geçersiz kılar (Ekim 2026
+# kusuru: dosya 2 ay işlemedi, her push'ta 0 sn failure). Bash+jq yeter.
 name: keylog-checkpoint
 on:
   schedule:
@@ -30,23 +34,22 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          python3 - <<'EOF'
-import json, time, os
-live = json.load(open('/tmp/head.json'))
-new = {'head': live.get('head'), 'count': live.get('count'), 'checked_at': int(time.time() * 1000)}
-old = None
-try:
-    old = json.load(open('keylog-checkpoint.json'))
-except Exception:
-    pass
-changed = not (old and old.get('head') == new['head'] and old.get('count') == new['count'])
-if changed:
-    with open('keylog-checkpoint.json', 'w') as f:
-        json.dump(new, f, indent=2)
-        f.write('\n')
-with open(os.environ.get('GITHUB_OUTPUT', '/dev/null'), 'a') as f:
-    f.write(f'changed={"true" if changed else "false"}\n')
-EOF
+          NEW_HASH=$(jq -r '.head.entry_hash // empty' /tmp/head.json)
+          NEW_COUNT=$(jq -r '.count // 0' /tmp/head.json)
+          if [ -z "$NEW_HASH" ] || [ "$NEW_COUNT" -le 0 ]; then
+            echo "defter yanıdı bozuk — checkpoint atlanır"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          OLD_HASH=$(jq -r '.head.entry_hash // empty' keylog-checkpoint.json 2>/dev/null || echo '')
+          OLD_COUNT=$(jq -r '.count // 0' keylog-checkpoint.json 2>/dev/null || echo 0)
+          if [ "$NEW_HASH" != "$OLD_HASH" ] || [ "$NEW_COUNT" != "$OLD_COUNT" ]; then
+            jq '{head: .head, count: .count, checked_at: (now * 1000 | floor)}' \
+              /tmp/head.json > keylog-checkpoint.json
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: değiştiyse commit'le
         if: steps.fetch.outputs.changed == 'true'
