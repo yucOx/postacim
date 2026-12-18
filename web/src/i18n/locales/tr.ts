@@ -302,6 +302,13 @@ export default {
         sndTest: 'Dinle',
     on: 'açık',
     off: 'kapalı',
+    // engellenenler listesi (Güvenlik sekmesi)
+    blockedTitle: 'Engellenenler',
+    blockedHint:
+      'engellediğin kişiler sana arkadaşlık isteği gönderemez, seninle DM açamaz; topluluk ve grup DM üyeliklerini etkilemez',
+    blockedEmpty: 'kimseyi engellemedin',
+    blockedUnblock: 'engeli kaldır',
+    blockedUnblockOf: '{name} kişisinin engelini kaldır',
     desktop: 'masaüstü bildirimi',
     desktopHint: 'sekme arkadayken — içerik gösterilmez, sadece gönderen',
     notifUnsupported: 'bu tarayıcıda masaüstü bildirimi yok — güvenli bağlantı gerekir (https veya localhost)',
@@ -750,6 +757,10 @@ export default {
     createGroup: 'grubu kur ({n})',
     creatingGroup: 'kuruluyor…',
     keyRotationHint: 'üye eklenen/ayrılan gruplarda anahtar yenilenir',
+    // engelleme görünümleri — yan çubuk rozeti + açık DM bandı/composer kilidi
+    blockedBadge: 'engelli',
+    dmBlockedBand: 'bu kişiyi engelledin — yazışma kapalı',
+    dmBlockedComposer: 'engelli — bu sohbete yazılamaz',
   },
   // ProfileModal
   profile: {
@@ -775,6 +786,27 @@ export default {
     deleteConfirm: 'kalıcı sil',
     deleteMessage:
       "Hesabın, yazdığın tüm mesajlar, DM'ler, kurduğun gruplar ve topluluklar kalıcı silinir. Bu işlem geri alınamaz — kurtarma ifaden bile eski hesabı getiremez.",
+    // engelleme + raporlama (UserCard / DmHome satırı / ReportModal ortak dil)
+    blockedTag: 'engelli',
+    blockAction: 'engelle',
+    blockOf: '{name} kişisini engelle',
+    blockTitle: 'Engelle',
+    blockMessage:
+      '{name} engellensin mi? Arkadaşlık düşer, DM yazışması iki yön için kapanır, arkadaşlık isteği gönderemez. Topluluk ve grup DM’lerdeki iletişimi etkilemez.',
+    blockConfirm: 'engelle',
+    unblockAction: 'engeli kaldır',
+    unblockOf: '{name} kişisinin engelini kaldır',
+    reportAction: 'rapor et',
+    reportOf: '{name} kişisini raporla',
+    reportTitle: 'Rapor et',
+    reportIntro:
+      '{name} hangi nedenle raporlanıyor? Rapor yalnız zaman ve neden taşır — mesaj içeriği uçtan uca şifrelidir, sunucuya hiç gitmemiştir.',
+    reportSpam: 'spam',
+    reportHarassment: 'taciz',
+    reportImpersonation: 'kimliğe bürünme',
+    reportOther: 'diğer',
+    reportSubmit: 'raporla',
+    reportFail: 'rapor kaydedilemedi',
   },
   // UserCard
   userCard: {

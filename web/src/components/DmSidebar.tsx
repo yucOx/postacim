@@ -12,6 +12,7 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useT();
   const [filter, setFilter] = useState('');
   const dms = useAppStore((s) => s.dms);
+  const blocks = useAppStore((s) => s.blocks);
   const gdms = useAppStore((s) => s.gdms);
   const activeDmId = useAppStore((s) => s.activeDmId);
   const openDmChat = useAppStore((s) => s.openDmChat);
@@ -38,7 +39,8 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const gdmList = [...gdms].sort(byRecent).filter((g) => !q || g.name.toLowerCase().includes(q));
   const dmList = [...dms].sort(byRecent).filter((d) => !q || d.peer.nick.toLowerCase().includes(q));
 
-  const row = (id: string, label: string, visual: React.ReactNode): React.ReactNode => {
+  // engelli peer satırı: soluk + rozet — sohbet açılı ama yazışma kapalıdır
+  const row = (id: string, label: string, visual: React.ReactNode, blocked = false): React.ReactNode => {
     const unread = unreadCount(id, dmMessages[id]);
     const active = id === activeDmId;
     return (
@@ -53,13 +55,25 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
           active ? 'bg-night-700 text-paper-50' : 'text-paper-500 hover:bg-night-800/70 hover:text-paper-100'
         }`}
       >
-        <span className="shrink-0" aria-hidden>
+        <span className={`shrink-0 ${blocked ? 'opacity-50' : ''}`} aria-hidden>
           {visual}
         </span>
-        <span className={`flex-1 truncate ${unread > 0 && !active ? 'font-semibold text-paper-100' : ''}`}>
+        <span
+          className={`flex-1 truncate ${
+            unread > 0 && !active && !blocked ? 'font-semibold text-paper-100' : ''
+          } ${blocked ? 'text-paper-700' : ''}`}
+        >
           {label}
         </span>
-        {unread > 0 && !active && (
+        {blocked && (
+          <span
+            className="shrink-0 rounded bg-stamp-100 px-1 py-0.5 font-display text-[8px] font-semibold uppercase tracking-[0.14em] text-stamp-400"
+            aria-label={t('dmHome.blockedBadge')}
+          >
+            {t('dmHome.blockedBadge')}
+          </span>
+        )}
+        {unread > 0 && !active && !blocked && (
           <span
             className="flex h-4 min-w-4 items-center justify-center rounded-full bg-lamp-500 px-1 font-display text-[9px] font-bold text-night-950"
             aria-label={t('nav.unread', { n: unread })}
@@ -100,7 +114,14 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
         <div className="plate mb-1 px-2">DM</div>
         <div className="flex flex-col gap-0.5">
-          {dmList.map((d) => row(d.id, d.peer.nick, <Avatar userId={d.peer.id} label={d.peer.nick} size={22} />))}
+          {dmList.map((d) =>
+            row(
+              d.id,
+              d.peer.nick,
+              <Avatar userId={d.peer.id} label={d.peer.nick} size={22} />,
+              blocks.some((b) => b.id === d.peer.id),
+            ),
+          )}
           {dmList.length === 0 && <p className="px-2 py-1 text-xs text-paper-500">{t('nav.noDms')}</p>}
         </div>
       </div>

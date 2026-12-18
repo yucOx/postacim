@@ -286,6 +286,13 @@ export default {
         sndTest: 'Écouter',
     on: 'activé',
     off: 'désactivé',
+    // liste des utilisateurs bloqués (onglet sécurité)
+    blockedTitle: 'Utilisateurs bloqués',
+    blockedHint:
+      'les personnes bloquées ne peuvent pas t envoyer de demande d ami ni ouvrir un DM avec toi ; les adhésions aux communautés et DM de groupe ne sont pas affectées',
+    blockedEmpty: 'tu n as bloqué personne',
+    blockedUnblock: 'débloquer',
+    blockedUnblockOf: 'débloquer {name}',
     desktop: 'notifications bureau',
     desktopHint: 'quand l onglet est en arrière-plan — le contenu n est jamais affiché, seulement l expéditeur',
     notifUnsupported: 'ce navigateur ne supporte pas les notifications bureau — contexte sécurisé requis (https ou localhost)',
@@ -714,6 +721,10 @@ export default {
     createGroup: 'créer le groupe ({n})',
     creatingGroup: 'création…',
     keyRotationHint: 'ajouter/retirer des membres renouvelle la clé du groupe',
+    // vues de blocage — badge de la barre latérale + bandeau DM verrou composite
+    blockedBadge: 'bloqué',
+    dmBlockedBand: 'tu as bloqué cette personne — conversation fermée',
+    dmBlockedComposer: 'bloqué — tu ne peux pas écrire dans ce chat',
   },
   // ProfileModal
   profile: {
@@ -737,6 +748,27 @@ export default {
     deleteTitle: 'Supprimer le compte',
     deleteConfirm: 'supprimer définitivement',
     deleteMessage: 'ton compte, tous les messages que tu as écrits, les DM, les groupes que tu as créés et les communautés seront définitivement supprimés. ceci est irréversible — même ta phrase de récupération ne ramènera pas l ancien compte.',
+    // blocage + signalement (textes partagés UserCard / lignes DmHome / ReportModal)
+    blockedTag: 'bloqué',
+    blockAction: 'bloquer',
+    blockOf: 'bloquer {name}',
+    blockTitle: 'Bloquer',
+    blockMessage:
+      'bloquer {name} ? l amitié est supprimée, la conversation DM est fermée dans les deux sens et aucune demande d ami n est possible. la communication dans les communautés et les DM de groupe n est pas affectée.',
+    blockConfirm: 'bloquer',
+    unblockAction: 'débloquer',
+    unblockOf: 'débloquer {name}',
+    reportAction: 'signaler',
+    reportOf: 'signaler {name}',
+    reportTitle: 'Signaler',
+    reportIntro:
+      'pourquoi signales-tu {name} ? le signalement ne contient que l heure et le motif — le contenu des messages est chiffré de bout en bout et n a jamais atteint le serveur.',
+    reportSpam: 'spam',
+    reportHarassment: 'harcèlement',
+    reportImpersonation: 'usurpation d identité',
+    reportOther: 'autre',
+    reportSubmit: 'signaler',
+    reportFail: 'le signalement n a pas pu être enregistré',
   },
   // UserCard
   userCard: {

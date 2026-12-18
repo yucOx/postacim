@@ -55,6 +55,25 @@ export function dmPeer(dm: DmChannelRow, userId: string): string {
   return dm.user_a === userId ? dm.user_b : dm.user_a;
 }
 
+/** Engelleme denetimi — tek yönlü kayıt, çift yönlü etki: taraflardan
+ *  herhangi biri diğerini engellemişse çift için tüm yollar kapalıdır. */
+export function isBlocked(a: string, b: string): boolean {
+  return !!db
+    .prepare(
+      'SELECT 1 FROM user_blocks WHERE (user_id = ? AND blocked_id = ?) OR (user_id = ? AND blocked_id = ?)',
+    )
+    .get(a, b, b, a);
+}
+
+/** X'in engellediği kullanıcı id'leri (engellenenler listesi). */
+export function blockedIds(userId: string): string[] {
+  return (
+    db
+      .prepare('SELECT blocked_id AS id FROM user_blocks WHERE user_id = ? ORDER BY created_at')
+      .all(userId) as { id: string }[]
+  ).map((r) => r.id);
+}
+
 export function newDmChannelId(): string {
   return `dm_${crypto.randomUUID()}`;
 }

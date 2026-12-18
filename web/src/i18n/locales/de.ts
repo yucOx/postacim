@@ -286,6 +286,13 @@ export default {
         sndTest: 'Anhören',
     on: 'an',
     off: 'aus',
+    // blockierte nutzer (sicherheits-tab)
+    blockedTitle: 'Blockierte nutzer',
+    blockedHint:
+      'blockierte personen können dir keine freundschaftsanfragen senden und keine DM mit dir öffnen; community- und gruppen-DM-mitgliedschaften bleiben unberührt',
+    blockedEmpty: 'du hast niemanden blockiert',
+    blockedUnblock: 'entsperren',
+    blockedUnblockOf: '{name} entsperren',
     desktop: 'desktop-benachrichtigungen',
     desktopHint: 'wenn der tab im hintergrund ist — inhalt wird nie angezeigt, nur der absender',
     notifUnsupported: 'dieser browser unterstützt keine desktop-benachrichtigungen — sicherer kontext erforderlich (https oder localhost)',
@@ -714,6 +721,10 @@ export default {
     createGroup: 'gruppe erstellen ({n})',
     creatingGroup: 'wird erstellt…',
     keyRotationHint: 'hinzufügen/entfernen von mitgliedern erneuert den gruppenschlüssel',
+    // blockier-ansichten — seitenleisten-badge + DM-banner/composer-sperre
+    blockedBadge: 'blockiert',
+    dmBlockedBand: 'du hast diese person blockiert — unterhaltung geschlossen',
+    dmBlockedComposer: 'blockiert — in diesen chat kannst du nicht schreiben',
   },
   // ProfileModal
   profile: {
@@ -737,6 +748,27 @@ export default {
     deleteTitle: 'Konto löschen',
     deleteConfirm: 'dauerhaft löschen',
     deleteMessage: 'dein konto, alle geschriebenen nachrichten, DMs, erstellten gruppen und communities werden dauerhaft gelöscht. dies kann nicht rückgängig gemacht werden — auch dein wiederherstellungssatz bringt das alte konto nicht zurück.',
+    // blockieren + melden (gemeinsame texte für UserCard / DmHome-zeilen / ReportModal)
+    blockedTag: 'blockiert',
+    blockAction: 'blockieren',
+    blockOf: '{name} blockieren',
+    blockTitle: 'Blockieren',
+    blockMessage:
+      '{name} blockieren? die freundschaft wird entfernt, die DM-unterhaltung ist in beide richtungen geschlossen und freundschaftsanfragen sind unmöglich. die kommunikation in communities und gruppen-DMs bleibt unberührt.',
+    blockConfirm: 'blockieren',
+    unblockAction: 'entsperren',
+    unblockOf: '{name} entsperren',
+    reportAction: 'melden',
+    reportOf: '{name} melden',
+    reportTitle: 'Melden',
+    reportIntro:
+      'war meldest du {name}? die meldung enthält nur zeit und grund — nachrichteninhalte sind ende-zu-ende-verschlüsselt und haben den server nie erreicht.',
+    reportSpam: 'spam',
+    reportHarassment: 'belästigung',
+    reportImpersonation: 'identitätsmissbrauch',
+    reportOther: 'sonstiges',
+    reportSubmit: 'melden',
+    reportFail: 'meldung konnte nicht gespeichert werden',
   },
   // UserCard
   userCard: {

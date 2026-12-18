@@ -291,6 +291,13 @@ export default {
         sndTest: 'Preview',
     on: 'on',
     off: 'off',
+    // blocked users list (security tab)
+    blockedTitle: 'Blocked users',
+    blockedHint:
+      'people you blocked cannot send you friend requests or open a DM with you; community and group DM memberships are not affected',
+    blockedEmpty: 'you have not blocked anyone',
+    blockedUnblock: 'unblock',
+    blockedUnblockOf: 'unblock {name}',
     desktop: 'desktop notifications',
     desktopHint: 'while the tab is in the background — content is never shown, only the sender',
     notifUnsupported: 'this browser has no desktop notifications — requires a secure context (https or localhost)',
@@ -719,6 +726,10 @@ export default {
     createGroup: 'create group ({n})',
     creatingGroup: 'creating…',
     keyRotationHint: 'adding/removing members refreshes the group key',
+    // blocking views — sidebar badge + open-DM banner/composer lock
+    blockedBadge: 'blocked',
+    dmBlockedBand: 'you blocked this person — conversation closed',
+    dmBlockedComposer: 'blocked — you cannot write in this chat',
   },
   // ProfileModal
   profile: {
@@ -742,6 +753,27 @@ export default {
     deleteTitle: 'Delete account',
     deleteConfirm: 'delete permanently',
     deleteMessage: 'your account, all messages you wrote, DMs, groups you created and communities will be permanently deleted. this cannot be undone — even your recovery phrase will not bring the old account back.',
+    // blocking + reporting (shared wording for UserCard / DmHome rows / ReportModal)
+    blockedTag: 'blocked',
+    blockAction: 'block',
+    blockOf: 'block {name}',
+    blockTitle: 'Block',
+    blockMessage:
+      'block {name}? the friendship is dropped, the DM conversation closes in both directions and they cannot send a friend request. communication in communities and group DMs is not affected.',
+    blockConfirm: 'block',
+    unblockAction: 'unblock',
+    unblockOf: 'unblock {name}',
+    reportAction: 'report',
+    reportOf: 'report {name}',
+    reportTitle: 'Report',
+    reportIntro:
+      'why are you reporting {name}? the report carries only the time and the reason — message content is end-to-end encrypted and never reached the server.',
+    reportSpam: 'spam',
+    reportHarassment: 'harassment',
+    reportImpersonation: 'impersonation',
+    reportOther: 'other',
+    reportSubmit: 'report',
+    reportFail: 'report could not be saved',
   },
   // UserCard
   userCard: {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, Fingerprint, LogOut, Phone, Search, UserPlus, Users, Video } from 'lucide-react';
+import { Ban, ChevronLeft, Fingerprint, LogOut, Phone, Search, UserPlus, Users, Video } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useDmChatStore, type DmDisplayMessage } from '../state/dmChatStore';
 import { amSender } from '../state/chatStore';
@@ -71,6 +71,7 @@ function AddMemberModal({ gdmId, onClose }: { gdmId: string; onClose: () => void
 export default function DmChat({ dmId }: { dmId: string }) {
   const { t } = useT();
   const dm = useAppStore((s) => s.dms.find((d) => d.id === dmId));
+  const blocks = useAppStore((s) => s.blocks);
   const gdm = useAppStore((s) => s.gdms.find((g) => g.id === dmId));
   const showDmHome = useAppStore((s) => s.showDmHome);
   const leaveGdm = useAppStore((s) => s.leaveGdm);
@@ -170,6 +171,8 @@ export default function DmChat({ dmId }: { dmId: string }) {
   }
   const title = dm ? dm.peer.nick : (gdm?.name ?? '');
   const sub = dm ? null : gdm!.members.map((m) => m.nick).join(', ');
+  // engelli peer: DM geçmişi okunur ama yazışma iki yön için kapalıdır
+  const blockedPeer = dm ? blocks.some((b) => b.id === dm.peer.id) : false;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -269,6 +272,15 @@ export default function DmChat({ dmId }: { dmId: string }) {
         />
       )}
       {sub && <div className="truncate border-b border-night-700/60 px-4 py-1 text-[11px] text-paper-500">{sub}</div>}
+      {blockedPeer && (
+        // engelleme bandı — başlığın hemen altında, kim neden kapalı
+        <div className="flex items-center gap-2 border-b border-stamp-500/40 bg-stamp-100/60 px-4 py-1.5">
+          <Ban size={12} className="shrink-0 text-stamp-400" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-stamp-400">
+            {t('dmHome.dmBlockedBand')}
+          </span>
+        </div>
+      )}
       {dm && peerInCall && !callLocked && (
         // Discord green-ring: karşı taraf odada bekliyor — tek tuşla katıl
         <div className="flex items-center gap-2 border-b border-emerald-700/40 bg-emerald-500/10 px-4 py-1.5">
@@ -378,7 +390,15 @@ export default function DmChat({ dmId }: { dmId: string }) {
       </div>
       {reply && <ReplyBar nick={reply.nick} body={reply.body} onCancel={() => setReply(null)} />}
       <TypingLine channelId={dmId} />
-      <Composer
+      {blockedPeer ? (
+        // engelleme: composer yerine kilitli görünümlü pasif bar — Composer
+        // bileşenine dokunmadan aynı alan tutulur
+        <div className="flex items-center gap-2 border-t border-night-700 bg-night-900/40 px-4 py-3">
+          <Ban size={13} className="shrink-0 text-paper-700" aria-hidden />
+          <span className="text-xs text-paper-700">{t('dmHome.dmBlockedComposer')}</span>
+        </div>
+      ) : (
+        <Composer
         channelId={dmId}
         send={(body) => {
           const target = reply;
@@ -406,6 +426,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
               : t('dm.placeholderGdm', { name: gdm!.name })
         }
       />
+      )}
       {adding && gdm && <AddMemberModal gdmId={gdm.id} onClose={() => setAdding(false)} />}
       {safety && dm && (
         <SafetyModal peerId={dm.peer.id} peerNick={dm.peer.nick} onClose={() => setSafety(false)} />

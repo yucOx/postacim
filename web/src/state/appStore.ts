@@ -87,6 +87,8 @@ interface AppState {
   friends: FriendInfo[];
   friendIncoming: FriendBrief[];
   friendOutgoing: FriendBrief[];
+  /** engellediğim kullanıcılar (karşı tarafın listesine biz bakamayız) */
+  blocks: FriendBrief[];
   dms: DmInfo[];
   gdms: GdmInfo[];
   /** canlı WS varlığı (aktiflik) — friend + topluluk üyesi id'ler; sunucu
@@ -138,6 +140,9 @@ interface AppState {
   acceptFriend: (userId: string) => Promise<void>;
   declineFriend: (userId: string) => Promise<void>;
   unfriend: (userId: string) => Promise<void>;
+  blockUser: (userId: string) => Promise<void>;
+  unblockUser: (userId: string) => Promise<void>;
+  reportUser: (userId: string, reason: 'spam' | 'harassment' | 'impersonation' | 'other') => Promise<void>;
   openDm: (userId: string) => Promise<void>;
   createGroupDm: (name: string, memberIds: string[]) => Promise<void>;
   addGdmMember: (gdmId: string, userId: string) => Promise<void>;
@@ -226,6 +231,7 @@ export const useAppStore = create<AppState>((set, get) => {
   friends: [],
   friendIncoming: [],
   friendOutgoing: [],
+  blocks: [],
   dms: [],
   gdms: [],
   online: {},
@@ -255,6 +261,7 @@ export const useAppStore = create<AppState>((set, get) => {
       communities: BootstrapCommunity[];
       public_keys: Record<string, string>;
       friends: { friends: FriendInfo[]; incoming: FriendBrief[]; outgoing: FriendBrief[] };
+      blocks?: FriendBrief[];
       dms?: DmInfo[];
       gdms?: GdmInfo[];
       devices?: import('./deviceStore').DeviceInfo[];
@@ -296,6 +303,7 @@ export const useAppStore = create<AppState>((set, get) => {
       friends: data.friends.friends,
       friendIncoming: data.friends.incoming,
       friendOutgoing: data.friends.outgoing,
+      blocks: data.blocks ?? [],
       dms,
       gdms,
       dmChannelKeys: dmKeys,
@@ -624,6 +632,22 @@ export const useAppStore = create<AppState>((set, get) => {
   unfriend: async (userId) => {
     await api(`/friends/${userId}`, { method: 'DELETE' });
     await get().loadBootstrap();
+  },
+
+  // Engelleme: sunucu arkadaşlığı düşürür, bekleyen istekleri siler, DM'i
+  // iki yön için kilitler (topluluk/grup DM kapsamı etkilenmez). bootstrap
+  // tazelemesi listeleri + engel rozetlerini anında günceller.
+  blockUser: async (userId) => {
+    await api(`/users/${userId}/block`, { method: 'POST' });
+    await get().loadBootstrap();
+  },
+  unblockUser: async (userId) => {
+    await api(`/users/${userId}/block`, { method: 'DELETE' });
+    await get().loadBootstrap();
+  },
+  // Rapor yalnız metadata taşır (kim, kimi, sabit neden) — içerik yok.
+  reportUser: async (userId, reason) => {
+    await api(`/users/${userId}/report`, { method: 'POST', body: { reason } });
   },
 
   // DM open: idempotent; new pair → key sealed to both identities by the opener.

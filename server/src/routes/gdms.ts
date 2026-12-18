@@ -9,7 +9,7 @@ import {
   coerceMultipartFields,
   maxAttachmentBytes,
 } from '../lib/attachments.js';
-import { areFriends } from '../lib/social.js';
+import { areFriends, isBlocked } from '../lib/social.js';
 import { reactionsFor } from '../lib/reactions.js';
 import { isExpired, parseExpiresAt } from '../lib/ttl.js';
 import { hub } from '../ws/hub.js';
@@ -133,6 +133,10 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
       if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(m)) {
         return reply.code(404).send({ error: 'kullanıcı bulunamadı' });
       }
+      // engelli çift yeni gruba birlikte giremez (mevcut üyelik etkilenmez)
+      if (isBlocked(req.user.id, m)) {
+        return reply.code(403).send({ error: `${gdmNick(m)} engelli` });
+      }
       if (!areFriends(req.user.id, m)) {
         return reply.code(403).send({ error: `${gdmNick(m)} arkadaşın değil` });
       }
@@ -181,6 +185,11 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     const newMember = body.user_id;
     if (!newMember || !db.prepare('SELECT 1 FROM users WHERE id = ?').get(newMember)) {
       return reply.code(404).send({ error: 'kullanıcı bulunamadı' });
+    }
+    // engelli kullanıcı gruba eklenemez — blok kapsamı DM/arkadaşlık dışını
+    // etkilemez ama YENİ üyelik denemesi her yerde reddedilir
+    if (isBlocked(req.user.id, newMember)) {
+      return reply.code(403).send({ error: 'engelli kullanıcı eklenemez' });
     }
     if (!areFriends(req.user.id, newMember)) {
       return reply.code(403).send({ error: 'sadece arkadaşını ekleyebilirsin' });

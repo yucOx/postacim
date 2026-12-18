@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Clock, Key, MessageSquare, Plus, User, UserPlus, Users, X } from 'lucide-react';
+import { Ban, Check, Clock, Flag, Key, MessageSquare, Plus, User, UserPlus, Users, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { ensurePinned } from '../lib/keypins';
 import ConfirmDialog from './ConfirmDialog';
@@ -7,6 +7,7 @@ import KeyFingerprintModal from './KeyFingerprintModal';
 import Modal from './Modal';
 import Avatar from './Avatar';
 import OnlineDot from './OnlineDot';
+import ReportModal from './ReportModal';
 import { PigeonMark } from './Brand';
 import { HOW_IT_WORKS_ROUTE } from '../router';
 import { useT } from '../i18n/I18nProvider';
@@ -126,6 +127,7 @@ export default function DmHome() {
   const acceptFriend = useAppStore((s) => s.acceptFriend);
   const declineFriend = useAppStore((s) => s.declineFriend);
   const unfriend = useAppStore((s) => s.unfriend);
+  const blockUser = useAppStore((s) => s.blockUser);
   const [tab, setTab] = useState<HomeTab>('all');
   const [nick, setNick] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -133,6 +135,9 @@ export default function DmHome() {
   const [busy, setBusy] = useState(false);
   const [newGroup, setNewGroup] = useState(false);
   const [unfriendNick, setUnfriendNick] = useState<string | null>(null);
+  // engelleme/raporlama hedefleri — satır eylemlerinden beslenir
+  const [blockTarget, setBlockTarget] = useState<{ id: string; nick: string } | null>(null);
+  const [reportTarget, setReportTarget] = useState<{ id: string; nick: string } | null>(null);
   // TOFU key pinning: peer keys fetched for plain DMs kept after unfriend
   const [fetchedPeerKeys, setFetchedPeerKeys] = useState<Record<string, string>>({});
   const [keyFlagged, setKeyFlagged] = useState<Record<string, boolean>>({});
@@ -286,6 +291,22 @@ export default function DmHome() {
           aria-label={t('dmHome.unfriendOf', { name: f.nick })}
         >
           <X size={13} />
+        </button>
+        <button
+          onClick={() => setBlockTarget({ id: f.id, nick: f.nick })}
+          className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-stamp-500/70 hover:text-stamp-400"
+          title={t('profile.blockOf', { name: f.nick })}
+          aria-label={t('profile.blockOf', { name: f.nick })}
+        >
+          <Ban size={13} />
+        </button>
+        <button
+          onClick={() => setReportTarget({ id: f.id, nick: f.nick })}
+          className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-stamp-500/70 hover:text-stamp-400"
+          title={t('profile.reportOf', { name: f.nick })}
+          aria-label={t('profile.reportOf', { name: f.nick })}
+        >
+          <Flag size={13} />
         </button>
       </div>
     </div>
@@ -495,6 +516,27 @@ export default function DmHome() {
             if (f) void unfriend(f.id).catch(() => {});
           }}
           onCancel={() => setUnfriendNick(null)}
+        />
+      )}
+      {blockTarget && (
+        <ConfirmDialog
+          title={t('profile.blockTitle')}
+          message={t('profile.blockMessage', { name: blockTarget.nick })}
+          danger
+          confirmLabel={t('profile.blockConfirm')}
+          onConfirm={() => {
+            const target = blockTarget;
+            setBlockTarget(null);
+            void blockUser(target.id).catch(() => {});
+          }}
+          onCancel={() => setBlockTarget(null)}
+        />
+      )}
+      {reportTarget && (
+        <ReportModal
+          userId={reportTarget.id}
+          nick={reportTarget.nick}
+          onClose={() => setReportTarget(null)}
         />
       )}
     </div>

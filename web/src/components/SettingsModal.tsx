@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Ban,
   Bell,
   BellOff,
   Check,
@@ -196,6 +197,7 @@ function SecurityTab(): React.ReactNode {
       <PasskeyBlock />
       <hr className="border-night-700" />
       <DhIdBlock />
+      <BlockedBlock />
       <button
         type="button"
         onClick={() => setSection('recovery')}
@@ -393,6 +395,67 @@ function DhIdConfirm({ onConfirm, onCancel }: { onConfirm: () => void; onCancel:
       onConfirm={onConfirm}
       onCancel={onCancel}
     />
+  );
+}
+
+// Engellenenler listesi — blok tek yönlü (yalnız kendi engellediklerin).
+// Kaldırma anında etkili: tekrar arkadaşlık isteği gönderilebilir hale gelir
+// (DM anahtarları yok olmadıysa eski sohbet de yeniden açılır).
+function BlockedBlock(): React.ReactNode {
+  const { t } = useT();
+  const blocks = useAppStore((s) => s.blocks);
+  const unblockUser = useAppStore((s) => s.unblockUser);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const onUnblock = async (userId: string): Promise<void> => {
+    setBusy(true);
+    setError(null);
+    try {
+      await unblockUser(userId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('common.failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-md border border-night-700 bg-night-900 p-3">
+      <div className="flex items-start gap-2.5">
+        <Ban size={18} className="mt-0.5 shrink-0 text-stamp-400" />
+        <div className="flex-1">
+          <div className="text-sm text-paper-100">{t('settings.blockedTitle')}</div>
+          <p className="mt-0.5 text-[11px] text-paper-500">{t('settings.blockedHint')}</p>
+        </div>
+      </div>
+      {blocks.length === 0 ? (
+        <p className="mt-2 text-[11px] text-paper-500">{t('settings.blockedEmpty')}</p>
+      ) : (
+        <div className="mt-2 flex flex-col gap-1">
+          {blocks.map((b) => (
+            <div key={b.id} className="flex items-center gap-2 rounded px-1 py-1 text-sm">
+              <span className="flex-1 truncate text-paper-300">{b.nick}</span>
+              <button
+                type="button"
+                onClick={() => void onUnblock(b.id)}
+                disabled={busy}
+                className="btn-ghost !px-2 !py-0.5 !text-xs"
+                title={t('settings.blockedUnblockOf', { name: b.nick })}
+              >
+                <X size={11} className="inline" />
+                {t('settings.blockedUnblock')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {error && (
+        <p className="mt-2 rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-stamp-400">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
