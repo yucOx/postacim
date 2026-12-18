@@ -6,6 +6,13 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.0] — 2026-12-18
+
+Büyük sürüm: sohbet arama, markdown, mesaj düzenleme, şifreli dosya
+paylaşımı, PTT, kanal yönetimi, emoji SAS + doğrulanmış-durum güven
+paketi, blok/rapor, emoji seçici + @ tamamlama, erişilebilirlik ve
+tasarım-sözleşmesi onarımları, auth/DM yeniden kompozisyonu.
+
 ### Eklenen
 
 - **Engelleme (blok) + raporlama**: kullanıcı engelleme ve raporlama.
