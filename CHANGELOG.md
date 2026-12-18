@@ -6,6 +6,15 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.2] — 2026-12-19
+
+### Düzeltilen
+
+- **Aramadaki yan sohbet paneline tıklanamıyordu**: çağrı kontrol
+  dock'u (z-20, yarı saydam) tüm genişliğe yayılıp panelin composer'ını
+  örtüyordu. Dock artık video sütunuyla sınırlı; mobilde sohbet açıkken
+  dock gizli (Discord mobile mantığı), başlıktan kapatılabilir
+
 ## [v1.2.1] — 2026-12-18
 
 ### Eklenen
