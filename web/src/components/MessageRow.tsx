@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DisplayMessage } from '../state/chatStore';
 import { useChatStore } from '../state/chatStore';
-import { formatTime, nickColor, sameDay } from '../lib/format';
+import { formatDay, formatTime, nickColor, sameDay } from '../lib/format';
 import { renderMarkdown } from '../lib/markdown';
 import { toast } from './Toast';
 import { amSender } from '../state/chatStore';
 import { useAuthStore } from '../state/authStore';
 import { QUICK_EMOJIS } from '../lib/reactions';
-import { CornerDownRight, Copy, EyeOff, Reply, Smile, Trash2 } from 'lucide-react';
+import { CornerDownRight, Copy, EyeOff, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
 import Avatar from './Avatar';
 import UserCard from './UserCard';
 import { Postmark } from './Brand';
@@ -41,12 +41,14 @@ interface Props {
   /** right-click menu actions — menu renders only when these are provided */
   onReply?: () => void;
   onReact?: (emoji: string) => void;
+  /** düzenleme — yalnız kendi, silinmemiş ve okunabilir satırlarda görünür */
+  onEdit?: () => void;
   canDeleteAll?: boolean;
   onDeleteForMe?: () => void;
   onDeleteAll?: () => void;
 }
 
-export default function MessageRow({ m, prev, replyBody, onToggleReaction, onReply, onReact, canDeleteAll, onDeleteForMe, onDeleteAll }: Props) {
+export default function MessageRow({ m, prev, replyBody, onToggleReaction, onReply, onReact, onEdit, canDeleteAll, onDeleteForMe, onDeleteAll }: Props) {
   const { t } = useT();
   const sealAt = useChatStore((s) => s.sealAt[m.id]);
   const grouped =
@@ -144,6 +146,14 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
             </button>
             {/* client clock wins: the server-forged sent_at stays cosmetic-only */}
             <span className="font-mono text-[10px] text-paper-500">{formatTime(m.clientSentAt ?? m.sentAt)}</span>
+            {m.editedAt != null && (
+              <span
+                className="font-mono text-[10px] italic text-paper-500/70"
+                title={`${formatDay(m.editedAt)} ${formatTime(m.editedAt)}`}
+              >
+                {t('message.edited')}
+              </span>
+            )}
             {own && (
               <span
                 className={`text-brass-500 ${fresh ? 'animate-stamp' : ''}`}
@@ -223,6 +233,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
                 // http (localhost dışı) gibi güvenli olmayan bağlamda yok
               }
             })}
+          {onEdit && own && readable && item(t('message.edit'), <Pencil size={13} />, false, onEdit)}
           <div className="my-1 h-px bg-night-700" aria-hidden />
           {onDeleteForMe && item(t('message.ctxDeleteForMe'), <EyeOff size={13} />, true, onDeleteForMe)}
           {canDeleteAll && onDeleteAll && item(t('message.ctxDeleteAll'), <Trash2 size={13} />, true, onDeleteAll)}

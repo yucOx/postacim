@@ -101,6 +101,18 @@ const TABLE: Record<string, Trans> = {
     fr: "tu ne peux pas supprimer ce message",
     es: 'no puedes borrar este mensaje',
   },
+  'bu mesajı düzenleme yetkin yok': {
+    en: "you can't edit this message",
+    de: 'du darfst diese nachricht nicht bearbeiten',
+    fr: "tu ne peux pas modifier ce message",
+    es: 'no puedes editar este mensaje',
+  },
+  'silinmiş mesaj düzenlenemez': {
+    en: 'a deleted message cannot be edited',
+    de: 'eine gelöschte nachricht kann nicht bearbeitet werden',
+    fr: 'un message supprimé ne peut pas être modifié',
+    es: 'no se puede editar un mensaje borrado',
+  },
   'bu nick zaten alınmış': {
     en: 'this nick is already taken',
     de: 'dieser nick ist bereits vergeben',

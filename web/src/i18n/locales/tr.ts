@@ -538,6 +538,10 @@ export default {
     copied: 'kopyalandı',
     ctxDeleteForMe: 'Benim için sil',
     ctxDeleteAll: 'Herkes için sil',
+    edit: 'Düzenle',
+    editing: 'mesajı düzenliyorsun',
+    edited: '(düzenlendi)',
+    cancelEdit: 'düzenlemeyi bırak',
   },
   // Composer
   composer: {

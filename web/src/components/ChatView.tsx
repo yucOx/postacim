@@ -27,6 +27,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   const loadOlder = useChatStore((s) => s.loadOlder);
   const sending = useChatStore((s) => s.sending);
   const send = useChatStore((s) => s.send);
+  const editMessage = useChatStore((s) => s.editMessage);
   const communityId = useAppStore((s) => s.activeCommunityId);
   const needsRekey = useAppStore(
     (s) =>
@@ -64,6 +65,9 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   };
   // reply target while composing — snippet lives here, cleared on send/cancel
   const [reply, setReply] = useState<{ id: number; nick: string; body: string | null } | null>(null);
+  // düzenleme hedefi — ham plaintext Composer'a preload edilir; iki mod
+  // birbirini dışlar (yanıt açarken düzenleme bırakılır, tersi de öyle)
+  const [editing, setEditing] = useState<{ id: number; body: string } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -218,7 +222,14 @@ export default function ChatView({ channelId, channelName }: { channelId: string
                       void toggleReaction(channelId, m.id, emoji, mine).catch(() => {})
                     }
                     canDeleteAll={amSender(m) || isStaff}
-                    onReply={() => setReply({ id: m.id, nick: m.nick, body: m.body })}
+                    onReply={() => {
+                      setEditing(null);
+                      setReply({ id: m.id, nick: m.nick, body: m.body });
+                    }}
+                    onEdit={() => {
+                      setReply(null);
+                      setEditing({ id: m.id, body: m.body ?? '' });
+                    }}
                     onReact={(emoji) =>
                       void toggleReaction(channelId, m.id, emoji, !!m.reactions.find((r) => r.emoji === emoji)?.me).catch(
                         () => {},
@@ -250,6 +261,12 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           setReply(null);
           return send(channelId, body, target?.id);
         }}
+        editing={editing}
+        edit={(body) =>
+          // başarıda bırak — hata durumunda editing kalır, metin geri yüklenir
+          editMessage(channelId, editing!.id, body).then(() => setEditing(null))
+        }
+        onCancelEdit={() => setEditing(null)}
         sending={sending}
         disabled={needsRekey}
         onTyping={() => wsSend({ type: 'typing', channel_id: channelId })}

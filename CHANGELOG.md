@@ -8,6 +8,20 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ### Eklenen
 
+- **Mesaj düzenleme (kanal + DM + grup DM)**: gönderen kendi mesajını sağ
+  tık menüsünden "Düzenle" ile yeniden yazar — Composer edit moduna geçer
+  (mevcut gövde preload, üstte "mesajı düzenliyorsun" çubuğu, Escape/çarpı
+  iptal), satırda saat yanında ince "(düzenlendi)" göstergesi (üzerinde
+  tarih) belirir; düzenlenmiş gövde markdown renderer'ından yeniden geçer.
+  Sunucu `PATCH /messages/:scope/:channelId/:messageId`: yalnızca gönderen
+  (staff/grup kurucusu bile edinemez), silinmiş mesaj 400, rotasyon sonrası
+  bayat epoch 409; yeni ciphertext + yeni Ed25519 imzası aynı satırı
+  değiştirir (AAD bağlamı — kanal, epoch, ratchet index, DH başlık, taze
+  clientId — yeniden kurulur, gönderen atfı korunur), `edited_at` damgası
+  düşer (schema v20), özgün gönderim saati ve yanıt hedefi olduğu gibi
+  kalır. WS `message:edited` tam satrı yayınlar — herkesin tarafında anında,
+  E2EE olduğundan içerik yalnız alıcının cihazında çözülür. 5 dil
+
 - **Kanal düzenle + kanal sil**: staff (sahip/admin) kanal satırında
   hover/odak ile kalem (satır içi yeniden adlandırma — Enter kaydet,
   Escape/odak kaybı iptal) ve çöp (ConfirmDialog'li silme) eylemleri.
