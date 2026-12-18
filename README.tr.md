@@ -262,6 +262,15 @@ docker compose up -d --build
   (`screen_share` publish kaynağı) düşer: istemci UI'ı yine de görebilir ama
   yayın LiveKit'te fiziksel olarak reddedilir. Acil durum kill switch'i —
   değiştirince yalnız `docker compose up -d server` yeniden başlatmak yeter.
+- `PGV_ATTACHMENT_RETENTION_DAYS` — şifreli ekler sunucuda en fazla bu gün
+  tutulur (default 30; `0` = süresiz). Süre dolan blob saatlik janitorla
+  silinir, mesaj zarfı kalır; istemcide "ek süresi doldu" görünür, kalan süre
+  dosya kartında gösterilir.
+- `PGV_USER_ATTACHMENT_QUOTA_MB` — kullanıcı başına saklanan toplam ek baytı
+  (default 200; `0` = sınırsız). Kayar pencere: retention eski ekleri
+  sildikçe yer açılır; aşan yükleme 413 ile reddedilir (mesaj da açılmaz).
+- `PGV_TOTAL_ATTACHMENT_QUOTA_MB` — sunucu geneli ek deposu tavanı (default
+  2048 MB; `0` = sınırsız). Disk doldurma saldırısına karşı son sınır.
 
 ### Medya: kalite, limitler ve optimizasyon
 

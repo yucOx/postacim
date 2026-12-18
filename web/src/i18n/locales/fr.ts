@@ -460,6 +460,8 @@ export default {
     placeholderReply: 'répondre à {name}…  (Entrée : envoyer)',
     download: 'télécharger',
     fileFallback: 'impossible de récupérer le fichier',
+    attachmentExpired: 'pièce jointe expirée',
+    attachmentRemaining: 'encore {n}j',
   },
   dm: {
     sealed: 'scellé de bout en bout',

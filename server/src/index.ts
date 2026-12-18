@@ -34,6 +34,7 @@ import { deviceRoutes } from './routes/devices.js';
 import { noiseRoutes } from './routes/noise.js';
 import { attachWs } from './ws/index.js';
 import { expireExpiredMessages } from './lib/expire.js';
+import { cleanupExpiredAttachments } from './lib/attachments.js';
 
 export const app = Fastify({
   // we sit behind nginx, which OVERWRITES X-Forwarded-For with $remote_addr
@@ -142,10 +143,15 @@ attachWs(app);
 const start = async (): Promise<void> => {
   pruneSessions();
   expireExpiredMessages();
+  // ek retention süpürmesi — retention 0 (süresiz) no-op; zarfa dokunmaz
+  cleanupExpiredAttachments();
   setInterval(() => {
     pruneSessions();
     expireExpiredMessages();
   }, config.messageTtlSweepMs).unref();
+  setInterval(() => {
+    cleanupExpiredAttachments();
+  }, config.attachmentSweepMs).unref();
   await app.listen({ port: config.port, host: '0.0.0.0' });
   // docker stop / systemd restart — close sockets and the DB handle cleanly
   for (const sig of ['SIGTERM', 'SIGINT'] as const) {

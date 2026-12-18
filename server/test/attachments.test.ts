@@ -1,8 +1,10 @@
 // Şifreli dosya eki (schema v21): multipart mesaj POST'u + attachments satırı,
-// GET üyelik denetimi, bayt roundtrip'i, boyut tavanı (413) ve "herkes için
-// sil" kaskadı. Sunucu içeriği göremez — testler yalnız taşınan bayt ve
-// metadata üzerinden doğrular (zero-knowledge sözleşmesi korunur).
+// GET üyelik denetimi, bayt roundtrip'i, boyut tavanı (413), "herkes için
+// sil" kaskadı + saklama politikası (retention/kotalar, v23). Sunucu içeriği
+// göremez — testler yalnız taşınan bayt ve metadata üzerinden doğrular
+// (zero-knowledge sözleşmesi korunur).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import path from 'node:path';
 import { startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
@@ -239,5 +241,124 @@ describe('geriye dönük uyum', () => {
     expect((await gone.call('DELETE', '/users/me', {})).status).toBe(200);
     // mesaj satırları gitti — yetim blob'lar da gitmeli
     expect((await getAttachment(member, 'ch', id)).status).toBe(404);
+  });
+});
+
+// saklama politikası: retention süpürmesi + kullanıcı/sunucu kotaları.
+// Desen: ikinci kara-kutu sunucu + env override; retention testi süpürme
+// aralığını PGV_ATTACHMENT_SWEEP_MS ile kısaltır, created_at dataDir
+// DB'sinden geriye çekilir (TTL testindeki MESSAGE_TTL_SWEEP_MS deseni).
+describe('saklama politikası: kotalar + retention (v23)', () => {
+  // ikinci sunucuda tek kullanıcılı topluluk + kanal kur — kota testlerinde tekrar
+  async function soloChannel(baseUrl: string, nick: string): Promise<{ u: TestUser; chId: string }> {
+    const u = await makeUser(baseUrl, nick);
+    const c = await u.call('POST', '/communities', {
+      name: 'saklama-' + nick,
+      channels: [{ name: 'genel', type: 'text', wrapped_key: 'T'.repeat(48) }],
+    });
+    expect(c.status).toBe(201);
+    const chId = ((await c.json()) as { channels: { id: string }[] }).channels[0]!.id;
+    return { u, chId };
+  }
+
+  it('bootstrap retention alanını taşır — default 30', async () => {
+    const bs = await member.call('GET', '/bootstrap');
+    expect(bs.status).toBe(200);
+    expect(((await bs.json()) as { attachment_retention_days: number }).attachment_retention_days).toBe(30);
+  });
+
+  it('kullanıcı kotası: dolunca 413 ve mesaj satırı da açılmaz (atomik)', async () => {
+    const q = await startServer({ env: { PGV_USER_ATTACHMENT_QUOTA_MB: '1' } });
+    try {
+      const { u, chId } = await soloChannel(q.baseUrl, 'ku');
+      const half = new Uint8Array(600 * 1024);
+      expect((await postWithFile(u, `/channels/${chId}/messages`, crypto.randomUUID(), half, { baseUrl: q.baseUrl })).status).toBe(201);
+      // 600KB + 600KB = 1.2MB > 1MB kota → 413
+      const r2 = await postWithFile(u, `/channels/${chId}/messages`, crypto.randomUUID(), half, { baseUrl: q.baseUrl });
+      expect(r2.status).toBe(413);
+      expect(((await r2.json()) as { error: string }).error).toBe('ek kotası doldu — eski ekler süresi dolunca yer açılır');
+      // hızlı red insert'ten önce: history'de yalnız ilk mesaj var
+      const h = await u.call('GET', `/channels/${chId}/messages?limit=50`);
+      expect(((await h.json()) as { messages: unknown[] }).messages).toHaveLength(1);
+    } finally {
+      await q.stop();
+    }
+  });
+
+  it('sunucu geneli tavan: kapasite dolunca başka kullanıcı da 413 alır', async () => {
+    const q = await startServer({ env: { PGV_TOTAL_ATTACHMENT_QUOTA_MB: '1' } });
+    try {
+      const a = await soloChannel(q.baseUrl, 'ta');
+      const b = await soloChannel(q.baseUrl, 'tb');
+      const half = new Uint8Array(600 * 1024);
+      expect((await postWithFile(a.u, `/channels/${a.chId}/messages`, crypto.randomUUID(), half, { baseUrl: q.baseUrl })).status).toBe(201);
+      // sunucu toplamı 1MB'ı aştı — kullanıcı kotası ayrı, tavan genel
+      const r2 = await postWithFile(b.u, `/channels/${b.chId}/messages`, crypto.randomUUID(), half, { baseUrl: q.baseUrl });
+      expect(r2.status).toBe(413);
+      expect(((await r2.json()) as { error: string }).error).toBe('sunucu ek deposu dolu');
+    } finally {
+      await q.stop();
+    }
+  });
+
+  it('retention: süre dolan blob süpürülür, mesaj zarfı tombstone olmadan kalır', async () => {
+    // hızlı süpürme janitoru (250ms) + 1 günlük retention
+    const q = await startServer({ env: { PGV_ATTACHMENT_RETENTION_DAYS: '1', PGV_ATTACHMENT_SWEEP_MS: '250' } });
+    try {
+      const { u, chId } = await soloChannel(q.baseUrl, 'rt');
+      const bs = await u.call('GET', '/bootstrap');
+      expect(((await bs.json()) as { attachment_retention_days: number }).attachment_retention_days).toBe(1);
+      const id = crypto.randomUUID();
+      const r = await postWithFile(u, `/channels/${chId}/messages`, id, new Uint8Array(64), { baseUrl: q.baseUrl });
+      expect(r.status).toBe(201);
+      const mid = ((await r.json()) as { id: number }).id;
+      expect((await getAttachment(u, 'ch', id, q.baseUrl)).status).toBe(200);
+      // created_at'i 2 gün geriye çek (dataDir DB'si — kara-kutu desen)
+      const Database = (await import('better-sqlite3')).default;
+      const db = new Database(path.join(q.dataDir, 'posta.db'));
+      db.prepare('UPDATE attachments SET created_at = ? WHERE id = ?').run(Date.now() - 2 * 86_400_000, id);
+      db.close();
+      await new Promise((res) => setTimeout(res, 1600));
+      // ek öldü, zarf yaşıyor — tombstone değil, ciphertext dolu
+      expect((await getAttachment(u, 'ch', id, q.baseUrl)).status).toBe(404);
+      const h = await u.call('GET', `/channels/${chId}/messages?limit=10`);
+      const row = ((await h.json()) as { messages: { id: number; deleted: number; ciphertext: string | null }[] }).messages.find((m) => m.id === mid);
+      expect(row).toBeDefined();
+      expect(row!.deleted).toBe(0);
+      expect(row!.ciphertext).toBe(CT);
+    } finally {
+      await q.stop();
+    }
+  });
+
+  it('0 = sınırsız: kota denetimi atlanır, retention süpürmesi no-op', async () => {
+    const q = await startServer({
+      env: {
+        PGV_USER_ATTACHMENT_QUOTA_MB: '0',
+        PGV_TOTAL_ATTACHMENT_QUOTA_MB: '0',
+        PGV_ATTACHMENT_RETENTION_DAYS: '0',
+        PGV_ATTACHMENT_SWEEP_MS: '250',
+      },
+    });
+    try {
+      const { u, chId } = await soloChannel(q.baseUrl, 'sz');
+      const bs = await u.call('GET', '/bootstrap');
+      expect(((await bs.json()) as { attachment_retention_days: number }).attachment_retention_days).toBe(0);
+      // 1.2MB — 1MB'lık kota olsaydı ikincisi 413 düşerdi (yukarıdaki test)
+      const half = new Uint8Array(600 * 1024);
+      expect((await postWithFile(u, `/channels/${chId}/messages`, crypto.randomUUID(), half, { baseUrl: q.baseUrl })).status).toBe(201);
+      expect((await postWithFile(u, `/channels/${chId}/messages`, crypto.randomUUID(), half, { baseUrl: q.baseUrl })).status).toBe(201);
+      // 2 gün yaşlandırılmış blob silinmez — retention kapalı
+      const id = crypto.randomUUID();
+      expect((await postWithFile(u, `/channels/${chId}/messages`, id, new Uint8Array(64), { baseUrl: q.baseUrl })).status).toBe(201);
+      const Database = (await import('better-sqlite3')).default;
+      const db = new Database(path.join(q.dataDir, 'posta.db'));
+      db.prepare('UPDATE attachments SET created_at = ? WHERE id = ?').run(Date.now() - 2 * 86_400_000, id);
+      db.close();
+      await new Promise((res) => setTimeout(res, 1600));
+      expect((await getAttachment(u, 'ch', id, q.baseUrl)).status).toBe(200);
+    } finally {
+      await q.stop();
+    }
   });
 });

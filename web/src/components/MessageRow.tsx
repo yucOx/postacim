@@ -8,6 +8,8 @@ import { amSender } from '../state/chatStore';
 import { useAuthStore } from '../state/authStore';
 import { QUICK_EMOJIS } from '../lib/reactions';
 import { FILE_MARKER, downloadAttachment, fileSnippet, parseFileBody, scopeOf, type FileMeta } from '../lib/fileshare';
+import { ApiError } from '../api/client';
+import { useAppStore } from '../state/appStore';
 import type { MsgScope } from '../crypto/message';
 import { CornerDownRight, Copy, Download, EyeOff, File as FileIcon, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
 import Avatar from './Avatar';
@@ -18,14 +20,24 @@ import { useT } from '../i18n/I18nProvider';
 // dosya zarfı kartı: resim → çözülüp inline önizleme (tıkla tam boy), diğerleri
 // → isim + boyut + indir düğmesi. Önizleme object URL'i mount'ta kurulur,
 // unmount'ta revoke edilir; indirme akışta yeniden indirip çözer.
-function FileAttachment({ scope, meta, keyB64 }: { scope: MsgScope; meta: FileMeta; keyB64: string }) {
+// Retention (bootstrap'tan): süre dolmuşsa "ek süresi doldu" görünümü — indir
+// yok, kalan süre dolmuşsa önden yaşlanır; GET 404 de aynı görünüme düşer.
+function FileAttachment({ scope, meta, keyB64, sentAt }: { scope: MsgScope; meta: FileMeta; keyB64: string; sentAt: number }) {
   const { t } = useT();
+  const retentionDays = useAppStore((s) => s.attachmentRetentionDays);
   const isImage = meta.mime.startsWith('image/');
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [expired, setExpired] = useState(false);
+  // retention 0 = süresiz → gösterge/yaşlanma yok (bootstrap sözleşmesi)
+  const daysLeft =
+    retentionDays > 0
+      ? Math.ceil((sentAt + retentionDays * 86_400_000 - Date.now()) / 86_400_000)
+      : null;
+  const agedOut = daysLeft !== null && daysLeft <= 0;
 
   useEffect(() => {
-    if (!isImage) return;
+    if (!isImage || agedOut || expired) return;
     let objectUrl: string | null = null;
     let alive = true;
     void downloadAttachment(scope, meta, keyB64)
@@ -34,8 +46,12 @@ function FileAttachment({ scope, meta, keyB64 }: { scope: MsgScope; meta: FileMe
         objectUrl = URL.createObjectURL(blob);
         setUrl(objectUrl);
       })
-      .catch(() => {
-        if (alive) setFailed(true);
+      .catch((e: unknown) => {
+        if (!alive) return;
+        // 404 = blob sunucuda yok → retention doldu (veya kaskad silindi);
+        // diğer hatalar (ağ/çözme) sıradan başarısızlık
+        if (e instanceof ApiError && e.status === 404) setExpired(true);
+        else setFailed(true);
       });
     return () => {
       alive = false;
@@ -43,7 +59,7 @@ function FileAttachment({ scope, meta, keyB64 }: { scope: MsgScope; meta: FileMe
     };
     // meta.id benzersiz ek kimliği — yeniden indirme yalnız ek değişince
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, meta.id]);
+  }, [scope, meta.id, agedOut, expired]);
 
   const save = (): void => {
     void downloadAttachment(scope, meta, keyB64)
@@ -56,11 +72,14 @@ function FileAttachment({ scope, meta, keyB64 }: { scope: MsgScope; meta: FileMe
         // tarayıcı indirmeyi başlatana dek yaşat, sonra bırak
         setTimeout(() => URL.revokeObjectURL(u), 10_000);
       })
-      .catch(() => toast.error(t('chat.fileFallback')));
+      .catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) setExpired(true);
+        else toast.error(t('chat.fileFallback'));
+      });
   };
 
-  // resim: önizleme (hata düştüyse karta geri)
-  if (isImage && !failed) {
+  // resim: önizleme (hata/süre dolumu düştüyse karta geri)
+  if (isImage && !failed && !expired && !agedOut) {
     if (url) {
       return (
         <a href={url} target="_blank" rel="noopener noreferrer" className="block w-fit" title={meta.name}>
@@ -77,13 +96,29 @@ function FileAttachment({ scope, meta, keyB64 }: { scope: MsgScope; meta: FileMe
     );
   }
 
-  // kart: mime ikonu + isim + boyut + indir
+  // süre dolduysa indir düğmesi yok — zarf kalır, ek öldü
+  if (expired || agedOut) {
+    return (
+      <div className="flex w-fit max-w-full items-center gap-2.5 rounded-md border border-night-700 bg-night-800/60 px-3 py-2 opacity-80">
+        <FileIcon size={18} className="shrink-0 text-paper-500" aria-hidden />
+        <div className="min-w-0">
+          <p className="truncate text-sm text-paper-400" title={meta.name}>{meta.name}</p>
+          <p className="text-[10px] italic text-paper-500">{t('chat.attachmentExpired')}</p>
+        </div>
+      </div>
+    );
+  }
+
+  // kart: mime ikonu + isim + boyut (+ kalan gün) + indir
   return (
     <div className="flex w-fit max-w-full items-center gap-2.5 rounded-md border border-night-700 bg-night-800 px-3 py-2">
       <FileIcon size={18} className="shrink-0 text-brass-400" aria-hidden />
       <div className="min-w-0">
         <p className="truncate text-sm text-paper-100" title={meta.name}>{meta.name}</p>
-        <p className="font-mono text-[10px] text-paper-500">{formatBytes(meta.size)}</p>
+        <p className="font-mono text-[10px] text-paper-500">
+          {formatBytes(meta.size)}
+          {daysLeft !== null && <span className="ml-1.5">· {t('chat.attachmentRemaining', { n: daysLeft })}</span>}
+        </p>
       </div>
       <button
         type="button"
@@ -256,7 +291,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
             {t('message.undecryptable')}
           </p>
         ) : file ? (
-          <FileAttachment scope={scopeOf(m.channelId)} meta={file.meta} keyB64={file.key} />
+          <FileAttachment scope={scopeOf(m.channelId)} meta={file.meta} keyB64={file.key} sentAt={m.sentAt} />
         ) : (
           <div className="space-y-1 text-sm leading-relaxed text-paper-100">
             {renderMarkdown(m.body!, { plain: (t) => (myNick ? renderBodyWithMentions(t, myNick) : t) })}

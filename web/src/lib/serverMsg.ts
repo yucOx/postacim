@@ -167,6 +167,12 @@ const TABLE: Record<string, Trans> = {
     fr: 'DM introuvable',
     es: 'DM no encontrado',
   },
+  'ek kotası doldu — eski ekler süresi dolunca yer açılır': {
+    en: 'attachment quota full — space frees up as older attachments expire',
+    de: 'anhang-limit erreicht — platz wird frei, wenn ältere anhänge ablaufen',
+    fr: 'quota de pièces jointes atteint — de la place se libère quand les anciennes expirent',
+    es: 'cuota de adjuntos llena — se libera espacio cuando expiren los antiguos',
+  },
   'eksik alan': {
     en: 'missing field',
     de: 'fehlendes feld',
@@ -610,6 +616,12 @@ const TABLE: Record<string, Trans> = {
     de: 'der letzte textkanal kann nicht gelöscht werden',
     fr: 'le dernier salon textuel ne peut pas être supprimé',
     es: 'no se puede borrar el último canal de texto',
+  },
+  'sunucu ek deposu dolu': {
+    en: 'server attachment storage is full',
+    de: 'der anhang-speicher des servers ist voll',
+    fr: 'le stockage de pièces jointes du serveur est plein',
+    es: 'el almacenamiento de adjuntos del servidor está lleno',
   },
   'şifre anahtarları yenilenmelidir — sahibine haber ver': {
     en: 'password keys must be rotated — notify the owner',

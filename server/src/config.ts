@@ -55,6 +55,18 @@ export const config = {
   /** şifreli dosya eki bayt tavanı — PGV_MAX_ATTACHMENT_MB env'i ile ayarlanır;
    *  üstü istek 413. Sunucu içeriği görmez, yalnız boyutu taşır */
   maxAttachmentMb: num(process.env.PGV_MAX_ATTACHMENT_MB, 8),
+  /** ek saklama süresi (gün) — PGV_ATTACHMENT_RETENTION_DAYS; 0 = süresiz
+   *  (self-host istediği kadar tutsun). Süre dolan blob janitorla silinir,
+   *  mesaj zarfı kalır (tombstone yok) */
+  attachmentRetentionDays: num(process.env.PGV_ATTACHMENT_RETENTION_DAYS, 30),
+  /** kullanıcı başına saklanan toplam ek baytı (MB) — PGV_USER_ATTACHMENT_QUOTA_MB;
+   *  0 = sınırsız. Kota SUM(size): retention eskiyi sildiğinden kayar pencere */
+  userAttachmentQuotaMb: num(process.env.PGV_USER_ATTACHMENT_QUOTA_MB, 200),
+  /** sunucu geneli ek deposu tavanı (MB) — PGV_TOTAL_ATTACHMENT_QUOTA_MB;
+   *  0 = sınırsız. Disk doldurma saldırısına karşı son savurma */
+  totalAttachmentQuotaMb: num(process.env.PGV_TOTAL_ATTACHMENT_QUOTA_MB, 2048),
+  /** ek retention süpürme aralığı (ms); testlerde kısaltılır */
+  attachmentSweepMs: num(process.env.PGV_ATTACHMENT_SWEEP_MS, 3_600_000),
   /** dev/testing knob — keep 10 in production: login geri çekilmesindeki
    *  pencere içi cezasız hata hakkı (LOGIN_FAIL_FREE) */
   loginFailFree: num(process.env.LOGIN_FAIL_FREE, 10),

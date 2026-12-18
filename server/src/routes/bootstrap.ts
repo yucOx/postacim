@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { config } from '../config.js';
 import { db } from '../db.js';
 import { communityChannels, communityMembers, type Role } from '../lib/access.js';
 import { blockedIds } from '../lib/social.js';
@@ -93,6 +94,9 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
       dms: dmsPayload(req.user.id),
       gdms: gdmPayload(req.user.id),
       devices: deviceList(req.user.id),
+      // ek saklama süresi (gün; 0 = süresiz) — istemci kalan süre göstergesi
+      // ve "süresi doldu" görünümü için okur (kota'lar sırlı değil ama gerek yok)
+      attachment_retention_days: config.attachmentRetentionDays,
       presence_hidden: !!(
         db.prepare('SELECT presence_hidden FROM users WHERE id = ?').get(req.user.id) as
           | { presence_hidden: number }

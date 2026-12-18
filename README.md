@@ -339,6 +339,17 @@ docker compose up -d --build
   (`screen_share` publish source) from voice tokens: the client UI may still
   show it, but publishing is physically refused by LiveKit. An emergency
   kill switch — after changing it, `docker compose up -d server` is enough.
+- `PGV_ATTACHMENT_RETENTION_DAYS` — encrypted attachments are kept on the
+  server for at most this many days (default 30; `0` = unlimited). An hourly
+  janitor deletes expired blobs while the message envelope stays; the client
+  shows "attachment expired" and a days-left badge on the file card.
+- `PGV_USER_ATTACHMENT_QUOTA_MB` — total stored attachment bytes per user
+  (default 200; `0` = unlimited). A sliding window: retention frees space as
+  old attachments expire; an upload over the quota is rejected with 413 (the
+  message is not created either).
+- `PGV_TOTAL_ATTACHMENT_QUOTA_MB` — server-wide attachment storage cap
+  (default 2048 MB; `0` = unlimited). The last line of defense against
+  disk-filling attacks.
 
 ### Media: quality, limits and tuning
 

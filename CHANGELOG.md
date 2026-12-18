@@ -6,6 +6,26 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+### Eklenen
+
+- **Ek saklama politikası + kotalar**: şifreli ekler için depolama büyümesi
+  ve disk doldurma saldırısı koruması. Üç env: `PGV_ATTACHMENT_RETENTION_DAYS`
+  (default 30; 0 = süresiz) — süre dolan blob saatlik janitorla silinir,
+  mesaj zarfı DOKUNULMAZ (tombstone yok; istemci 404'te "ek süresi doldu"
+  gösterir); `PGV_USER_ATTACHMENT_QUOTA_MB` (default 200; 0 = sınırsız) —
+  kullanıcı başına saklanan toplam bayt, `SELECT SUM(size)` üzerinden kayar
+  pencere (retention eskiyi sildikçe yer açılır); `PGV_TOTAL_ATTACHMENT_QUOTA_MB`
+  (default 2048; 0 = sınırsız) — sunucu geneli tavan. Kota denetimi
+  `assertAttachmentAllowed` ile üç mesaj yolunda (ch/dm/gdm) insert'ten önce,
+  transaction dışında: aşan yükleme 413 (`ek kotası doldu…` /
+  `sunucu ek deposu dolu`) ve mesaj satırı da açılmaz. Schema v23:
+  `idx_attachments_sender` + `idx_attachments_created` (SUM ve süpürme
+  taramaları için). Bootstrap'a `attachment_retention_days` eklendi; dosya
+  kartında kalan gün göstergesi ("kalan {n}g", retention 0'da gizli) ve
+  süre dolumu görünümü (GET 404 da aynı görünüme düşer). Test süpürme aralığı
+  `PGV_ATTACHMENT_SWEEP_MS` env'i ile kısaltılabilir. 5 dil + README/PRIVACY
+  belgelendirmesi.
+
 ## [v1.2.0] — 2026-12-18
 
 Büyük sürüm: sohbet arama, markdown, mesaj düzenleme, şifreli dosya

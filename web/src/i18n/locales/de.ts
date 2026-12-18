@@ -460,6 +460,8 @@ export default {
     placeholderReply: 'Antwort an {name}…  (Enter: senden)',
     download: 'herunterladen',
     fileFallback: 'datei konnte nicht geladen werden',
+    attachmentExpired: 'anhang abgelaufen',
+    attachmentRemaining: 'noch {n}t',
   },
   dm: {
     sealed: 'ende zu ende versiegelt',

@@ -98,6 +98,8 @@ interface AppState {
   /** görünmez mod (Discord invisible) — herkeste çevrimdışı görünür */
   presenceHidden: boolean;
   setPresenceHidden: (hidden: boolean) => Promise<void>;
+  /** ek saklama süresi (gün; bootstrap'tan) — 0 = süresiz; kart yaş göstergesi */
+  attachmentRetentionDays: number;
   dmChannelKeys: KeyEpochs;
   activeDmId: string | null;
   activeCommunityId: string | null;
@@ -236,6 +238,7 @@ export const useAppStore = create<AppState>((set, get) => {
   gdms: [],
   online: {},
   presenceHidden: false,
+  attachmentRetentionDays: 0,
   dmChannelKeys: {},
   activeDmId: null,
   activeCommunityId: null,
@@ -266,6 +269,7 @@ export const useAppStore = create<AppState>((set, get) => {
       gdms?: GdmInfo[];
       devices?: import('./deviceStore').DeviceInfo[];
       presence_hidden?: boolean | number;
+      attachment_retention_days?: number;
     }>('/bootstrap');
     // imza anahtarı haritası defterden beslenir — yeni üye/kayıt sonrası tazele
     void refreshSignKeys();
@@ -309,6 +313,7 @@ export const useAppStore = create<AppState>((set, get) => {
       dmChannelKeys: dmKeys,
       channelKeys: keys,
       presenceHidden: !!data.presence_hidden,
+      attachmentRetentionDays: data.attachment_retention_days ?? 0,
     });
     // keep selection if still valid, otherwise pick first text channel of first
     // community — yalnız kullanıcı DAHA ÖNCE bir kanal seçtiyse: DM-öncelikli

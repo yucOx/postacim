@@ -443,4 +443,11 @@ CREATE TABLE reports(
   created_at INTEGER NOT NULL
 );
 `,
+  // v23 — ek saklama politikası: kullanıcı kota SUM(size) sorgusu ve retention
+  // süpürme taraması sender_id/created_at üzerinden indekslensin (v21 tablosu
+  // yalnız (scope, message_id) üzerınden indeksliyordu).
+  `
+CREATE INDEX IF NOT EXISTS idx_attachments_sender ON attachments(sender_id);
+CREATE INDEX IF NOT EXISTS idx_attachments_created ON attachments(created_at);
+`,
 ];

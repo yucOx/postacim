@@ -465,6 +465,8 @@ export default {
     placeholderReply: 'reply to {name}…  (Enter: send)',
     download: 'download',
     fileFallback: 'could not fetch the file',
+    attachmentExpired: 'attachment expired',
+    attachmentRemaining: '{n}d left',
   },
   dm: {
     sealed: 'sealed end to end',

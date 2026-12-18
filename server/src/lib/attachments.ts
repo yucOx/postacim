@@ -31,6 +31,43 @@ export const attachDeleteForMessage = db.prepare(
 export const attachGet = db.prepare(
   'SELECT id, scope, channel_id, message_id, sender_id, size, data FROM attachments WHERE id = ?',
 );
+/** kullanıcı kotası — saklanan toplam bayt (retention eskiyi sildiğinden kayar pencere) */
+const senderBytes = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM attachments WHERE sender_id = ?');
+/** sunucu geneli tavan — disk doldurma saldırısına karşı */
+const totalBytes = db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM attachments');
+/** retention süpürmesi — cutoff'tan eski blob'ları düşürür (mesaj zarfı kalır) */
+const sweepExpired = db.prepare('DELETE FROM attachments WHERE created_at < ?');
+
+// Kota denetimi — multipart dalında insert'ten ÖNCE, transaction DIŞINDA
+// çağrılır (hızlı red; yüklenen bayt zaten gelmiştir, busboy dosya-başı
+// tavanı ayrıca korunur). Red halinde 413 gövdesine konacak Türkçe mesaj
+// döner; izin verilirse null. Sunucu yalnız boyut toplamlarını görür.
+export function assertAttachmentAllowed(senderId: string, extraBytes: number): string | null {
+  const userCap = config.userAttachmentQuotaMb * 1024 * 1024;
+  if (userCap > 0) {
+    const used = (senderBytes.get(senderId) as { n: number }).n;
+    if (used + extraBytes > userCap) {
+      return 'ek kotası doldu — eski ekler süresi dolunca yer açılır';
+    }
+  }
+  const totalCap = config.totalAttachmentQuotaMb * 1024 * 1024;
+  if (totalCap > 0) {
+    const usedAll = (totalBytes.get() as { n: number }).n;
+    if (usedAll + extraBytes > totalCap) {
+      return 'sunucu ek deposu dolu';
+    }
+  }
+  return null;
+}
+
+// Retention janitoru: süre dolan ek blob'larını siler. Zarf mesajı DOKUNULMAZ —
+// mesaj kalır, ek ölür; istemci 404'te "süresi doldu" gösterir. retention 0
+// (süresiz mod) no-op. Süpürülen satır sayısını döndürür.
+export function cleanupExpiredAttachments(): number {
+  if (config.attachmentRetentionDays <= 0) return 0;
+  const cutoff = Date.now() - config.attachmentRetentionDays * 86_400_000;
+  return sweepExpired.run(cutoff).changes;
+}
 
 export function getAttachment(id: string): AttachmentRow | undefined {
   return attachGet.get(id) as AttachmentRow | undefined;

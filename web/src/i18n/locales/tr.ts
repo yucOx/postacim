@@ -485,6 +485,8 @@ export default {
     placeholderReply: '{name} kişisine yanıt yaz…  (Enter: gönder)',
     download: 'indir',
     fileFallback: 'dosya alınamadı',
+    attachmentExpired: 'ek süresi doldu',
+    attachmentRemaining: 'kalan {n}g',
   },
   // DM ve grup DM başlığı, arama düğmeleri, modal ve onay diyaloğu
   dm: {

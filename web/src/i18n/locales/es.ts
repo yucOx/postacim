@@ -460,6 +460,8 @@ export default {
     placeholderReply: 'responder a {name}…  (Enter: enviar)',
     download: 'descargar',
     fileFallback: 'no se pudo obtener el archivo',
+    attachmentExpired: 'adjunto caducado',
+    attachmentRemaining: 'quedan {n}d',
   },
   dm: {
     sealed: 'sellado de extremo a extremo',

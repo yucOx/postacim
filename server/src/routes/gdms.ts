@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { db } from '../db.js';
 import {
+  assertAttachmentAllowed,
   ATTACHMENT_ID_RE,
   attachInsert,
   attachedFileOf,
@@ -317,6 +318,12 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
         (typeof body.attachment_id === 'string' && ATTACHMENT_ID_RE.test(body.attachment_id));
       if (attachment && attachment.length > maxAttachmentBytes) {
         return reply.code(413).send({ error: `dosya çok büyük (max ${config.maxAttachmentMb}MB)` });
+      }
+      // kota denetimi — insert'ten önce, transaction dışında (hızlı red;
+      // yüklenen bayt zaten geldi, dosya-başı tavan busboy'da ayrıca korunur)
+      if (attachment) {
+        const quotaErr = assertAttachmentAllowed(req.user.id, attachment.length);
+        if (quotaErr) return reply.code(413).send({ error: quotaErr });
       }
       const nonceOk =
         typeof body.nonce === 'string' && body.nonce.length === 32 && B64_RE.test(body.nonce);
