@@ -52,6 +52,9 @@ export interface DisplayMessage {
   deleted?: boolean;
   /** kaybolan mesaj TTL'i (ms epoch); absent = kapalı — sunucu metadata'sı */
   expiresAt?: number | null;
+  /** düzenlenme damgası (ms epoch); absent = hiç düzenlenmemiş — display
+   *  katmanı decrypt sonrası taşır (edited_at sunucu metadata'sı) */
+  editedAt?: number;
   /** reply target in the same channel; nick = target sender's nick */
   replyTo?: { id: number; nick: string } | null;
   /** grouped reaction chips as served by history / kept live by reaction:update */
@@ -67,6 +70,8 @@ interface ChatState {
   loadHistory: (channelId: string) => Promise<void>;
   loadOlder: (channelId: string) => Promise<void>;
   send: (channelId: string, body: string, replyTo?: number) => Promise<void>;
+  /** kendi mesajını yeniden şifreleyip değiştirir — gönderen atfı korunur */
+  editMessage: (channelId: string, messageId: number, body: string) => Promise<void>;
   /** optimistic own reaction toggle; server errors revert it */
   toggleReaction: (channelId: string, messageId: number, emoji: string, mine: boolean) => Promise<void>;
   wire: () => () => void;
@@ -83,6 +88,7 @@ function metaOf(raw: ChatMessage): Pick<DisplayMessage, 'replyTo' | 'reactions'>
 function toDisplay(raw: ChatMessage): DisplayMessage {
   const meta = metaOf(raw);
   const expiry = { expiresAt: raw.expires_at ?? undefined };
+  const edited = { editedAt: raw.edited_at ?? undefined };
   // önbellekte kalıcı-failure olarak bilinen satır: taramayı hiç başlatma
   if (deadRows.has(rowKey(raw))) {
     return {
@@ -95,6 +101,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
       clientSentAt: raw.sent_at_client ?? undefined,
       body: null,
       ...expiry,
+      ...edited,
       ...meta,
     };
   }
@@ -111,6 +118,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
       body: null,
       deleted: true,
       ...expiry,
+      ...edited,
       ...meta,
     };
   }
@@ -133,6 +141,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
       clientSentAt: raw.sent_at_client ?? undefined,
       body: null,
       ...expiry,
+      ...edited,
       ...meta,
     };
   try {
@@ -161,6 +170,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
         { myPriv: dhAnchor('ch', key).privateKey },
       ).body,
       ...expiry,
+      ...edited,
       ...meta,
     };
   } catch (err) {
@@ -175,6 +185,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
       clientSentAt: raw.sent_at_client ?? undefined,
       body: null,
       ...expiry,
+      ...edited,
       ...meta,
     };
   }
@@ -192,6 +203,11 @@ const insertSorted = (list: DisplayMessage[], m: DisplayMessage): DisplayMessage
 // caller guarantees the channel list is loaded.
 const markDeleted = (list: DisplayMessage[], id: number): DisplayMessage[] =>
   list.map((m) => (m.id === id ? { ...m, body: null, deleted: true } : m));
+
+// düzenleme yansıması: satır yerinde kalır, gövde + damga güncellenir.
+// WS olayı da aynı veriyi taşır — ikisi de idempotent.
+const markEdited = (list: DisplayMessage[], id: number, body: string, editedAt: number): DisplayMessage[] =>
+  list.map((m) => (m.id === id ? { ...m, body, editedAt } : m));
 
 export const useChatStore = create<ChatState>((set, get) => ({
   messages: {},
@@ -313,6 +329,79 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  // düzenleme: gövdeyi mevcut şifreleme yoluyla yeniden şifrele + imzala,
+  // PATCH ile aynı satırı değiştir. Kripto yolu send() ile birebir aynı
+  // (AAD = ch:<channel>:v<version> + index/dh/bağ) — yalnızca yeni bir
+  // clientId bağlanır: düzenlenmiş blob eski AAD ile açılamaz.
+  editMessage: async (channelId, messageId, body) => {
+    const app = useAppStore.getState();
+    const ch = app.communities.flatMap((c) => c.channels).find((c) => c.id === channelId);
+    if (!ch) throw new Error(serverMsg('kanal bulunamadı'));
+    let key = app.currentKey(channelId);
+    let version = ch.key_version;
+    if (!key) {
+      key = await app.ensureChannelKey(channelId);
+      const fresh = useAppStore.getState().communities.flatMap((c) => c.channels).find((c) => c.id === channelId);
+      version = fresh?.key_version ?? version;
+    }
+    const senderId = useAuthStore.getState().user?.id;
+    if (!senderId) throw new Error(serverMsg('oturum yok'));
+    let signPrivateKey = useAuthStore.getState().signPrivateKey;
+    if (!signPrivateKey) {
+      await useAuthStore.getState().ensureSignIdentity();
+      signPrivateKey = useAuthStore.getState().signPrivateKey;
+    }
+    if (!signPrivateKey) throw new Error(serverMsg('imza anahtarı yok'));
+    // her düzenleme mantıksal yeni payload: taze bağ (replay filtresi +
+    // AAD) — özgün mesajın client_id'si bilinçli olarak taşınmaz
+    const clientId = crypto.randomUUID();
+    const clientSentAt = Date.now();
+    set({ sending: true });
+    try {
+      // 409 (rotasyon uçuşta) → anahtarları tazele, bir kez yeniden dene
+      for (let attempt = 0; ; attempt++) {
+        const index = nextSendIndex(channelId, version);
+        const dh = await dhParamsFor(channelId, 'ch', version, key, index);
+        const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
+          senderId,
+          index,
+        }, { signPrivateKey }, dh);
+        try {
+          const res = await api<{ edited_at: number }>(`/messages/ch/${channelId}/${messageId}`, {
+            method: 'PATCH',
+            body: {
+              key_version: version,
+              ...enc,
+              client_id: clientId,
+              sent_at_client: clientSentAt,
+            },
+          });
+          // anında yerel yansıma — WS olayı aynı veriyi idempotent taşır
+          set((s) => ({
+            messages: {
+              ...s.messages,
+              [channelId]: markEdited(s.messages[channelId] ?? [], messageId, body, res.edited_at),
+            },
+          }));
+          return;
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409 && attempt === 0) {
+            await useAppStore.getState().loadBootstrap();
+            const app2 = useAppStore.getState();
+            const fresh = app2.communities.flatMap((c) => c.channels).find((c) => c.id === channelId);
+            key = app2.currentKey(channelId);
+            if (!fresh || !key) throw err;
+            version = fresh.key_version;
+            continue;
+          }
+          throw err;
+        }
+      }
+    } finally {
+      set({ sending: false });
+    }
+  },
+
   // optimistic own toggle; a server rejection (rate limit, rights) reverts it
   toggleReaction: async (channelId, messageId, emoji, mine) => {
     const list = get().messages[channelId];
@@ -360,6 +449,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
           const cur = s.messages[d.channel_id];
           if (!cur) return s; // channel not loaded — history fetch shows the tombstone
           return { messages: { ...s.messages, [d.channel_id]: markDeleted(cur, d.id) } };
+        });
+        return;
+      }
+      // düzenlenen mesaj: tam satır gelir — çöz, yerelde değiştir. Tepkiler
+      // yerel kalır ("me" bayrağı alıcıya özgü, olay taşımaz); tekrar enjeksiyon
+      // yeni client_id üzerinden replay filtresine düşer
+      if (e.type === 'message:edited') {
+        const ed = e as unknown as { channel_id: string; message: ChatMessage };
+        if (ed.channel_id.startsWith('dm_') || ed.channel_id.startsWith('gdm_')) return;
+        const raw = ed.message;
+        if (raw.client_id && replays.check(raw.channel_id, raw.client_id)) return;
+        set((s) => {
+          const cur = s.messages[raw.channel_id];
+          if (!cur) return s; // kanal yüklü değil — history çekimi güncelini getirir
+          const idx = cur.findIndex((m) => m.id === raw.id);
+          if (idx === -1) return s;
+          const next = [...cur];
+          next[idx] = { ...toDisplay(raw), reactions: cur[idx]!.reactions };
+          return { messages: { ...s.messages, [raw.channel_id]: next } };
         });
         return;
       }

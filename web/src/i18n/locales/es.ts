@@ -500,6 +500,10 @@ export default {
     copied: 'copiado',
     ctxDeleteForMe: 'Borrar para mí',
     ctxDeleteAll: 'Borrar para todos',
+    edit: 'Editar',
+    editing: 'editando un mensaje',
+    edited: '(editado)',
+    cancelEdit: 'cancelar edición',
   },
   composer: {
     ariaWrite: 'escribir mensaje',

@@ -46,6 +46,8 @@ export interface ChatMessage {
   reply_nick?: string | null;
   /** kaybolan mesaj TTL'i (ms epoch); null = kapalı — sunucu metadata'sı, AAD dışı */
   expires_at?: number | null;
+  /** düzenlenme damgası (ms epoch); null = hiç düzenlenmemiş — sunucu metadata'sı */
+  edited_at?: number | null;
   /** grouped reactions as served by history GET; [] when none */
   reactions?: { emoji: string; count: number; me: boolean }[];
 }

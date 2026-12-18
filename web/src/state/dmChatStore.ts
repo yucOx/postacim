@@ -63,6 +63,9 @@ export interface DmDisplayMessage {
   deleted?: boolean;
   /** kaybolan mesaj TTL'i (ms epoch); absent = kapalı — sunucu metadata'sı */
   expiresAt?: number | null;
+  /** düzenlenme damgası (ms epoch); absent = hiç düzenlenmemiş — display
+   *  katmanı decrypt sonrası taşır (edited_at sunucu metadata'sı) */
+  editedAt?: number;
   /** reply target (same DM/GDM); nick = target sender's nick */
   replyTo?: { id: number; nick: string } | null;
   /** grouped reaction chips as served by history / kept live by reaction:update */
@@ -76,6 +79,8 @@ interface DmChatState {
   loadHistory: (dmId: string) => Promise<void>;
   loadOlder: (dmId: string) => Promise<void>;
   send: (dmId: string, body: string, replyTo?: number) => Promise<void>;
+  /** kendi mesajını yeniden şifreleyip değiştirir — gönderen atfı korunur */
+  editMessage: (dmId: string, messageId: number, body: string) => Promise<void>;
   /** optimistic own reaction toggle; server errors revert it */
   toggleReaction: (dmId: string, messageId: number, emoji: string, mine: boolean) => Promise<void>;
   wire: () => () => void;
@@ -92,6 +97,7 @@ function metaOf(raw: ChatMessage): Pick<DmDisplayMessage, 'replyTo' | 'reactions
 function toDisplay(raw: ChatMessage): DmDisplayMessage {
   const meta = metaOf(raw);
   const expiry = { expiresAt: raw.expires_at ?? undefined };
+  const edited = { editedAt: raw.edited_at ?? undefined };
   // önbellekte kalıcı-failure olarak bilinen satır: taramayı hiç başlatma
   if (deadRows.has(rowKey(raw))) {
     return {
@@ -104,6 +110,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       clientSentAt: raw.sent_at_client ?? undefined,
       body: null,
       ...expiry,
+      ...edited,
       ...meta,
     };
   }
@@ -120,6 +127,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       body: null,
       deleted: true,
       ...expiry,
+      ...edited,
       ...meta,
     };
   }
@@ -142,6 +150,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       clientSentAt: raw.sent_at_client ?? undefined,
       body: null,
       ...expiry,
+      ...edited,
       ...meta,
     };
   }
@@ -184,6 +193,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
         ...(myPriv ? [{ myPriv }] : []),
       ).body,
       ...expiry,
+      ...edited,
       ...meta,
     };
   } catch (err) {
@@ -198,6 +208,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       clientSentAt: raw.sent_at_client ?? undefined,
       body: null,
       ...expiry,
+      ...edited,
       ...meta,
     };
   }
@@ -215,6 +226,11 @@ const insertSorted = (list: DmDisplayMessage[], m: DmDisplayMessage): DmDisplayM
 // caller guarantees the channel list is loaded.
 const markDeleted = (list: DmDisplayMessage[], id: number): DmDisplayMessage[] =>
   list.map((m) => (m.id === id ? { ...m, body: null, deleted: true } : m));
+
+// düzenleme yansıması: satır yerinde kalır, gövde + damga güncellenir.
+// WS olayı da aynı veriyi taşır — ikisi de idempotent.
+const markEdited = (list: DmDisplayMessage[], id: number, body: string, editedAt: number): DmDisplayMessage[] =>
+  list.map((m) => (m.id === id ? { ...m, body, editedAt } : m));
 
 export const useDmChatStore = create<DmChatState>((set, get) => ({
   messages: {},
@@ -310,6 +326,57 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     }
   },
 
+  // düzenleme: gövdeyi mevcut şifreleme yoluyla yeniden şifrele + imzala,
+  // PATCH ile aynı satırı değiştir. Kripto yolu send() ile birebir aynı —
+  // yalnızca yeni bir clientId bağlanır (düzenlenmiş blob eski AAD ile açılamaz)
+  editMessage: async (dmId, messageId, body) => {
+    let keyInfo = keyFor(dmId);
+    if (!keyInfo) {
+      // bootstrap tazele (peer önce açmış/yeniden anahtarlamış olabilir)
+      await useAppStore.getState().loadBootstrap();
+      keyInfo = keyFor(dmId);
+      if (!keyInfo) throw new Error(serverMsg('DM anahtarı yok'));
+    }
+    const senderId = useAuthStore.getState().user?.id;
+    if (!senderId) throw new Error(serverMsg('oturum yok'));
+    let signPrivateKey = useAuthStore.getState().signPrivateKey;
+    if (!signPrivateKey) {
+      await useAuthStore.getState().ensureSignIdentity();
+      signPrivateKey = useAuthStore.getState().signPrivateKey;
+    }
+    if (!signPrivateKey) throw new Error(serverMsg('imza anahtarı yok'));
+    // her düzenleme mantıksal yeni payload: taze bağ (replay filtresi + AAD)
+    const clientId = crypto.randomUUID();
+    const clientSentAt = Date.now();
+    const index = nextSendIndex(dmId, keyInfo.version);
+    const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
+    const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
+      senderId,
+      index,
+    }, { signPrivateKey }, dh);
+    set({ sending: true });
+    try {
+      const res = await api<{ edited_at: number }>(`/messages/${kindOf(dmId)}/${dmId}/${messageId}`, {
+        method: 'PATCH',
+        body: {
+          key_version: keyInfo.version,
+          ...enc,
+          client_id: clientId,
+          sent_at_client: clientSentAt,
+        },
+      });
+      // anında yerel yansıma — WS olayı aynı veriyi idempotent taşır
+      set((s) => ({
+        messages: {
+          ...s.messages,
+          [dmId]: markEdited(s.messages[dmId] ?? [], messageId, body, res.edited_at),
+        },
+      }));
+    } finally {
+      set({ sending: false });
+    }
+  },
+
   // optimistic own toggle; a server rejection (rate limit, rights) reverts it
   toggleReaction: async (dmId, messageId, emoji, mine) => {
     const list = get().messages[dmId];
@@ -376,6 +443,24 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
       const me = useAuthStore.getState().user?.id;
       if (e.type === 'dm:message') onMsg(e.message as ChatMessage);
       else if (e.type === 'gdm:message') onMsg(e.message as ChatMessage);
+      // düzenlenen mesaj: tam satır gelir — çöz, yerelde değiştir. Tepkiler
+      // yerel kalır ("me" bayrağı alıcıya özgü, olay taşımaz); tekrar enjeksiyon
+      // yeni client_id üzerinden replay filtresine düşer
+      else if (e.type === 'message:edited') {
+        const ed = e as unknown as { channel_id: string; message: ChatMessage };
+        if (!ed.channel_id.startsWith('dm_') && !ed.channel_id.startsWith('gdm_')) return;
+        const raw = ed.message;
+        if (raw.client_id && replays.check(raw.channel_id, raw.client_id)) return;
+        set((s) => {
+          const cur = s.messages[raw.channel_id];
+          if (!cur) return s; // sohbet yüklü değil — history çekimi güncelini getirir
+          const idx = cur.findIndex((m) => m.id === raw.id);
+          if (idx === -1) return s;
+          const next = [...cur];
+          next[idx] = { ...toDisplay(raw), reactions: cur[idx]!.reactions };
+          return { messages: { ...s.messages, [raw.channel_id]: next } };
+        });
+      }
       // live reaction chips from others (own toggles applied optimistically)
       else if (e.type === 'reaction:update') {
         const ru = e as unknown as {

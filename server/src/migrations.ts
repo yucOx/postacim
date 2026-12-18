@@ -389,4 +389,14 @@ ALTER TABLE communities ADD COLUMN avatar_updated_at INTEGER;
   `
 ALTER TABLE users ADD COLUMN presence_hidden INTEGER NOT NULL DEFAULT 0;
 `,
+  // v20 — mesaj düzenleme: gönderen kendi mesajının nonce/ciphertext'ini
+  // güncel epoch anahtarıyla yeniden şifreleyip değiştirir (PATCH /messages/...).
+  // `edited_at` (ms epoch; NULL = hiç düzenlenmemiş) istemciye taşınır; satırın
+  // özgün sent_at'i olduğu gibi kalır. Sunucu içerik görmez — AAD/imza
+  // ciphertext blob'unun içinde, istemci tarafında doğrulanır.
+  `
+ALTER TABLE messages ADD COLUMN edited_at INTEGER;
+ALTER TABLE dm_messages ADD COLUMN edited_at INTEGER;
+ALTER TABLE gdm_messages ADD COLUMN edited_at INTEGER;
+`,
 ];

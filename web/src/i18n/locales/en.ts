@@ -505,6 +505,10 @@ export default {
     copied: 'copied',
     ctxDeleteForMe: 'Delete for me',
     ctxDeleteAll: 'Delete for everyone',
+    edit: 'Edit',
+    editing: 'editing a message',
+    edited: '(edited)',
+    cancelEdit: 'cancel edit',
   },
   composer: {
     ariaWrite: 'write message',

@@ -80,9 +80,13 @@ export default function DmChat({ dmId }: { dmId: string }) {
   const loadOlder = useDmChatStore((s) => s.loadOlder);
   const sending = useDmChatStore((s) => s.sending);
   const send = useDmChatStore((s) => s.send);
+  const editMessage = useDmChatStore((s) => s.editMessage);
   const toggleReaction = useDmChatStore((s) => s.toggleReaction);
   // reply target while composing — snippet lives here, cleared on send/cancel
   const [reply, setReply] = useState<{ id: number; nick: string; body: string | null } | null>(null);
+  // düzenleme hedefi — ham plaintext Composer'a preload edilir; iki mod
+  // birbirini dışlar (yanıt açarken düzenleme bırakılır, tersi de öyle)
+  const [editing, setEditing] = useState<{ id: number; body: string } | null>(null);
   const startDmCall = useVoiceStore((s) => s.startDmCall);
   const callPhase = useVoiceStore((s) => s.callState?.phase ?? null);
   const callChannelId = useVoiceStore((s) => s.callState?.channelId ?? null);
@@ -335,7 +339,14 @@ export default function DmChat({ dmId }: { dmId: string }) {
                     replyBody={m.replyTo ? (visible.find((x) => x.id === m.replyTo!.id)?.body ?? null) : undefined}
                     onToggleReaction={(emoji, mine) => void toggleReaction(dmId, m.id, emoji, mine).catch(() => toast.error(t('dm.reactFailed')))}
                     canDeleteAll={amSender(m) || (!dm && gdm?.creator_id === useAuthStore.getState().user?.id)}
-                    onReply={() => setReply({ id: m.id, nick: m.nick, body: m.body })}
+                    onReply={() => {
+                      setEditing(null);
+                      setReply({ id: m.id, nick: m.nick, body: m.body });
+                    }}
+                    onEdit={() => {
+                      setReply(null);
+                      setEditing({ id: m.id, body: m.body ?? '' });
+                    }}
                     onReact={(emoji) =>
                       void toggleReaction(dmId, m.id, emoji, !!m.reactions.find((r) => r.emoji === emoji)?.me).catch(
                         () => {},
@@ -373,6 +384,12 @@ export default function DmChat({ dmId }: { dmId: string }) {
           setReply(null);
           return send(dmId, body, target?.id);
         }}
+        editing={editing}
+        edit={(body) =>
+          // başarıda bırak — hata durumunda editing kalır, metin geri yüklenir
+          editMessage(dmId, editing!.id, body).then(() => setEditing(null))
+        }
+        onCancelEdit={() => setEditing(null)}
         sending={sending}
         onTyping={() => wsSend({ type: 'typing', channel_id: dmId })}
         placeholder={
