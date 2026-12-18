@@ -85,7 +85,7 @@ export default function CallView({
         ref={containerRef}
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-night-950"
       >
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="relative z-20 flex shrink-0 items-center gap-2.5 border-b border-night-700 bg-night-900/60 px-3 py-2 max-md:bg-night-900">
         <span className="plate">{t('call.plate')}</span>
         <span className="font-display text-base font-semibold uppercase tracking-[0.08em] text-paper-50">{peerNick}</span>
@@ -155,7 +155,11 @@ export default function CallView({
               </button>
             </div>
           ) : (
-            <div className="absolute inset-x-0 bottom-0 z-20">
+            // dock video sütununa göre konumlanır (üst div relative) — inset-x-0
+            // burada YALNIZ sütun genişliği; yan sohbet panelinin composer'ını
+            // örtmesin (z-20 yarı saydam örtü tıklamayı yutuyordu). Mobilde
+            // sohbet katmanı açıkken dock gizli (Discord mobile mantığı).
+            <div className={`absolute inset-x-0 bottom-0 z-20 ${showChat ? 'max-md:hidden' : ''}`}>
               <CallQualityPicker />
               <CallControls variant="call" onEnd={() => void cancelCall()} endLabel={t('call.end')} onMinimize={() => setPip(true)} />
             </div>
