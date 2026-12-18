@@ -541,6 +541,22 @@ export default {
     attached: 'archivo adjunto',
     remove: 'quitar adjunto',
     tooLarge: 'archivo demasiado grande (máx. {max} MB)',
+    // panel de selección de emoji + autocompletado @
+    emojiBtn: 'añadir emoji',
+    emojiTitle: 'emoji',
+    moreEmojis: 'más emojis',
+    recent: 'recientes',
+    mentionAria: 'sugerencias de miembros',
+    emojiCats: {
+      smiles: 'caritas',
+      people: 'personas',
+      nature: 'animales y naturaleza',
+      food: 'comida',
+      activity: 'actividad',
+      travel: 'viajes',
+      objects: 'objetos',
+      symbols: 'símbolos',
+    },
   },
   // Mensajes efímeros — selector de TTL en el compositor
   ttl: {

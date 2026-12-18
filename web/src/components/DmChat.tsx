@@ -137,6 +137,8 @@ export default function DmChat({ dmId }: { dmId: string }) {
   const [fpOpen, setFpOpen] = useState(false);
   const friends = useAppStore((s) => s.friends);
   const publicKeys = useAppStore((s) => s.publicKeys);
+  // @ tamamlama bağlamı: 1:1'de peer, grup DM'de üyeler (kendisi hariç)
+  const myId = useAuthStore((s) => s.user?.id);
 
   useEffect(() => {
     void loadHistory(dmId);
@@ -475,6 +477,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
       ) : (
         <Composer
         channelId={dmId}
+        mentionMembers={dm ? [dm.peer] : gdm!.members.filter((m) => m.id !== myId)}
         // interstitial: doğrulanmış peer'in anahtarı değişince onTrust'a dek kilit
         disabled={keyLocked}
         send={(body) => {

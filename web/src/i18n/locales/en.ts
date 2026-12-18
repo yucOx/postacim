@@ -546,6 +546,22 @@ export default {
     attached: 'attached file',
     remove: 'remove attachment',
     tooLarge: 'file too large (max {max} MB)',
+    // emoji picker panel + @ autocomplete
+    emojiBtn: 'add emoji',
+    emojiTitle: 'emoji',
+    moreEmojis: 'more emojis',
+    recent: 'recently used',
+    mentionAria: 'member suggestions',
+    emojiCats: {
+      smiles: 'smileys',
+      people: 'people',
+      nature: 'animals & nature',
+      food: 'food',
+      activity: 'activity',
+      travel: 'travel',
+      objects: 'objects',
+      symbols: 'symbols',
+    },
   },
   // Disappearing messages — composer TTL picker
   ttl: {

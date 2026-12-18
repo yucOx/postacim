@@ -571,6 +571,22 @@ export default {
     attached: 'ekli dosya',
     remove: 'eki kaldır',
     tooLarge: 'dosya çok büyük (en fazla {max} MB)',
+    // emoji seçici panel + @ tamamlama
+    emojiBtn: 'emoji ekle',
+    emojiTitle: 'emoji',
+    moreEmojis: 'daha fazla emoji',
+    recent: 'son kullanılanlar',
+    mentionAria: 'kişi önerileri',
+    emojiCats: {
+      smiles: 'gülüşler',
+      people: 'insanlar',
+      nature: 'hayvan ve doğa',
+      food: 'yiyecek',
+      activity: 'aktivite',
+      travel: 'seyahat',
+      objects: 'nesneler',
+      symbols: 'semboller',
+    },
   },
   // Kaybolan mesajlar — composer TTL seçici
   ttl: {

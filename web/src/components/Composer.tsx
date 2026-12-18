@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react';
-import { Check, File as FileIcon, Paperclip, Pencil, SendHorizontal, Timer, X } from 'lucide-react';
+import { Check, File as FileIcon, Paperclip, Pencil, SendHorizontal, Smile, Timer, X } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/store';
 import { fileTooLarge, MAX_ATTACHMENT_MB } from '../lib/fileshare';
 import { formatBytes } from '../lib/format';
+import { detectMention, type MentionHit } from '../lib/mention';
 import { TTL_OPTIONS } from '../lib/ttl';
 import { TTL_OFF, useTtlStore } from '../state/ttlStore';
+import EmojiPicker from './EmojiPicker';
+import Avatar from './Avatar';
 import { toast } from './Toast';
 
 export default function Composer({
@@ -20,6 +23,7 @@ export default function Composer({
   editing = null,
   edit,
   onCancelEdit,
+  mentionMembers,
 }: {
   send: (body: string) => Promise<void>;
   /** dosya ekli gönderim — verilirse ataç düğmesi çıkar (edit modunda gizli) */
@@ -36,6 +40,9 @@ export default function Composer({
   /** edit modunda Enter/gönder çağırır; başarıda parent editing'i temizler */
   edit?: (body: string) => Promise<void>;
   onCancelEdit?: () => void;
+  /** @ tamamlama bağlamı — kimler önerilecek (community üyeleri / DM peer /
+   *  gDM üyeleri, kendisi hariç). Boşsa veya verilmezse öneri çıkmaz. */
+  mentionMembers?: { id: string; nick: string }[];
 }) {
   const { t } = useT();
   const [text, setText] = useState('');
@@ -51,6 +58,14 @@ export default function Composer({
   const ttlRef = useRef<HTMLDivElement>(null);
   const ttl = useTtlStore((s) => (channelId ? (s.ttl[channelId] ?? TTL_OFF) : TTL_OFF));
   const setTtl = useTtlStore((s) => s.setTtl);
+
+  // emoji seçici: gülüş düğmesiyle açılır, seçim imleç konumuna eklenir
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiRef = useRef<HTMLDivElement>(null);
+
+  // @ tamamlama: imlecin bulunduğu @kelime + klavyede işaretli satır
+  const [mention, setMention] = useState<MentionHit | null>(null);
+  const [mentionIdx, setMentionIdx] = useState(0);
 
   // picker must survive the pointer leaving it — outside click or Escape closes
   useEffect(() => {
@@ -69,6 +84,23 @@ export default function Composer({
     };
   }, [ttlOpen]);
 
+  // emoji seçici — TTL popover'ıyla aynı kapanış sözleşmesi
+  useEffect(() => {
+    if (!emojiOpen) return;
+    const onDown = (e: PointerEvent): void => {
+      if (!emojiRef.current?.contains(e.target as Node)) setEmojiOpen(false);
+    };
+    const onKey = (e: globalThis.KeyboardEvent): void => {
+      if (e.key === 'Escape') setEmojiOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [emojiOpen]);
+
   const resize = (): void => {
     const el = areaRef.current;
     if (!el) return;
@@ -81,6 +113,7 @@ export default function Composer({
   useEffect(() => {
     if (!editing) return;
     setText(editing.body);
+    setMention(null); // preload edilen gövdede eski öneri açık kalmasın
     requestAnimationFrame(() => {
       const el = areaRef.current;
       if (!el) return;
@@ -114,6 +147,60 @@ export default function Composer({
     })();
   };
 
+  // emoji seçimi: imleç konumuna eklenir (değerin sonuna değil), seçici kapanır
+  const insertEmoji = (emoji: string): void => {
+    const el = areaRef.current;
+    const pos = el?.selectionStart ?? text.length;
+    setText(text.slice(0, pos) + emoji + text.slice(pos));
+    setEmojiOpen(false);
+    setMention(null);
+    requestAnimationFrame(() => {
+      const c = pos + emoji.length;
+      el?.focus();
+      el?.setSelectionRange(c, c);
+      resize();
+    });
+  };
+
+  // @ tamamlama: imleç @kelimenin içindeyse öneri durumu güncellenir
+  const updateMention = (value: string, caret: number): void => {
+    const hit = mentionMembers?.length ? detectMention(value, caret) : null;
+    setMention(hit);
+    if (!hit || hit.query !== mention?.query) setMentionIdx(0);
+  };
+
+  // filtre: önce başharf eşleşmesi (küçük-büyük duyarsız), sonra içerir; 8 satır
+  const mentionList = useMemo(() => {
+    if (!mention) return [];
+    const q = mention.query.toLowerCase();
+    const starts: { id: string; nick: string }[] = [];
+    const includes: { id: string; nick: string }[] = [];
+    for (const m of mentionMembers ?? []) {
+      const n = m.nick.toLowerCase();
+      if (n.startsWith(q)) starts.push(m);
+      else if (n.includes(q)) includes.push(m);
+    }
+    return [...starts, ...includes].slice(0, 8);
+  }, [mention, mentionMembers]);
+  // liste daralınca işaret satır taşmasın
+  const mentionActive = mentionIdx < mentionList.length ? mentionIdx : 0;
+
+  // seçim: [start, end) aralığı @nick + boşlukla değişir, imleç ardından
+  const applyMention = (nick: string): void => {
+    if (!mention) return;
+    const hit = mention;
+    setText(text.slice(0, hit.start) + '@' + nick + ' ' + text.slice(hit.end));
+    setMention(null);
+    setMentionIdx(0);
+    requestAnimationFrame(() => {
+      const el = areaRef.current;
+      const c = hit.start + nick.length + 2;
+      el?.focus();
+      el?.setSelectionRange(c, c);
+      resize();
+    });
+  };
+
   const submit = async (): Promise<void> => {
     const body = text.trim();
     if ((!body && !staged) || sending || disabled) return;
@@ -144,6 +231,35 @@ export default function Composer({
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
     // IME kompozisyon ortasındaki Enter metni göndermesin (ja/ko/zh girişi)
     if (e.nativeEvent.isComposing) return;
+    // emoji seçici açıksa Escape yalnız onu kapatsın (edit iptali değil)
+    if (e.key === 'Escape' && emojiOpen) {
+      e.preventDefault();
+      setEmojiOpen(false);
+      return;
+    }
+    // @ önerisi açıksa: oklar gezer, Enter seçer, Escape kapatır
+    if (mentionList.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setMentionIdx((mentionActive + 1) % mentionList.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setMentionIdx((mentionActive - 1 + mentionList.length) % mentionList.length);
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        applyMention(mentionList[mentionActive]!.nick);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMention(null);
+        return;
+      }
+    }
     // edit modunda Escape iptal eder (Discord deseni)
     if (e.key === 'Escape' && editing) {
       e.preventDefault();
@@ -229,6 +345,27 @@ export default function Composer({
             </button>
           </>
         )}
+        {/* emoji seçici — edit modunda da yazılabilir (ataç/TTL gibi kapanmaz) */}
+        <div ref={emojiRef} className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setEmojiOpen((v) => !v)}
+            disabled={disabled}
+            title={t('composer.emojiBtn')}
+            aria-label={t('composer.emojiBtn')}
+            aria-expanded={emojiOpen}
+            className={`rounded border p-2 transition-colors ${
+              emojiOpen
+                ? 'border-brass-500/70 bg-night-800 text-lamp-400'
+                : 'border-night-700 bg-night-900 text-paper-500 hover:border-stamp-500/70 hover:text-stamp-400'
+            }`}
+          >
+            <Smile size={15} />
+          </button>
+          {emojiOpen && (
+            <EmojiPicker onPick={insertEmoji} className="animate-seal-in absolute bottom-full left-0 z-20 mb-1" />
+          )}
+        </div>
         {channelId && !editing && (
           <div ref={ttlRef} className="relative shrink-0">
             <button
@@ -254,26 +391,73 @@ export default function Composer({
             )}
           </div>
         )}
-        <textarea
-          ref={areaRef}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            resize();
-            if (onTyping && e.target.value.trim() && Date.now() - lastTyping.current > 2500) {
-              lastTyping.current = Date.now();
-              onTyping();
-            }
-          }}
-          onKeyDown={onKey}
-          rows={1}
-          // kanal/DM değişince Composer yeniden monte edilir (key) — odak buraya döner
-          autoFocus
-          placeholder={placeholder}
-          disabled={disabled}
-          aria-label={t('composer.ariaWrite')}
-          className="input max-h-40 flex-1 resize-none py-2.5 leading-relaxed"
-        />
+        <div className="relative min-w-0 flex-1">
+          <textarea
+            ref={areaRef}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              resize();
+              if (onTyping && e.target.value.trim() && Date.now() - lastTyping.current > 2500) {
+                lastTyping.current = Date.now();
+                onTyping();
+              }
+              // IME kompozisyon sırasında öneri tetiklenmez
+              if (!(e.nativeEvent as InputEvent).isComposing) {
+                updateMention(e.target.value, e.target.selectionStart ?? 0);
+              }
+            }}
+            // ok/home/end ile imleç taşınınca öneri kelimesi yeniden çözülür;
+            // Enter/Escape keyup'ı bilinçli atlanır (gönderim/iptal sonrası
+            // eski değerle popup yeniden açılmasın)
+            onKeyUp={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') return;
+              if (e.nativeEvent.isComposing) return;
+              updateMention(areaRef.current?.value ?? text, areaRef.current?.selectionStart ?? 0);
+            }}
+            onClick={(e) => updateMention(e.currentTarget.value, e.currentTarget.selectionStart ?? 0)}
+            onKeyDown={onKey}
+            rows={1}
+            // kanal/DM değişince Composer yeniden monte edilir (key) — odak buraya döner
+            autoFocus
+            placeholder={placeholder}
+            disabled={disabled}
+            aria-label={t('composer.ariaWrite')}
+            className="input max-h-40 w-full resize-none py-2.5 leading-relaxed"
+          />
+          {mentionList.length > 0 && (
+            // @ öneri listesi — yazma alanının üstünde, seçici/plate ailesi
+            <div
+              role="listbox"
+              aria-label={t('composer.mentionAria')}
+              className="animate-seal-in absolute bottom-full left-0 z-20 mb-1 w-64 rounded-md border border-night-700 bg-night-950/95 p-1 shadow-lg"
+            >
+              {mentionList.map((m, i) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="option"
+                  aria-selected={i === mentionActive}
+                  // mousedown default'u (odak kaybı) engellenir — imleç yazma
+                  // alanında kalır, seçim [start, end) aralığına yazılır
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    applyMention(m.nick);
+                  }}
+                  className={`flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-sm transition-colors ${
+                    i === mentionActive ? 'bg-night-800 text-paper-50' : 'text-paper-300 hover:bg-night-800'
+                  }`}
+                >
+                  <Avatar userId={m.id} label={m.nick} size={20} />
+                  <span className="min-w-0 truncate">
+                    <span className="text-paper-500">@</span>
+                    {m.nick}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <button
           onClick={() => void submit()}
           disabled={disabled || sending || (!text.trim() && !staged)}

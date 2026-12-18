@@ -541,6 +541,22 @@ export default {
     attached: 'angehängte datei',
     remove: 'anhang entfernen',
     tooLarge: 'datei zu groß (max. {max} MB)',
+    // Emoji-Auswahlpanel + @-Autovervollständigung
+    emojiBtn: 'Emoji einfügen',
+    emojiTitle: 'Emoji',
+    moreEmojis: 'weitere Emojis',
+    recent: 'zuletzt verwendet',
+    mentionAria: 'Mitgliedsvorschläge',
+    emojiCats: {
+      smiles: 'Smileys',
+      people: 'Menschen',
+      nature: 'Tiere & Natur',
+      food: 'Essen',
+      activity: 'Aktivität',
+      travel: 'Reisen',
+      objects: 'Objekte',
+      symbols: 'Symbole',
+    },
   },
   // verschwindende nachrichten — TTL-auswahl im eingabefeld
   ttl: {

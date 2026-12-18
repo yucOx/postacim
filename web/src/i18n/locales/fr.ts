@@ -541,6 +541,22 @@ export default {
     attached: 'fichier joint',
     remove: 'retirer la pièce jointe',
     tooLarge: 'fichier trop volumineux (max {max} Mo)',
+    // panneau de sélection démoji + complétion @
+    emojiBtn: 'ajouter un émoji',
+    emojiTitle: 'émoji',
+    moreEmojis: 'émojis supplémentaires',
+    recent: 'récents',
+    mentionAria: 'suggestions de membres',
+    emojiCats: {
+      smiles: 'smileys',
+      people: 'personnes',
+      nature: 'animaux et nature',
+      food: 'nourriture',
+      activity: 'activité',
+      travel: 'voyages',
+      objects: 'objets',
+      symbols: 'symboles',
+    },
   },
   // Messages éphémères — sélecteur de minuterie dans le composer
   ttl: {
