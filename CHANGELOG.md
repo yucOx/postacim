@@ -6,6 +6,8 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.1] — 2026-12-18
+
 ### Eklenen
 
 - **Ek saklama politikası + kotalar**: şifreli ekler için depolama büyümesi
