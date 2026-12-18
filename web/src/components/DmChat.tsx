@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, Fingerprint, LogOut, Phone, Search, UserPlus, Users, Video } from 'lucide-react';
+import { ChevronLeft, Fingerprint, KeyRound, LogOut, Phone, Search, UserPlus, Users, Video } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useDmChatStore, type DmDisplayMessage } from '../state/dmChatStore';
 import { amSender } from '../state/chatStore';
@@ -21,6 +21,8 @@ import Modal from './Modal';
 import SafetyModal from './SafetyModal';
 import { isExpired, useExpiryTick } from '../lib/ttl';
 import { ShieldCheck } from 'lucide-react';
+import { ensurePinned, isVerified, setVerified, verifiedKeyChanged } from '../lib/keypins';
+import KeyFingerprintModal from './KeyFingerprintModal';
 import { useT } from '../i18n/I18nProvider';
 
 // stable ref: `?? []` in a zustand selector recreates it each call and loops React 19 (#185)
@@ -125,6 +127,15 @@ export default function DmChat({ dmId }: { dmId: string }) {
   };
   const [showLeave, setShowLeave] = useState(false);
   const [safety, setSafety] = useState(false);
+  // ── anahtar doğrulama durumu (Signal deseni) ──
+  // TOFU: peer'in bugünkü anahtarı pin ile karşılaştırılır. Doğrulanmış bir
+  // peer'de değişiklik yazışmayı kilitler (interstitial); diğerlerinde yalnız
+  // bilgi balonu basılır. Durum mesaj akışına YAZILMAZ — her açılışta türetilir.
+  const [peerKeyB64, setPeerKeyB64] = useState<string | null>(null);
+  const [keyFlagged, setKeyFlagged] = useState(false);
+  const [fpOpen, setFpOpen] = useState(false);
+  const friends = useAppStore((s) => s.friends);
+  const publicKeys = useAppStore((s) => s.publicKeys);
 
   useEffect(() => {
     void loadHistory(dmId);
@@ -159,6 +170,42 @@ export default function DmChat({ dmId }: { dmId: string }) {
   }, [dmId]);
   const dividerId = useMemo(() => visible.find((m) => m.id > entryRead)?.id ?? null, [visible, entryRead]);
 
+  // peer'in bugünkü anahtarını çöz (arkadaş listesi / bootstrap / pubkey ucu) ve
+  // TOFU pin ile karşılaştır. Grup DM'lerde tekil peer kimliği yok — yalnız 1:1.
+  useEffect(() => {
+    if (!dm) return;
+    let alive = true;
+    void (async () => {
+      const app = useAppStore.getState();
+      let key = app.friends.find((f) => f.id === dm.peer.id)?.public_key ?? app.publicKeys[dm.peer.id];
+      if (!key) {
+        // arkadaş değilse (arkadaşlıktan sonra saklanan DM) pubkey ucundan çek
+        try {
+          const res = await fetch(`/api/users/${dm.peer.id}/pubkey`, { credentials: 'same-origin' });
+          if (res.ok) ({ public_key: key } = (await res.json()) as { public_key: string });
+        } catch {
+          // ağ hatası — bu turda denetim atlanır, kilit kararı verilmez
+        }
+      }
+      if (!alive || !key) return;
+      setPeerKeyB64(key);
+      setKeyFlagged(ensurePinned(dm.peer.id, key) === 'changed');
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [dm, friends, publicKeys]);
+
+  // interstitial kilidi: doğrulanmış peer'in anahtarı değişti → gönderim yok.
+  // Saf localStorage okuması — onTrust sonrası pin tazelendiğinde kendiliğinden açılır.
+  const keyLocked = !!dm && verifiedKeyChanged(dm.peer.id, peerKeyB64 ?? undefined);
+
+  // sohbet açıldığında kilit varsa parmak izi modalı zorla açılır; yeniden
+  // doğrulama (onTrust) yapılmadan yazışılamaz
+  useEffect(() => {
+    if (keyLocked) setFpOpen(true);
+  }, [keyLocked, dmId]);
+
   const onScroll = (): void => {
     const el = scrollRef.current;
     if (!el) return;
@@ -186,6 +233,12 @@ export default function DmChat({ dmId }: { dmId: string }) {
           <span className="truncate font-display text-base font-semibold uppercase tracking-[0.06em] text-paper-50" title={sub ?? undefined}>
             {dm ? `@ ${title}` : <span className="inline-flex items-center gap-1.5"><Users size={15} className="shrink-0 text-brass-500" />{title}</span>}
           </span>
+          {dm && isVerified(dm.peer.id) && !keyFlagged && (
+            // bant dışı doğrulanmış peer — anahtar temizken kalkan rozeti
+            <span className="shrink-0" title={t('dm.verifiedBadge')}>
+              <ShieldCheck size={13} className="text-brass-400" aria-label={t('dm.verifiedBadge')} />
+            </span>
+          )}
           <span className="sealed-band hidden sm:inline-flex shrink-0">
             <ShieldCheck size={11} />
             {t('dm.sealed')}
@@ -374,18 +427,45 @@ export default function DmChat({ dmId }: { dmId: string }) {
             </div>
           );
         })}
+        {dm && keyFlagged && (
+          // sohbet içi anahtar-değişti balonu — WhatsApp/Element kalıbı: engellemeyen
+          // bilgi satırı. Doğrulanmış peer'de damga kırmızısı + sert metin. Mesaj
+          // değil, türetilmiş görünüm: store'a yazılmaz, keyFlagged'ten üretilir.
+          <div className="my-2 flex justify-center px-4">
+            <button
+              onClick={() => setFpOpen(true)}
+              className={`flex w-fit max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] transition-colors ${
+                keyLocked
+                  ? 'border-stamp-500/70 bg-night-950/70 text-stamp-400 hover:border-stamp-400'
+                  : 'border-brass-700/50 bg-night-950/60 text-paper-400 hover:border-brass-500/70 hover:text-paper-200'
+              }`}
+            >
+              <KeyRound size={11} className="shrink-0" aria-hidden />
+              <span className="truncate">
+                {keyLocked
+                  ? t('dm.keyChangedBubbleVerified', { nick: dm.peer.nick })
+                  : t('dm.keyChangedBubble', { nick: dm.peer.nick })}
+              </span>
+            </button>
+          </div>
+        )}
         <div ref={bottomRef} />
       </div>
       {reply && <ReplyBar nick={reply.nick} body={reply.body} onCancel={() => setReply(null)} />}
       <TypingLine channelId={dmId} />
       <Composer
         channelId={dmId}
+        // interstitial: doğrulanmış peer'in anahtarı değişince onTrust'a dek kilit
+        disabled={keyLocked}
         send={(body) => {
+          // guard: kilitliyse store send'e hiç uğranmaz (Composer disabled — savunma katmanı)
+          if (keyLocked) throw new Error(t('dm.lockedPlaceholder'));
           const target = reply;
           setReply(null);
           return send(dmId, body, target?.id);
         }}
         sendFile={(file) => {
+          if (keyLocked) throw new Error(t('dm.lockedPlaceholder'));
           const target = reply;
           setReply(null);
           return sendWithFile(dmId, file, target?.id);
@@ -399,14 +479,33 @@ export default function DmChat({ dmId }: { dmId: string }) {
         sending={sending}
         onTyping={() => wsSend({ type: 'typing', channel_id: dmId })}
         placeholder={
-          reply
-            ? t('dm.placeholderReply', { name: reply.nick })
-            : dm
-              ? t('dm.placeholderDm', { name: dm.peer.nick })
-              : t('dm.placeholderGdm', { name: gdm!.name })
+          keyLocked
+            ? t('dm.lockedPlaceholder')
+            : reply
+              ? t('dm.placeholderReply', { name: reply.nick })
+              : dm
+                ? t('dm.placeholderDm', { name: dm.peer.nick })
+                : t('dm.placeholderGdm', { name: gdm!.name })
         }
       />
       {adding && gdm && <AddMemberModal gdmId={gdm.id} onClose={() => setAdding(false)} />}
+      {fpOpen && dm && (
+        // anahtar-değişti balonu + interstitial'in zorla açtığı parmak izi modalı;
+        // onTrust = bant dışı karşılaştırma sonrası yeniden doğrulama
+        <KeyFingerprintModal
+          peerId={dm.peer.id}
+          peerNick={dm.peer.nick}
+          peerPublicKeyB64={peerKeyB64 ?? undefined}
+          verified={isVerified(dm.peer.id)}
+          onVerified={() => setVerified(dm.peer.id, true)}
+          onTrust={() => {
+            // yeniden doğrulama: kalıcı işaret + bayrak temizliği → kilit kalkar
+            setVerified(dm.peer.id, true);
+            setKeyFlagged(false);
+          }}
+          onClose={() => setFpOpen(false)}
+        />
+      )}
       {safety && dm && (
         <SafetyModal peerId={dm.peer.id} peerNick={dm.peer.nick} onClose={() => setSafety(false)} />
       )}

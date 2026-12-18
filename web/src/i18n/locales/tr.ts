@@ -511,6 +511,10 @@ export default {
     voiceCallShort: 'ara',
     videoCallShort: 'görüntülü',
     leaveFailed: 'gruptan ayrılamadı',
+    verifiedBadge: 'parmak izi doğrulandı',
+    keyChangedBubble: '{nick} anahtarını değiştirdi — parmak izini doğrula',
+    keyChangedBubbleVerified: 'doğruladığın {nick} hesabının anahtarı değişti — MITM olabilir, doğrulamadan yazışma sürmez',
+    lockedPlaceholder: 'doğrulanmış bağlantının anahtarı değişti — parmak izi doğrulanana dek kilitli',
   },
   // AddMemberModal (grup DM)
   addMember: {
@@ -706,6 +710,9 @@ export default {
     confirmYes: 'evet, devam',
     roleOwner: 'sahip',
     roleAdmin: 'admin',
+    verifiedBadge: 'parmak izi doğrulandı',
+    keyChangedBubble: '{nick} anahtarını değiştirdi — parmak izini doğrula',
+    keyChangedBubbleVerified: 'doğruladığın {nick} hesabının anahtarı değişti — MITM olabilir, doğrulamadan yazışma sürmez',
   },
   // DmHome-specific (extending dm.* which is for DmView)
   dmHome: {

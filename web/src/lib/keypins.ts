@@ -48,3 +48,49 @@ export function ensurePinned(userId: string, publicKeyB64: string): PinStatus {
   if (status === 'new') pinKey(userId, publicKeyB64);
   return status;
 }
+
+// ── Doğrulanmış durum (Signal deseni) ─────────────────────────────────────
+// Kullanıcı parmak izini bant dışı (yüz yüze / sesli) karşılaştırmayla onayladıysa
+// peer bu cihazda kalıcı "doğrulandı" işareti alır. İşaretli bir peer'in anahtarı
+// sonradan değişirse sessiz geçiş YOKTUR: yazışma yeniden doğrulamaya dek kilitlenir
+// (interstitial). İşaretsiz peer'lerde yalnız bilgi balonu basılır. Anahtarın kendisi
+// pin store'da ayrı tutulur — burada yalnızca işaret saklanır.
+
+const VERIFIED_STORAGE_KEY = 'pgv_verified';
+
+type VerifiedMap = Record<string, true>;
+
+function loadVerified(): VerifiedMap {
+  try {
+    const raw = localStorage.getItem(VERIFIED_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as VerifiedMap) : {};
+  } catch {
+    // bozuk JSON / engellenen depo — "hiç doğrulanmamış" olarak bozul
+    return {};
+  }
+}
+
+/** peer'in parmak izi bu cihazda bant dışı doğrulandı mı? */
+export function isVerified(userId: string): boolean {
+  return loadVerified()[userId] === true;
+}
+
+/** doğrulama işaretini aç/kapat — pin'den bağımsız, yalnız işareti değiştirir */
+export function setVerified(userId: string, on: boolean): void {
+  const verified = loadVerified();
+  if (on) verified[userId] = true;
+  else delete verified[userId];
+  try {
+    localStorage.setItem(VERIFIED_STORAGE_KEY, JSON.stringify(verified));
+  } catch {
+    // private mode / kota — bu oturumda kalıcılık yok
+  }
+}
+
+/** interstitial guard'ı: doğrulanmış peer'in pin'lenen anahtarı eldeki anahtardan
+ *  farklıysa gönderim engellenmelidir. Saf okuma; anahtar bilinmiyorsa (ağ hatası)
+ *  yanlış kilit atmamak için engellemez. */
+export function verifiedKeyChanged(userId: string, publicKeyB64: string | undefined): boolean {
+  if (!publicKeyB64) return false;
+  return isVerified(userId) && checkPin(userId, publicKeyB64) === 'changed';
+}
