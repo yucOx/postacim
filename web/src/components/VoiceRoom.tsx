@@ -8,6 +8,7 @@ import { CALL_DOCK_H } from '../lib/callLayout';
 import CallControls from './CallControls';
 import CallStage from './CallStage';
 import CallQualityPicker from './CallQualityPicker';
+import PttLamp from './PttLamp';
 
 export default function VoiceRoom({ channelId, channelName }: { channelId: string; channelName: string }) {
   const { t } = useT();
@@ -67,6 +68,7 @@ export default function VoiceRoom({ channelId, channelName }: { channelId: strin
               <CallQualityPicker />
               <CallControls variant="room" onEnd={() => void leave()} endLabel={t('call.leave')} />
             </div>
+            <PttLamp />
           </RoomContext.Provider>
         </div>
       )}

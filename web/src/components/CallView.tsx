@@ -9,6 +9,7 @@ import { PigeonMark } from './Brand';
 import CallControls from './CallControls';
 import CallStage from './CallStage';
 import CallQualityPicker from './CallQualityPicker';
+import PttLamp from './PttLamp';
 
 /** 1:1 DM call surface — sabit kutu, kalan alanı kaplar (Discord). Sohbet
  *  paneli varsayılan kapalı; düğmeyle açılır ve sağda görünür. Küçült
@@ -165,6 +166,7 @@ export default function CallView({
         {/* sohbet paneli — tam ekran kapsayıcısının içinde; yalnız geniş
             ekranda görünür (dar ekranda Discord gibi gizli) */}
         {showChat && chat}
+        <PttLamp />
       </div>
     </div>
   );

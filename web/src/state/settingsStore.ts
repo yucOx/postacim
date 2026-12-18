@@ -7,6 +7,8 @@ const SOUND_KEY = 'pgv_sound';
 const DESKTOP_KEY = 'pgv_desktop';
 const MUTE_KEY = 'pgv_muted_coms';
 const ASKED_KEY = 'pgv_desktop_asked';
+const PTT_KEY = 'pgv_ptt';
+const PTT_HOTKEY = 'pgv_ptt_key';
 
 // Her olayın kendi sesi ve anahtarı. soundOn ana anahtar olur — kapalıysa
 // hiçbiri çalmaz; açıkken soundKeys hangi kategorinin çalacağını belirler.
@@ -62,6 +64,21 @@ function loadMuted(): string[] {
   }
 }
 
+/** PTT tuşu tercihi — KeyboardEvent.code biçiminde (fiziksel tuş, klavye
+ *  düzeninden bağımsız; Discord keycode alışkanlığı). Varsayılan Space. */
+function loadPttKey(): string {
+  try {
+    return localStorage.getItem(PTT_HOTKEY) || 'Space';
+  } catch {
+    return 'Space';
+  }
+}
+
+/** KeyboardEvent.code → okunur tuş etiketi ('KeyV' → 'V', 'Space' → 'Space') */
+export function pttKeyLabel(code: string): string {
+  return code.replace(/^(Key|Digit)/, '');
+}
+
 interface SettingsState {
   /** play a chime on incoming messages */
   soundOn: boolean;
@@ -74,6 +91,12 @@ interface SettingsState {
   mutedCommunities: string[];
   /** the one-time startup prompt was shown (never nag again) */
   desktopAsked: boolean;
+  /** push-to-talk modu — kalıcı tercih; canlı uygulanması voiceStore'da */
+  pushToTalk: boolean;
+  /** PTT tuşu (KeyboardEvent.code) — default 'Space' */
+  pttKey: string;
+  setPushToTalk: (v: boolean) => void;
+  setPttKey: (code: string) => void;
   toggleSound: () => void;
   enableDesktop: () => void;
   disableDesktop: () => void;
@@ -103,6 +126,26 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   desktopOn: loadBool(DESKTOP_KEY, false),
   mutedCommunities: loadMuted(),
   desktopAsked: loadBool(ASKED_KEY, false),
+  pushToTalk: loadBool(PTT_KEY, false),
+  pttKey: loadPttKey(),
+
+  setPushToTalk: (v) => {
+    try {
+      localStorage.setItem(PTT_KEY, v ? '1' : '0');
+    } catch {
+      // private mode — session-only
+    }
+    set({ pushToTalk: v });
+  },
+
+  setPttKey: (code) => {
+    try {
+      localStorage.setItem(PTT_HOTKEY, code);
+    } catch {
+      // private mode — session-only
+    }
+    set({ pttKey: code });
+  },
 
   toggleSound: () => {
     const next = !get().soundOn;

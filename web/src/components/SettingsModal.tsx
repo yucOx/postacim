@@ -5,6 +5,7 @@ import {
   Check,
   Fingerprint,
   KeyRound,
+  Keyboard,
   MonitorUp,
   Monitor,
   Play,
@@ -23,7 +24,7 @@ import ProfileModal from './ProfileModal';
 import CallQualityPicker from './CallQualityPicker';
 import { DeviceSettingsBlock } from './DeviceMenu';
 import { playSound } from '../lib/sound';
-import { useSettingsStore, type SoundKey } from '../state/settingsStore';
+import { useSettingsStore, pttKeyLabel, type SoundKey } from '../state/settingsStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { useI18nStore } from '../i18n/store';
 import { LOCALES, LOCALE_LABEL, LOCALE_FLAG, type Locale } from '../i18n/types';
@@ -1028,6 +1029,8 @@ function MediaTab(): React.ReactNode {
   const { t } = useT();
   const noiseFilter = useVoiceStore((s) => s.noiseFilter);
   const toggleNoiseFilter = useVoiceStore((s) => s.toggleNoiseFilter);
+  const pushToTalk = useVoiceStore((s) => s.pushToTalk);
+  const setPushToTalk = useVoiceStore((s) => s.setPushToTalk);
   return (
     <div className="flex flex-col gap-3">
       <DeviceSettingsBlock />
@@ -1049,12 +1052,69 @@ function MediaTab(): React.ReactNode {
       <hr className="border-night-700" />
       <div className="flex flex-col gap-1">
         <span className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
+          {t('call.pttLabel')}
+        </span>
+        <span className="text-xs text-paper-500">{t('call.pttHint')}</span>
+        <div className="mt-1 flex items-center gap-2">
+          <PttKeyCapture />
+          <button
+            type="button"
+            onClick={() => setPushToTalk(!pushToTalk)}
+            aria-pressed={pushToTalk}
+            className={`btn-ghost !text-xs ${pushToTalk ? '!border-lamp-500/70 !text-lamp-300' : ''}`}
+          >
+            {pushToTalk ? t('settings.on') : t('settings.off')}
+          </button>
+        </div>
+      </div>
+      <hr className="border-night-700" />
+      <div className="flex flex-col gap-1">
+        <span className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
           {t('call.quality')}
         </span>
         <span className="text-xs text-paper-500">{t('call.qualityHint')}</span>
         <CallQualityPicker align="start" />
       </div>
     </div>
+  );
+}
+
+/** PTT tuşu seçici — "tuşa bas…" düğmesi bir sonraki tuşu yakalar
+ *  (KeyboardEvent.code; Esc iptal, salt değiştirici tuşlar yok sayılır). */
+function PttKeyCapture(): React.ReactNode {
+  const { t } = useT();
+  const pttKey = useSettingsStore((s) => s.pttKey);
+  const setPttKey = useSettingsStore((s) => s.setPttKey);
+  const [listening, setListening] = useState(false);
+
+  useEffect(() => {
+    if (!listening) return;
+    const onKey = (e: KeyboardEvent): void => {
+      e.preventDefault();
+      e.stopPropagation();
+      setListening(false);
+      if (e.code === 'Escape') return; // iptal
+      // salt değiştirici tuşlar (Shift/Ctrl/Alt/Meta tek başına) yakalanmaz
+      if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
+      setPttKey(e.code);
+    };
+    // capture: global PTT dinleyicisinden önce yakala — oda canlıysa tuş
+    // mikrofonu değil seçiciyi tetiklesin
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [listening, setPttKey]);
+
+  return (
+    <button
+      type="button"
+      onClick={() => setListening((v) => !v)}
+      aria-pressed={listening}
+      className={`btn-ghost !font-mono !text-xs ${listening ? '!border-lamp-500/70 !text-lamp-300 animate-pulse' : ''}`}
+      title={t('call.pttKeyLabel')}
+    >
+      <Keyboard size={12} />
+      {listening ? t('call.pttPressKey') : pttKeyLabel(pttKey)}
+    </button>
   );
 }
 
