@@ -15,6 +15,7 @@ import { startRing, stopRing, playSound } from '../lib/sound';
 import { toast } from '../components/Toast';
 import { translate as t } from '../lib/translate';
 import { useMediaStore, systemDefaultId, speakerSupported, type DeviceKind } from './mediaStore';
+import { useSettingsStore } from './settingsStore';
 import { createRnnoiseProcessor } from '../lib/noiseFilter';
 // official subpath export; ?worker&inline bundles the SFrame worker into the app
 import E2EEWorker from 'livekit-client/e2ee-worker?worker&inline';
@@ -89,6 +90,13 @@ interface VoiceState {
    *  ham mikrofonu duymaya devam eder. Persisted. */
   noiseFilter: boolean;
   toggleNoiseFilter: () => Promise<void>;
+  /** push-to-talk modu — kalıcılık settingsStore'da; bu kopya canlı odaya
+   *  uygulanır (mikrofon varsayılan susturulmuş yayın, tuş basılıyken açık) */
+  pushToTalk: boolean;
+  setPushToTalk: (v: boolean) => void;
+  /** PTT tuşu şu an basılı — mikrofon yayında (bırakınca susturulur) */
+  pttActive: boolean;
+  setPttActive: (active: boolean) => Promise<void>;
   /** call window minimized to the corner — chat stays fully usable underneath */
   pip: boolean;
   setPip: (v: boolean) => void;
@@ -506,6 +514,26 @@ async function applyNoiseFilter(room: Room, enabled: boolean): Promise<void> {
   }
 }
 
+/** odaya katılım/geri aramada mikrofonu MOD varsayılanına getir: PTT kapalıysa
+ *  açık, açıksa yayında-ama-susturulmuş (cihaz açık kalır, ilk tuş basışı
+ *  anlık unmute — yeniden getUserMedia maliyeti yok). Dönen değer micOn. */
+async function micOpenDefault(room: Room): Promise<boolean> {
+  await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(true, withMicDevice());
+  await applyNoiseFilter(room, useVoiceStore.getState().noiseFilter);
+  if (!useVoiceStore.getState().pushToTalk) return true;
+  await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(false);
+  return false;
+}
+
+/** oda canlandıktan hemen sonra çağrılır (room null→Room geçişi): PTT açıksa
+ *  join yolunun açtığı mikrofonu sustur — micOn kapalı görünür, track yayında
+ *  kalır. Aynı davranış geri arama/kabul yollarında micOpenDefault uygular. */
+export function applyPttJoinDefault(room: Room): void {
+  if (!useVoiceStore.getState().pushToTalk) return;
+  useVoiceStore.setState({ micOn: false });
+  (room.localParticipant as LocalParticipant).setMicrophoneEnabled(false).catch(() => {});
+}
+
 // Linux'ta Chromium getDisplayMedia ile ekran sesi hiç vermez (yalnız Windows/
 // ChromeOS'ta "sistem sesi" kutusu çıkar) — çıkış aygıtını izleyen PulseAudio/
 // PipeWire "Monitor" girişinden sistem sesini yakalayıp ayrı bir
@@ -652,6 +680,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   callState: null,
   isDmCall: false,
   noiseFilter: loadNoiseFilter(),
+  pushToTalk: useSettingsStore.getState().pushToTalk,
+  pttActive: false,
   pip: false,
   pipPos: loadPipPos(),
   pipPinned: loadPipPinned(),
@@ -829,6 +859,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   },
 
   toggleMic: async () => {
+    // PTT açıkken mikrofonu tuş yönetir — manuel aç/kapa pasif
+    if (get().pushToTalk) return;
     const room = get().room;
     if (!room) return;
     const next = !get().micOn;
@@ -880,6 +912,51 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     // canlı track'e hemen uygula (mute/unmute veya cihaz değişiminde
     // yeniden yakalama beklemiyoruz)
     await applyNoiseFilter(room, next);
+  },
+
+  setPushToTalk: (v) => {
+    // kalıcı tercih settingsStore'da; voiceStore kopyası odaya uygular
+    useSettingsStore.getState().setPushToTalk(v);
+    set({ pushToTalk: v, pttActive: false });
+    const room = get().room;
+    if (!room) return;
+    // canlı odada anında geç: açılınca mikrofon susturulur (PTT varsayılan
+    // kapalı), kapanınca normale döner (açık). Yayında track varsa bu yalnız
+    // mute/unmute — cihaz kapanmaz, anlıktır.
+    void (async () => {
+      try {
+        await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(!v);
+        if (!v) await applyNoiseFilter(room, get().noiseFilter);
+        set({ micOn: !v });
+      } catch {
+        // izin/cihaz hatası — micOn değişmez, kullanıcı düğmeden görür
+      }
+    })();
+  },
+
+  setPttActive: async (active) => {
+    const s = get();
+    if (!s.pushToTalk || s.pttActive === active) return;
+    // oda yoksa yalnız durumu temizle (key/blur oda kapandıktan sonra geldi) —
+    // yoksa pttActive takılı kalır ve sonraki katılışta tuş ölü olur
+    if (!s.room) {
+      set({ pttActive: active });
+      return;
+    }
+    const room = s.room;
+    set({ pttActive: active });
+    try {
+      // mute mekanizması: yayında track varsa setMicrophoneEnabled yalnız
+      // mute/unmute yapar (MediaStreamTrack.enabled + sinyal) — cihaz açık
+      // kalır, RNNoise processor yerinde kalır, ilk basış anlıktır.
+      await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(active, active ? withMicDevice() : undefined);
+      if (active) await applyNoiseFilter(room, get().noiseFilter);
+      set({ micOn: active });
+    } catch {
+      // mikrofon açılamadı (izin/cihaz yok) — durumu geri al
+      set({ pttActive: !active, micOn: false });
+      toast.error(t('call.toggleFail'));
+    }
   },
 
   toggleCam: async () => {
@@ -1091,9 +1168,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       wsSend({ type: 'call:accept', channel_id: call.channelId });
       set({ callState: { phase: 'active', channelId: call.channelId } });
       try {
-        await existing.localParticipant.setMicrophoneEnabled(true, withMicDevice());
-        await applyNoiseFilter(existing, get().noiseFilter);
-        set({ micOn: true });
+        set({ micOn: await micOpenDefault(existing) });
       } catch {
         // mic yok/izin yok — görüntülü arama olarak sürebilir
       }
@@ -1163,12 +1238,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     if (!callState || callState.phase !== 'ended' || !room) return;
     set({ callState: { ...callState, phase: 'ringing', note: undefined } });
     try {
-      await room.localParticipant.setMicrophoneEnabled(
-        true,
-        withMicDevice(),
-      );
-      await applyNoiseFilter(room, get().noiseFilter);
-      set({ micOn: true });
+      set({ micOn: await micOpenDefault(room) });
     } catch {
       // mic yok/izin yok — yine de zil çalsın, kabul eden taraf görecek
     }
@@ -1387,8 +1457,49 @@ function stopKeepalive(): void {
 const isMobileUA = (): boolean =>
   typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
 
+// ---------- push-to-talk: global keydown/keyup ----------
+// Tuş BASILI tutulduğunda konuş: keydown açar, keyup kapatır. Korumalar:
+// odak yazı alanındaysa çalışmaz (boşluk tuşu yazım için), keydown repeat
+// yutulur (yalnız ilk basış açar), arama/ses odasında VE PTT ayarı açıkken
+// etkin. Tuş tercihi settingsStore'da (KeyboardEvent.code, default Space).
+
+/** odaklı eleman metin girişi mi — PTT tuşu yazım sırasında tetiklenmemeli */
+export function isTextEntryTarget(el: Element | null | undefined): boolean {
+  if (!el) return false;
+  const e = el as HTMLElement;
+  return e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable === true;
+}
+
+function pttEventMatches(e: { key: string; code: string }): boolean {
+  const pttKey = useSettingsStore.getState().pttKey;
+  // code = fiziksel tuş (klavye düzeninden bağımsız); key yedek eşleşme
+  return e.code === pttKey || e.key === pttKey;
+}
+
+export function handlePttKeyDown(e: { key: string; code: string; repeat: boolean; preventDefault: () => void }): void {
+  const s = useVoiceStore.getState();
+  if (!s.pushToTalk || !s.room || s.pttActive) return;
+  if (e.repeat) return;
+  if (!pttEventMatches(e)) return;
+  if (isTextEntryTarget(typeof document !== 'undefined' ? document.activeElement : null)) return;
+  e.preventDefault(); // Space sayfayı kaydırmasın / odaktaki düğmeyi tetiklemesin
+  void s.setPttActive(true);
+}
+
+export function handlePttKeyUp(e: { key: string; code: string }): void {
+  const s = useVoiceStore.getState();
+  if (!s.pttActive) return;
+  if (!pttEventMatches(e)) return;
+  void s.setPttActive(false);
+}
+
 function onVisibilityChange(): void {
   const s = useVoiceStore.getState();
+  // sekme gizlenirken PTT tuşu basılıysa keyup gelmeyebilir — yayını kes
+  if (document.visibilityState === 'hidden' && s.pttActive) {
+    void s.setPttActive(false);
+    return;
+  }
   if (!s.room) return;
   const hidden = document.visibilityState === 'hidden';
   const inPip = !!document.pictureInPictureElement;
@@ -1418,6 +1529,14 @@ function onVisibilityChange(): void {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', onVisibilityChange);
+  // PTT global dinleyicileri: keydown açar, keyup kapatır; sekme odağı
+  // kaybolursa (blur) keyup düşmüş olabilir — açık kalan yayını kes
+  document.addEventListener('keydown', handlePttKeyDown);
+  document.addEventListener('keyup', handlePttKeyUp);
+  window.addEventListener('blur', () => {
+    const s = useVoiceStore.getState();
+    if (s.pttActive) void s.setPttActive(false);
+  });
   // keepalive'i room yaşam döngüsüne bağla: join / startDmCall / acceptIncoming
   // ve tüm teardown yolları (leave, cancel, disconnect) tek noktadan kapsanır
   useVoiceStore.subscribe((s, prev) => {
@@ -1425,9 +1544,12 @@ if (typeof document !== 'undefined') {
       startKeepalive();
       // medya gönderen atfı: odaya girer girmez imzala + duyur
       void sendVoiceAttestation();
+      // PTT varsayılanı: katılımda açılan mikrofonu hemen sustur (track
+      // yayında kalır — mute/unmute anlık, cihaz yeniden açılmaz)
+      applyPttJoinDefault(s.room);
     } else if (!s.room && prev.room) {
       stopKeepalive();
-      useVoiceStore.setState({ camPausedByHide: false, attested: {} });
+      useVoiceStore.setState({ camPausedByHide: false, attested: {}, pttActive: false });
     }
   });
   // DM arama presence ("X aramada"): oda canlıyken duyuru tek noktadan —

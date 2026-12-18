@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { AudioWaveform, ChevronUp, Maximize, Mic, MicOff, Minimize, MonitorUp, PhoneOff, PictureInPicture2, Signal, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { AudioWaveform, ChevronUp, Maximize, Mic, MicOff, Minimize, MonitorUp, PhoneOff, PictureInPicture2, Radio, Signal, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import { useLocalParticipant } from '@livekit/components-react';
 import { useVoiceStore, type CallQuality, type ShareOpts } from '../state/voiceStore';
+import { useSettingsStore, pttKeyLabel } from '../state/settingsStore';
 import DeviceMenu from './DeviceMenu';
 import Modal from './Modal';
 import { useT } from '../i18n/I18nProvider';
@@ -50,6 +51,9 @@ export default function CallControls({
   const toggleCam = useVoiceStore((s) => s.toggleCam);
   const noiseFilter = useVoiceStore((s) => s.noiseFilter);
   const toggleNoiseFilter = useVoiceStore((s) => s.toggleNoiseFilter);
+  const pushToTalk = useVoiceStore((s) => s.pushToTalk);
+  const setPushToTalk = useVoiceStore((s) => s.setPushToTalk);
+  const pttKey = useSettingsStore((s) => s.pttKey);
   const startScreen = useVoiceStore((s) => s.startScreen);
   const toggleScreen = useVoiceStore((s) => s.toggleScreen);
   const volume = useVoiceStore((s) => s.volume);
@@ -115,9 +119,10 @@ export default function CallControls({
       <div className="relative flex items-center">
         <button
           onClick={() => void toggleMic()}
+          disabled={pushToTalk}
           className={`${round(micOn)} !rounded-r-none`}
-          title={micOn ? t('call.micOn') : t('call.micOff')}
-          aria-label={micOn ? t('call.micOn') : t('call.micOff')}
+          title={pushToTalk ? t('call.pttMicLocked') : micOn ? t('call.micOn') : t('call.micOff')}
+          aria-label={pushToTalk ? t('call.pttMicLocked') : micOn ? t('call.micOn') : t('call.micOff')}
           aria-pressed={micOn}
         >
           {micOn ? <Mic size={18} /> : <MicOff size={18} />}
@@ -136,6 +141,25 @@ export default function CallControls({
         </button>
         {deviceMenu === 'mic' && <DeviceMenu onClose={() => setDeviceMenu(null)} />}
       </div>
+      {/* PTT modu — mikrofonu tuş yönetir; açıkken brass halka */}
+      <button
+        type="button"
+        onClick={() => setPushToTalk(!pushToTalk)}
+        className={round(pushToTalk)}
+        title={
+          pushToTalk
+            ? t('call.pttOn', { key: pttKeyLabel(pttKey) })
+            : t('call.pttOff')
+        }
+        aria-label={
+          pushToTalk
+            ? t('call.pttOn', { key: pttKeyLabel(pttKey) })
+            : t('call.pttOff')
+        }
+        aria-pressed={pushToTalk}
+      >
+        <Radio size={18} />
+      </button>
       <div className="relative flex items-center">
         <button
           onClick={() => void toggleCam()}
