@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Check, Clock, Key, MessageSquare, Plus, User, UserPlus, Users, X } from 'lucide-react';
+import { Check, Clock, Key, MessageSquare, Plus, ShieldCheck, User, UserPlus, Users, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
-import { ensurePinned } from '../lib/keypins';
+import { ensurePinned, isVerified, setVerified } from '../lib/keypins';
 import ConfirmDialog from './ConfirmDialog';
 import KeyFingerprintModal from './KeyFingerprintModal';
 import Modal from './Modal';
@@ -249,8 +249,16 @@ export default function DmHome() {
         <OnlineDot online={!!online[f.id]} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className={`block truncate text-sm font-medium ${online[f.id] ? 'text-paper-100' : 'text-paper-500'}`}>
-          {f.nick}
+        <span className="flex min-w-0 items-center gap-1">
+          <span className={`truncate text-sm font-medium ${online[f.id] ? 'text-paper-100' : 'text-paper-500'}`}>
+            {f.nick}
+          </span>
+          {isVerified(f.id) && !keyFlagged[f.id] && (
+            // bant dışı doğrulanmış arkadaş — kalkan rozeti
+            <span className="shrink-0" title={t('dm.verifiedBadge')}>
+              <ShieldCheck size={12} className="text-brass-400" aria-label={t('dm.verifiedBadge')} />
+            </span>
+          )}
         </span>
         <span className="block text-[11px] text-paper-500">
           {online[f.id] ? t('presence.online') : t('presence.offline')}
@@ -473,14 +481,18 @@ export default function DmHome() {
           peerId={fingerprint.id}
           peerNick={fingerprint.nick}
           peerPublicKeyB64={fingerprint.keyB64}
-          onTrust={() =>
+          verified={isVerified(fingerprint.id)}
+          onVerified={() => setVerified(fingerprint.id, true)}
+          onTrust={() => {
+            // bant dışı karşılaştırma sonrası güven → kalıcı doğrulama işareti
+            setVerified(fingerprint.id, true);
             setKeyFlagged((prev) => {
               if (!(fingerprint.id in prev)) return prev;
               const next = { ...prev };
               delete next[fingerprint.id];
               return next;
-            })
-          }
+            });
+          }}
           onClose={() => setFingerprint(null)}
         />
       )}

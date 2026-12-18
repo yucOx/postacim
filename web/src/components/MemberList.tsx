@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Ban, Crown, Key, Star, UserPlus, X } from 'lucide-react';
+import { Ban, Crown, Key, ShieldCheck, Star, UserPlus, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
-import { ensurePinned } from '../lib/keypins';
+import { ensurePinned, isVerified, setVerified } from '../lib/keypins';
 import ConfirmDialog from './ConfirmDialog';
 import KeyFingerprintModal from './KeyFingerprintModal';
 import UserCard from './UserCard';
@@ -123,6 +123,12 @@ export default function MemberList() {
               >
                 {m.nick}
               </span>
+              {isVerified(m.id) && !keyFlagged.has(m.id) && (
+                // bant dışı doğrulanmış üye — kalkan rozeti
+                <span className="shrink-0" title={t('members.verifiedBadge')}>
+                  <ShieldCheck size={11} className="text-brass-400" aria-label={t('members.verifiedBadge')} />
+                </span>
+              )}
               {m.role === 'owner' && <Crown size={12} className="shrink-0 text-lamp-500" aria-label={t('members.roleOwner')} />}
               {m.role === 'admin' && <Star size={11} className="shrink-0 text-brass-400" aria-label={t('members.roleAdmin')} />}
               {m.id !== me?.id && (
@@ -203,14 +209,18 @@ export default function MemberList() {
           peerId={fingerprint.id}
           peerNick={fingerprint.nick}
           peerPublicKeyB64={fingerprint.keyB64}
-          onTrust={() =>
+          verified={isVerified(fingerprint.id)}
+          onVerified={() => setVerified(fingerprint.id, true)}
+          onTrust={() => {
+            // bant dışı karşılaştırma sonrası güven → kalıcı doğrulama işareti
+            setVerified(fingerprint.id, true);
             setKeyFlagged((prev) => {
               if (!prev.has(fingerprint.id)) return prev;
               const next = new Set(prev);
               next.delete(fingerprint.id);
               return next;
-            })
-          }
+            });
+          }}
           onClose={() => setFingerprint(null)}
         />
       )}

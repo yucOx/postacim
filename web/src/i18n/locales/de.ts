@@ -483,6 +483,10 @@ export default {
     voiceCallShort: 'anrufen',
     videoCallShort: 'video',
     leaveFailed: 'gruppe konnte nicht verlassen werden',
+    verifiedBadge: 'Fingerabdruck verifiziert',
+    keyChangedBubble: '{nick} hat den Schlüssel gewechselt — Fingerabdruck prüfen',
+    keyChangedBubbleVerified: 'Das verifizierte Konto {nick} hat seinen Schlüssel gewechselt — möglicherweise MITM; Schreiben bleibt gesperrt, bis erneut verifiziert wird',
+    lockedPlaceholder: 'Schlüssel des verifizierten Kontakts gewechselt — gesperrt, bis der Fingerabdruck erneut verifiziert ist',
   },
   addMember: {
     title: 'Mitglied hinzufügen',
@@ -668,6 +672,9 @@ export default {
     confirmYes: 'ja, weiter',
     roleOwner: 'besitzer',
     roleAdmin: 'admin',
+    verifiedBadge: 'Fingerabdruck verifiziert',
+    keyChangedBubble: '{nick} hat den Schlüssel gewechselt — Fingerabdruck prüfen',
+    keyChangedBubbleVerified: 'Das verifizierte Konto {nick} hat seinen Schlüssel gewechselt — möglicherweise MITM; Schreiben bleibt gesperrt, bis erneut verifiziert wird',
   },
   // DmHome-specific
   dmHome: {

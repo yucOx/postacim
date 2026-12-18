@@ -55,6 +55,10 @@ export default function KeyFingerprintModal({
   peerPublicKeyB64?: string;
   /** fired after "yine de güven" re-pins, so lists can drop their red flag */
   onTrust?: () => void;
+  /** peer bu cihazda bant dışı doğrulanmış mı — doğrulama göstergesi için */
+  verified?: boolean;
+  /** kullanıcı eşleşmeyi onayladı (bant dışı karşılaştırma) — çağıran kalıcı işareti atar */
+  onVerified?: () => void;
   onClose: () => void;
 }): ReactNode {
   const { t } = useT();

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Crown, Key, MessageCircle, Star, UserPlus } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
+import { isVerified, setVerified } from '../lib/keypins';
 import Avatar from './Avatar';
 import KeyFingerprintModal from './KeyFingerprintModal';
 import Modal from './Modal';
@@ -95,6 +96,12 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
           peerId={userId}
           peerNick={nick}
           peerPublicKeyB64={publicKey}
+          verified={isVerified(userId)}
+          onVerified={() => setVerified(userId, true)}
+          onTrust={() => {
+            // bant dışı karşılaştırma sonrası güven → kalıcı doğrulama işareti
+            setVerified(userId, true);
+          }}
           onClose={() => setFingerprint(false)}
         />
       )}

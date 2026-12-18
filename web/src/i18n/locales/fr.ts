@@ -483,6 +483,10 @@ export default {
     voiceCallShort: 'appeler',
     videoCallShort: 'vidéo',
     leaveFailed: 'impossible de quitter le groupe',
+    verifiedBadge: 'empreinte vérifiée',
+    keyChangedBubble: "{nick} a changé sa clé — vérifiez l'empreinte",
+    keyChangedBubbleVerified: "le compte {nick} que vous avez vérifié a changé de clé — risque de MITM ; l'écriture reste bloquée jusqu'à une nouvelle vérification",
+    lockedPlaceholder: "la clé du contact vérifié a changé — verrouillé jusqu'à la vérification de l'empreinte",
   },
   addMember: {
     title: 'Ajouter un membre',
@@ -668,6 +672,9 @@ export default {
     confirmYes: 'oui, continuer',
     roleOwner: 'propriétaire',
     roleAdmin: 'admin',
+    verifiedBadge: 'empreinte vérifiée',
+    keyChangedBubble: "{nick} a changé sa clé — vérifiez l'empreinte",
+    keyChangedBubbleVerified: "le compte {nick} que vous avez vérifié a changé de clé — risque de MITM ; l'écriture reste bloquée jusqu'à une nouvelle vérification",
   },
   // DmHome-specific
   dmHome: {

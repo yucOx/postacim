@@ -5,7 +5,9 @@ import { useHiddenStore, NO_HIDDEN } from '../state/hiddenStore';
 import { useUnreadStore } from '../state/unreadStore';
 import { formatDay, sameDay } from '../lib/format';
 import { wsSend } from '../ws/socket';
-import { AlertTriangle, Lock, Search, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, KeyRound, Lock, Search, ShieldCheck } from 'lucide-react';
+import { ensurePinned, isVerified, setVerified } from '../lib/keypins';
+import KeyFingerprintModal from './KeyFingerprintModal';
 import MessageRow from './MessageRow';
 import MessageSearch from './MessageSearch';
 import TypingLine from './TypingLine';
@@ -45,6 +47,12 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   // sohbet içi arama — E2EE: yalnız bu cihazda çözülmüş mesajlar taranır
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchingAll, setSearchingAll] = useState(false);
+  // TOFU: kanal üyelerinin anahtar taraması (MemberList ile aynı kaynak) —
+  // anahtarı değişen üye için sohbet içi bilgi balonu basılır
+  const community = useAppStore((s) => s.communities.find((c) => c.id === s.activeCommunityId));
+  const publicKeys = useAppStore((s) => s.publicKeys);
+  const [flaggedMembers, setFlaggedMembers] = useState<{ id: string; nick: string }[]>([]);
+  const [fp, setFp] = useState<{ id: string; nick: string } | null>(null);
 
   // sayfaları sırayla indir + çöz; hasMore kapanana dek (200 sayfa emniyet valfi)
   const searchAllHistory = async (): Promise<void> => {
@@ -76,6 +84,20 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   useEffect(() => {
     void loadHistory(channelId);
   }, [channelId, loadHistory]);
+
+  // anahtarı değişen üyeler — balonlar mesaj değil, türetilmiş görünüm:
+  // store'a yazılmaz, her render/tarama öncesi pin'lerden türetilir
+  useEffect(() => {
+    if (!community) {
+      setFlaggedMembers([]);
+      return;
+    }
+    setFlaggedMembers(
+      community.members
+        .filter((m) => publicKeys[m.id] && ensurePinned(m.id, publicKeys[m.id]!) === 'changed')
+        .map((m) => ({ id: m.id, nick: m.nick })),
+    );
+  }, [community, publicKeys]);
 
   // active channel is read as messages arrive
   const markRead = useUnreadStore((s) => s.markRead);
@@ -251,6 +273,33 @@ export default function ChatView({ channelId, channelName }: { channelId: string
             </div>
           );
         })}
+        {flaggedMembers.length > 0 && (
+          // anahtar-değişti balonları — MemberList taramasıyla aynı kaynak.
+          // Doğrulanmış üyede damga kırmızısı + sert metin. Tıklanınca parmak
+          // izi modalı açılır; balon mesaj listesine yazılmaz, türetilmiş görünüm.
+          flaggedMembers.map((p) => {
+            const hard = isVerified(p.id);
+            return (
+              <div key={p.id} className="my-2 flex justify-center px-4">
+                <button
+                  onClick={() => setFp(p)}
+                  className={`flex w-fit max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] transition-colors ${
+                    hard
+                      ? 'border-stamp-500/70 bg-night-950/70 text-stamp-400 hover:border-stamp-400'
+                      : 'border-brass-700/50 bg-night-950/60 text-paper-400 hover:border-brass-500/70 hover:text-paper-200'
+                  }`}
+                >
+                  <KeyRound size={11} className="shrink-0" aria-hidden />
+                  <span className="truncate">
+                    {hard
+                      ? t('members.keyChangedBubbleVerified', { nick: p.nick })
+                      : t('members.keyChangedBubble', { nick: p.nick })}
+                  </span>
+                </button>
+              </div>
+            );
+          })
+        )}
         <div ref={bottomRef} />
       </div>
       {reply && <ReplyBar nick={reply.nick} body={reply.body} onCancel={() => setReply(null)} />}
@@ -284,6 +333,22 @@ export default function ChatView({ channelId, channelName }: { channelId: string
               : t('chat.placeholder')
         }
       />
+      {fp && (
+        // anahtar-değişti balonunun açtığı parmak izi modalı — onTrust
+        // yeniden doğrulama + balonun düşürülmesi
+        <KeyFingerprintModal
+          peerId={fp.id}
+          peerNick={fp.nick}
+          peerPublicKeyB64={publicKeys[fp.id]}
+          verified={isVerified(fp.id)}
+          onVerified={() => setVerified(fp.id, true)}
+          onTrust={() => {
+            setVerified(fp.id, true);
+            setFlaggedMembers((prev) => prev.filter((x) => x.id !== fp.id));
+          }}
+          onClose={() => setFp(null)}
+        />
+      )}
     </div>
   );
 }

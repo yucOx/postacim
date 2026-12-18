@@ -488,6 +488,10 @@ export default {
     voiceCallShort: 'call',
     videoCallShort: 'video',
     leaveFailed: 'could not leave the group',
+    verifiedBadge: 'fingerprint verified',
+    keyChangedBubble: '{nick} changed their key — verify the fingerprint',
+    keyChangedBubbleVerified: 'the {nick} account you verified changed its key — this could be a MITM; messaging stays blocked until you re-verify',
+    lockedPlaceholder: "verified contact's key changed — locked until the fingerprint is re-verified",
   },
   addMember: {
     title: 'Add member',
@@ -673,6 +677,9 @@ export default {
     confirmYes: 'yes, continue',
     roleOwner: 'owner',
     roleAdmin: 'admin',
+    verifiedBadge: 'fingerprint verified',
+    keyChangedBubble: '{nick} changed their key — verify the fingerprint',
+    keyChangedBubbleVerified: 'the {nick} account you verified changed its key — this could be a MITM; messaging stays blocked until you re-verify',
   },
   // DmHome-specific
   dmHome: {
