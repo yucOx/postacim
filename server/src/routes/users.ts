@@ -45,12 +45,16 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         db.prepare('DELETE FROM messages WHERE sender_id = ?').run(uid);
         db.prepare('DELETE FROM dm_messages WHERE sender_id = ?').run(uid);
         db.prepare('DELETE FROM gdm_messages WHERE sender_id = ?').run(uid);
+        // gönderdiği eklerin mesaj satırları gitti — blob'lar yetim kalmasın
+        db.prepare('DELETE FROM attachments WHERE sender_id = ?').run(uid);
 
         // DM channels exist only between the two participants — the whole
         // channel (its messages and wrapped keys) goes with the account
         const dmIds = 'SELECT id FROM dm_channels WHERE user_a = ? OR user_b = ?';
         db.prepare(`DELETE FROM dm_keys WHERE channel_id IN (${dmIds})`).run(uid, uid);
         db.prepare(`DELETE FROM dm_messages WHERE channel_id IN (${dmIds})`).run(uid, uid);
+        // karşı tarafın bu DM'lerdeki ekleri de kanalla birlikte öldü
+        db.prepare(`DELETE FROM attachments WHERE scope = 'dm' AND channel_id IN (${dmIds})`).run(uid, uid);
         db.prepare('DELETE FROM dm_channels WHERE user_a = ? OR user_b = ?').run(uid, uid);
 
         // group DMs: drop membership + keys; groups they created hand the
@@ -68,6 +72,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
             db.prepare('UPDATE gdm_channels SET creator_id = ? WHERE id = ?').run(next.user_id, g.id);
           } else {
             db.prepare('DELETE FROM gdm_messages WHERE channel_id = ?').run(g.id);
+            db.prepare("DELETE FROM attachments WHERE scope = 'gdm' AND channel_id = ?").run(g.id);
             db.prepare('DELETE FROM gdm_keys WHERE channel_id = ?').run(g.id);
             db.prepare('DELETE FROM gdm_channels WHERE id = ?').run(g.id);
           }

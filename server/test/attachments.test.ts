@@ -22,7 +22,7 @@ async function postWithFile(
   path: string,
   attachmentId: string,
   bytes: Uint8Array,
-  opts: { attachmentIdField?: string | null } = {},
+  opts: { attachmentIdField?: string | null; expiresAt?: number; baseUrl?: string } = {},
 ): Promise<Response> {
   const fd = new FormData();
   fd.append('key_version', '1');
@@ -30,17 +30,18 @@ async function postWithFile(
   fd.append('ciphertext', CT);
   fd.append('client_id', '123e4567-e89b-41d3-a456-426614174000');
   fd.append('sent_at_client', String(Date.now()));
+  if (opts.expiresAt !== undefined) fd.append('expires_at', String(opts.expiresAt));
   if (opts.attachmentIdField !== null) fd.append('attachment_id', opts.attachmentIdField ?? attachmentId);
   fd.append('file', new Blob([new Uint8Array(bytes)]), 'test.bin');
-  return fetch(srv.baseUrl + path, {
+  return fetch((opts.baseUrl ?? srv.baseUrl) + path, {
     method: 'POST',
     headers: { Authorization: `Bearer ${u.token}`, 'x-forwarded-for': u.ip },
     body: fd,
   });
 }
 
-async function getAttachment(u: TestUser, scope: string, id: string): Promise<Response> {
-  return fetch(`${srv.baseUrl}/${scope}/attachments/${id}`, {
+async function getAttachment(u: TestUser, scope: string, id: string, baseUrl: string = srv.baseUrl): Promise<Response> {
+  return fetch(`${baseUrl}/${scope}/attachments/${id}`, {
     headers: { Authorization: `Bearer ${u.token}`, 'x-forwarded-for': u.ip },
   });
 }
@@ -200,5 +201,43 @@ describe('geriye dönük uyum', () => {
       ciphertext: CT,
     });
     expect(r.status).toBe(201);
+  });
+
+  it('TTL janitoru tombstone öncesi ek blob\'unu düşürür — zarf yoksa blob da yok', async () => {
+    // hızlı süpürme janitoruyla ikinci kara-kutu sunucu (kara-kutu desen)
+    const sweep = await startServer({ env: { MESSAGE_TTL_SWEEP_MS: '250' } });
+    try {
+      const o2 = await makeUser(sweep.baseUrl, 'to');
+      const m2 = await makeUser(sweep.baseUrl, 'tm');
+      const c2 = (await (await o2.call('POST', '/communities', {
+        name: 'ttl-ek',
+        channels: [{ name: 'genel', type: 'text', wrapped_key: 'T'.repeat(48) }],
+      })).json()) as { community: { id: string }; channels: { id: string }[] };
+      expect(await inviteJoin(o2, m2, c2.community.id, [{ channel_id: c2.channels[0]!.id, wrapped_key: 'A'.repeat(48) }])).toBe(204);
+      const id = crypto.randomUUID();
+      const r = await postWithFile(m2, `/channels/${c2.channels[0]!.id}/messages`, id, new Uint8Array(64), {
+        expiresAt: Date.now() + 400,
+        baseUrl: sweep.baseUrl,
+      });
+      expect(r.status).toBe(201);
+      expect((await getAttachment(m2, 'ch', id, sweep.baseUrl)).status).toBe(200);
+      // janitor süpürdü: zarf (ciphertext) gitti — anahtar içerideydi, blob ölü ağırlık olmasın
+      await new Promise((res) => setTimeout(res, 1600));
+      expect((await getAttachment(m2, 'ch', id, sweep.baseUrl)).status).toBe(404);
+    } finally {
+      await sweep.stop();
+    }
+  });
+
+  it('hesap silme göndericinin tüm eklerini süpürür', async () => {
+    const gone = await makeUser(srv.baseUrl, 'asil');
+    expect(await inviteJoin(owner, gone, comId, [{ channel_id: chId, wrapped_key: 'G'.repeat(48) }])).toBe(204);
+    const id = crypto.randomUUID();
+    const r = await postWithFile(gone, `/channels/${chId}/messages`, id, new Uint8Array(32));
+    expect(r.status).toBe(201);
+    expect((await getAttachment(gone, 'ch', id)).status).toBe(200);
+    expect((await gone.call('DELETE', '/users/me', {})).status).toBe(200);
+    // mesaj satırları gitti — yetim blob'lar da gitmeli
+    expect((await getAttachment(member, 'ch', id)).status).toBe(404);
   });
 });

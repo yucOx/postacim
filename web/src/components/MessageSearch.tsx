@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Loader2, Search, X } from 'lucide-react';
 import { formatTime } from '../lib/format';
+import { parseFileBody } from '../lib/fileshare';
 import { useT } from '../i18n/I18nProvider';
 
 export interface SearchableMessage {
@@ -9,6 +10,13 @@ export interface SearchableMessage {
   body: string | null;
   sentAt: number;
 }
+
+/** aranabilir metin — dosya zarfı mesajlarında yalnız dosya adı:
+ *  marker/JSON gürültüsü eşleşmesin, snippet ham zarf göstermesin */
+const textOf = (m: SearchableMessage): string => {
+  const f = parseFileBody(m.body ?? '');
+  return f ? f.meta.name : (m.body ?? '');
+};
 
 /** eşleşme etrafında kısa alıntı — uzun mesajlarda bağlam korur;
  *  eşleşen bölüm ayrı döner ki lamba ile vurgulanabilsin */
@@ -52,7 +60,7 @@ export default function MessageSearch({
     const needle = q.trim().toLowerCase();
     if (needle.length === 0) return [];
     return messages
-      .filter((m) => m.body !== null && m.body.toLowerCase().includes(needle))
+      .filter((m) => m.body !== null && textOf(m).toLowerCase().includes(needle))
       .slice(-100) // en yeni 100 eşleşme — binlerce sonuç listesi okunmaz
       .reverse(); // en yeni üstte
   }, [messages, q]);
@@ -122,7 +130,7 @@ export default function MessageSearch({
               </span>
               <span className="line-clamp-2 w-full text-xs text-paper-400">
                 {(() => {
-                  const { pre, hit, post } = snippetParts(m.body ?? '', q.trim().toLowerCase());
+                  const { pre, hit, post } = snippetParts(textOf(m), q.trim().toLowerCase());
                   return (
                     <>
                       {pre}

@@ -7,6 +7,11 @@ import { db } from '../db.js';
 // YOK: çevrimiçi istemciler süreyi kendi render süpürmesiyle uygular,
 // çevrimdışılar bir sonraki history çekiminde tombstone'u görür.
 const TABLES = ['messages', 'dm_messages', 'gdm_messages'] as const;
+const SCOPES: Record<(typeof TABLES)[number], 'ch' | 'dm' | 'gdm'> = {
+  messages: 'ch',
+  dm_messages: 'dm',
+  gdm_messages: 'gdm',
+};
 
 const expireStmts = TABLES.map((t) =>
   db.prepare(
@@ -18,6 +23,21 @@ const expireStmts = TABLES.map((t) =>
 export function expireExpiredMessages(): number {
   const now = Date.now();
   let changed = 0;
-  for (const st of expireStmts) changed += st.run(now, now).changes;
+  for (let i = 0; i < TABLES.length; i++) {
+    const t = TABLES[i]!;
+    // tombstone zarfı yok eder — önce bağlı ek blob'larını düşür ki
+    // çözülemez ölü ağırlık kalmasın (dosya anahtarı zarfın içindeydi)
+    const ids = db
+      .prepare(`SELECT id FROM ${t} WHERE expires_at IS NOT NULL AND expires_at < ? AND deleted = 0`)
+      .all(now) as { id: number }[];
+    if (ids.length > 0) {
+      const ph = ids.map(() => '?').join(',');
+      db.prepare(`DELETE FROM attachments WHERE scope = ? AND message_id IN (${ph})`).run(
+        SCOPES[t],
+        ...ids.map((r) => r.id),
+      );
+    }
+    changed += expireStmts[i]!.run(now, now).changes;
+  }
   return changed;
 }
