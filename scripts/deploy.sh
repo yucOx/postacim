@@ -37,6 +37,13 @@ if [[ ! -f .env ]]; then
   ok "güçlü çift basıldı ($API_KEY)"
 else
   ok "var"
+  # Güvenlik varsayılanı: origin CF dışından erişilemiyorsa gerçek istemci
+  # IP'si sayılsın. .env yeni bir satırdan yoksaysa kapıda ekle — sessizce
+  # edge-IP bucketing'e düşmek (rate limit + login kilidi) telafi edilemez.
+  if ! grep -qE '^\s*#?\s*PGV_TRUST_CF_IP=' .env; then
+    printf '\n# Rate limit + login kilidi gerçek istemci IP'\''sine bağlansın\nPGV_TRUST_CF_IP=1\n' >> .env
+    warn "PGV_TRUST_CF_IP yoktu — .env'e eklendi (=1)"
+  fi
 fi
 
 # --- build + up ---

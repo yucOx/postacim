@@ -41,6 +41,11 @@ services:
       # === 2 vCPU/3 GB optimizasyonu (docs/NETWORKING.md) ===
       # JSON serialize + dosya I/O yükünü %5-10 azaltır. .env ile override.
       LOG_LEVEL: ${LOG_LEVEL:-warn}
+      # Cloudflare arkasında: rate limit + login kilidi gerçek istemci IP'sine
+      # (CF-Connecting-IP) bağlansın, edge IP'ye değil. Default 0 — yalnız
+      # origin CF dışından erişilemiyorken 1 yapılmalı, aksi halde header
+      # forge edilip kova yenilenebilir.
+      PGV_TRUST_CF_IP: ${PGV_TRUST_CF_IP:-0}
     volumes:
       - ./data:/data
     expose:
