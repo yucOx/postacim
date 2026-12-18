@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import cookie from '@fastify/cookie';
+import multipart from '@fastify/multipart';
 import crypto from 'node:crypto';
 import { config, clientIp } from './config.js';
 import './db.js'; // open + migrate on boot
@@ -19,6 +20,7 @@ import { channelRoutes } from './routes/channels.js';
 import { messageRoutes } from './routes/messages.js';
 import { messageDeleteRoutes } from './routes/messageDel.js';
 import { messageEditRoutes } from './routes/messageEdit.js';
+import { attachmentRoutes } from './routes/attachments.js';
 import { reactionRoutes } from './routes/reactions.js';
 import { voiceRoutes } from './routes/voice.js';
 import { statsRoutes } from './routes/stats.js';
@@ -56,6 +58,15 @@ export const app = Fastify({
 });
 
 await app.register(cookie);
+
+// dosya ekli mesaj POST'ları multipart/form-data ile gelir: alanlar gövdeye
+// düz değer, `file` parçası Buffer olarak iliştirilir (rota kodu JSON gövde
+// gibi okur — geriye dönük uyum korunur). fileSize tavanı busboy'da uygulanır:
+// aşan istek FST_REQ_FILE_TOO_LARGE (413) ile döner; içerik sunucuya görünmez.
+await app.register(multipart, {
+  attachFieldsToBody: 'keyValues',
+  limits: { fileSize: config.maxAttachmentMb * 1024 * 1024, files: 1, fields: 20 },
+});
 
 await app.register(rateLimit, {
   global: false,
@@ -110,6 +121,7 @@ await app.register(channelRoutes, { prefix: '/api' });
 await app.register(messageRoutes, { prefix: '/api' });
 await app.register(messageDeleteRoutes, { prefix: '/api' });
 await app.register(messageEditRoutes, { prefix: '/api' });
+await app.register(attachmentRoutes, { prefix: '/api' });
 await app.register(reactionRoutes, { prefix: '/api' });
 await app.register(voiceRoutes, { prefix: '/api' });
 await app.register(statsRoutes, { prefix: '/api' });

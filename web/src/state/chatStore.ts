@@ -1,10 +1,11 @@
 import { create } from 'zustand';
-import { api, ApiError } from '../api/client';
+import { api, apiMultipart, ApiError } from '../api/client';
 import type { ChatMessage } from '../api/types';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
 import { decryptText, encryptText, nextSendIndex, DecryptError } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
+import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
 import { dhParamsFor } from './dhstep';
 import { ReplayFilter } from '../lib/replay';
 import { notifyIncomingMessage } from '../lib/notify';
@@ -70,6 +71,13 @@ interface ChatState {
   loadHistory: (channelId: string) => Promise<void>;
   loadOlder: (channelId: string) => Promise<void>;
   send: (channelId: string, body: string, replyTo?: number) => Promise<void>;
+  /** dosya ekli mesaj: blob'u ayrı anahtarla şifrele + zarf gövdesini mevcut
+   *  şifreleme yoluyla gönder (tek multipart POST) */
+  sendWithFile: (
+    channelId: string,
+    file: { name: string; mime: string; bytes: Uint8Array },
+    replyTo?: number,
+  ) => Promise<void>;
   /** kendi mesajını yeniden şifreleyip değiştirir — gönderen atfı korunur */
   editMessage: (channelId: string, messageId: number, body: string) => Promise<void>;
   /** optimistic own reaction toggle; server errors revert it */
@@ -310,6 +318,80 @@ export const useChatStore = create<ChatState>((set, get) => ({
               ...(replyTo ? { reply_to: replyTo } : {}),
             },
           });
+          return;
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409 && attempt === 0) {
+            await useAppStore.getState().loadBootstrap();
+            const app2 = useAppStore.getState();
+            const fresh = app2.communities.flatMap((c) => c.channels).find((c) => c.id === channelId);
+            key = app2.currentKey(channelId);
+            if (!fresh || !key) throw err;
+            version = fresh.key_version;
+            continue;
+          }
+          throw err;
+        }
+      }
+    } finally {
+      set({ sending: false });
+    }
+  },
+
+  // dosya ekli gönderim — send() ile birebir aynı anahtar/imza/ratchet yolu;
+  // farklar: gövde = file zarfı (marker'lı), POST = multipart (parça 1 mesaj
+  // alanları, parça 2 şifreli bayt). Dosya anahtarı gövdenin içinde gider;
+  // erişim kontrolü mesajla birebir (kanal üyesi = dosyayı okuyabilir).
+  sendWithFile: async (channelId, file, replyTo) => {
+    const app = useAppStore.getState();
+    const ch = app.communities.flatMap((c) => c.channels).find((c) => c.id === channelId);
+    if (!ch) throw new Error(serverMsg('kanal bulunamadı'));
+    let key = app.currentKey(channelId);
+    let version = ch.key_version;
+    if (!key) {
+      key = await app.ensureChannelKey(channelId);
+      const fresh = useAppStore.getState().communities.flatMap((c) => c.channels).find((c) => c.id === channelId);
+      version = fresh?.key_version ?? version;
+    }
+
+    set({ sending: true });
+    try {
+      const senderId = useAuthStore.getState().user?.id;
+      if (!senderId) throw new Error(serverMsg('oturum yok'));
+      let signPrivateKey = useAuthStore.getState().signPrivateKey;
+      if (!signPrivateKey) {
+        await useAuthStore.getState().ensureSignIdentity();
+        signPrivateKey = useAuthStore.getState().signPrivateKey;
+      }
+      if (!signPrivateKey) throw new Error(serverMsg('imza anahtarı yok'));
+      // dosya kendi sırrıyla şifrelenir; zarf gövdesi (marker'lı) send() gövdesi
+      // yerine konur — AAD/imza/ratchet bağlamı mesajla birebir
+      const secret = newFileSecret();
+      const blob = encryptFile(secret.id, secret.key, file.bytes);
+      const body = buildFileBody(
+        { id: secret.id, name: file.name, mime: file.mime, size: file.bytes.length },
+        secret.keyB64,
+      );
+      const clientId = crypto.randomUUID();
+      const clientSentAt = Date.now();
+      const ttl = ttlSeconds(channelId);
+      for (let attempt = 0; ; attempt++) {
+        const index = nextSendIndex(channelId, version);
+        const dh = await dhParamsFor(channelId, 'ch', version, key, index);
+        const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
+          senderId,
+          index,
+        }, { signPrivateKey }, dh);
+        try {
+          await apiMultipart(`/channels/${channelId}/messages`, {
+            key_version: version,
+            nonce: enc.nonce,
+            ciphertext: enc.ciphertext,
+            client_id: clientId,
+            sent_at_client: clientSentAt,
+            ...(ttl > 0 ? { expires_at: Date.now() + ttl * 1000 } : {}),
+            ...(replyTo ? { reply_to: replyTo } : {}),
+            attachment_id: secret.id,
+          }, { name: file.name, bytes: blob });
           return;
         } catch (err) {
           if (err instanceof ApiError && err.status === 409 && attempt === 0) {

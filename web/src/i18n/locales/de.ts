@@ -450,6 +450,8 @@ export default {
     placeholder: 'verschlüsselte nachricht…  (Enter: senden, Shift+Enter: zeilenumbruch)',
     placeholderLocked: 'gesperrt, bis der kanal neu verschlüsselt ist…',
     placeholderReply: 'Antwort an {name}…  (Enter: senden)',
+    download: 'herunterladen',
+    fileFallback: 'datei konnte nicht geladen werden',
   },
   dm: {
     sealed: 'ende zu ende versiegelt',
@@ -522,6 +524,10 @@ export default {
     locked: 'gesperrt bis der kanal neu verschlüsselt wird…',
     placeholderReply: 'Antwort an {name}…  (Enter: senden)',
     placeholder: 'verschlüsselte nachricht schreiben…  (Enter: senden, Shift+Enter: zeile)',
+    attach: 'datei anhängen',
+    attached: 'angehängte datei',
+    remove: 'anhang entfernen',
+    tooLarge: 'datei zu groß (max. {max} MB)',
   },
   // verschwindende nachrichten — TTL-auswahl im eingabefeld
   ttl: {

@@ -1,10 +1,11 @@
 import { create } from 'zustand';
-import { api } from '../api/client';
+import { api, apiMultipart } from '../api/client';
 import type { ChatMessage } from '../api/types';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
 import { decryptText, encryptText, nextSendIndex, DecryptError, type MsgScope } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
+import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
 import { dhParamsFor, dmAnchorIds } from './dhstep';
 import { ReplayFilter } from '../lib/replay';
 import { notifyIncomingMessage } from '../lib/notify';
@@ -79,6 +80,13 @@ interface DmChatState {
   loadHistory: (dmId: string) => Promise<void>;
   loadOlder: (dmId: string) => Promise<void>;
   send: (dmId: string, body: string, replyTo?: number) => Promise<void>;
+  /** dosya ekli mesaj: blob'u ayrı anahtarla şifrele + zarf gövdesini mevcut
+   *  şifreleme yoluyla gönder (tek multipart POST) */
+  sendWithFile: (
+    dmId: string,
+    file: { name: string; mime: string; bytes: Uint8Array },
+    replyTo?: number,
+  ) => Promise<void>;
   /** kendi mesajını yeniden şifreleyip değiştirir — gönderen atfı korunur */
   editMessage: (dmId: string, messageId: number, body: string) => Promise<void>;
   /** optimistic own reaction toggle; server errors revert it */
@@ -321,6 +329,57 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
           ...(replyTo ? { reply_to: replyTo } : {}),
         },
       });
+    } finally {
+      set({ sending: false });
+    }
+  },
+
+  // dosya ekli gönderim — send() ile birebir aynı anahtar/imza/ratchet yolu;
+  // farklar: gövde = file zarfı (marker'lı), POST = multipart (dm/gdm ucu
+  // kindOf ile seçilir). Dosya anahtarı gövdenin içinde gider.
+  sendWithFile: async (dmId, file, replyTo) => {
+    let keyInfo = keyFor(dmId);
+    if (!keyInfo) {
+      await useAppStore.getState().loadBootstrap();
+      keyInfo = keyFor(dmId);
+      if (!keyInfo) throw new Error(serverMsg('DM anahtarı yok'));
+    }
+    const senderId = useAuthStore.getState().user?.id;
+    if (!senderId) throw new Error(serverMsg('oturum yok'));
+    let signPrivateKey = useAuthStore.getState().signPrivateKey;
+    if (!signPrivateKey) {
+      await useAuthStore.getState().ensureSignIdentity();
+      signPrivateKey = useAuthStore.getState().signPrivateKey;
+    }
+    if (!signPrivateKey) throw new Error(serverMsg('imza anahtarı yok'));
+    // dosya kendi sırrıyla şifrelenir; zarf gövdesi send() gövdesi yerine konur
+    const secret = newFileSecret();
+    const blob = encryptFile(secret.id, secret.key, file.bytes);
+    const body = buildFileBody(
+      { id: secret.id, name: file.name, mime: file.mime, size: file.bytes.length },
+      secret.keyB64,
+    );
+    const clientId = crypto.randomUUID();
+    const clientSentAt = Date.now();
+    const ttl = ttlSeconds(dmId);
+    const index = nextSendIndex(dmId, keyInfo.version);
+    const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
+    const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
+      senderId,
+      index,
+    }, { signPrivateKey }, dh);
+    set({ sending: true });
+    try {
+      await apiMultipart(`${baseOf(dmId)}/${dmId}/messages`, {
+        key_version: keyInfo.version,
+        nonce: enc.nonce,
+        ciphertext: enc.ciphertext,
+        client_id: clientId,
+        sent_at_client: clientSentAt,
+        ...(ttl > 0 ? { expires_at: Date.now() + ttl * 1000 } : {}),
+        ...(replyTo ? { reply_to: replyTo } : {}),
+        attachment_id: secret.id,
+      }, { name: file.name, bytes: blob });
     } finally {
       set({ sending: false });
     }

@@ -52,6 +52,9 @@ export const config = {
   registerRatePerHour: num(process.env.REGISTER_RATE_PER_HOUR, 3),
   /** kaybolan mesajlar janitor süpürme aralığı (ms); testlerde kısaltılır */
   messageTtlSweepMs: num(process.env.MESSAGE_TTL_SWEEP_MS, 3_600_000),
+  /** şifreli dosya eki bayt tavanı — PGV_MAX_ATTACHMENT_MB env'i ile ayarlanır;
+   *  üstü istek 413. Sunucu içeriği görmez, yalnız boyutu taşır */
+  maxAttachmentMb: num(process.env.PGV_MAX_ATTACHMENT_MB, 8),
   /** dev/testing knob — keep 10 in production: login geri çekilmesindeki
    *  pencere içi cezasız hata hakkı (LOGIN_FAIL_FREE) */
   loginFailFree: num(process.env.LOGIN_FAIL_FREE, 10),

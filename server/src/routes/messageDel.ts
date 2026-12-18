@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db.js';
 import { getChannel, isStaff, memberRole } from '../lib/access.js';
+import { attachDeleteForMessage } from '../lib/attachments.js';
 import { getDm } from '../lib/social.js';
 import { getGdm, gdmMemberIds } from './gdms.js';
 import { hub } from '../ws/hub.js';
@@ -56,6 +57,9 @@ export async function messageDeleteRoutes(app: FastifyInstance): Promise<void> {
         }
         if (!row.deleted) {
           msgTomb.run(uid, Date.now(), id, channelId);
+          // ek blob'u da kaskadla düşer — gövde (ve içindeki dosya anahtarı)
+          // silindi; artık kimsenin çözemediği bayt sunucuda durmasın
+          attachDeleteForMessage.run('ch', id);
           hub.broadcast(ch.community_id, { type: 'message:deleted', channel_id: channelId, id });
         }
         return { ok: true };
@@ -73,6 +77,8 @@ export async function messageDeleteRoutes(app: FastifyInstance): Promise<void> {
         }
         if (!row.deleted) {
           dmTomb.run(uid, Date.now(), id, channelId);
+          // ek blob'u da kaskadla düşer (ch yoluyla aynı gerekçe)
+          attachDeleteForMessage.run('dm', id);
           hub.sendToUsers([dm.user_a, dm.user_b], {
             type: 'message:deleted',
             channel_id: channelId,
@@ -93,6 +99,8 @@ export async function messageDeleteRoutes(app: FastifyInstance): Promise<void> {
         }
         if (!row.deleted) {
           gdmTomb.run(uid, Date.now(), id, channelId);
+          // ek blob'u da kaskadla düşer (ch yoluyla aynı gerekçe)
+          attachDeleteForMessage.run('gdm', id);
           hub.sendToUsers(gdmMemberIds(channelId), {
             type: 'message:deleted',
             channel_id: channelId,

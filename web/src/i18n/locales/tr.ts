@@ -475,6 +475,8 @@ export default {
     placeholder: 'şifreli mesaj yaz…  (Enter: gönder, Shift+Enter: satır)',
     placeholderLocked: 'kanal yeniden anahtarlanana kadar kilitli…',
     placeholderReply: '{name} kişisine yanıt yaz…  (Enter: gönder)',
+    download: 'indir',
+    fileFallback: 'dosya alınamadı',
   },
   // DM ve grup DM başlığı, arama düğmeleri, modal ve onay diyaloğu
   dm: {
@@ -552,6 +554,10 @@ export default {
     locked: 'kanal yeniden anahtarlanana kadar kilitli…',
     placeholderReply: '{name} kişisine yanıt yaz…  (Enter: gönder)',
     placeholder: 'şifreli mesaj yaz…  (Enter: gönder, Shift+Enter: satır)',
+    attach: 'dosya ekle',
+    attached: 'ekli dosya',
+    remove: 'eki kaldır',
+    tooLarge: 'dosya çok büyük (en fazla {max} MB)',
   },
   // Kaybolan mesajlar — composer TTL seçici
   ttl: {

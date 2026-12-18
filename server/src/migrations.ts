@@ -399,4 +399,25 @@ ALTER TABLE messages ADD COLUMN edited_at INTEGER;
 ALTER TABLE dm_messages ADD COLUMN edited_at INTEGER;
 ALTER TABLE gdm_messages ADD COLUMN edited_at INTEGER;
 `,
+  // v21 — şifreli dosya eki: istemci dosyayı rastgele bir 32B anahtarla
+  // XChaCha20-Poly1305 (AAD=file:<uuid>) ile şifreler; anahtar mesaj gövdesinin
+  // içinde (zaten E2EE) taşınır. Sunucu yalnız şifreli baytı (data BLOB) ve
+  // boyut metadata'sını saklar — içerik görünmez. id istemci üretimi uuid;
+  // mesaj satırıyla eşleşme scope+message_id üzerinden. channel_id ve
+  // message_id bilinçli olarak FK değil (üç mesaj tablosuna cross-table FK
+  // olamaz; tepkilerle aynı model): "herkes için sil" yolunda rota katmanı
+  // kaskadla blob'u da siler. Boyut tavanı env ile (PGV_MAX_ATTACHMENT_MB).
+  `
+CREATE TABLE attachments(
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK(scope IN('ch','dm','gdm')),
+  channel_id TEXT NOT NULL,
+  message_id INTEGER NOT NULL,
+  sender_id TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  data BLOB NOT NULL
+);
+CREATE INDEX idx_attachments_message ON attachments(scope, message_id);
+`,
 ];

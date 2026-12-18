@@ -4,6 +4,19 @@ export const formatTime = (ms: number): string =>
 export const formatDay = (ms: number): string =>
   new Date(ms).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 
+// dosya eki boyutu — 1024'lük adım, tek ondalık (ek çipi + dosya kartı)
+export const formatBytes = (n: number): string => {
+  if (n < 1024) return `${n} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let v = n;
+  let u = -1;
+  do {
+    v /= 1024;
+    u++;
+  } while (v >= 1024 && u < units.length - 1);
+  return `${v >= 100 ? Math.round(v) : Math.round(v * 10) / 10} ${units[u]}`;
+};
+
 export const sameDay = (a: number, b: number): boolean => {
   const d1 = new Date(a);
   const d2 = new Date(b);

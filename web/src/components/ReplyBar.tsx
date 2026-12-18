@@ -1,4 +1,5 @@
 import { CornerDownRight, X } from 'lucide-react';
+import { fileSnippet } from '../lib/fileshare';
 import { useT } from '../i18n/I18nProvider';
 
 /** above the composer while replying — snippet of the target message */
@@ -18,7 +19,7 @@ export default function ReplyBar({
       <span className="min-w-0 flex-1 truncate text-xs text-paper-300">
         <span className="font-semibold text-paper-50">{nick}</span>
         {body
-          ? t('reply.snippet', { body: body.slice(0, 90) })
+          ? t('reply.snippet', { body: fileSnippet(body).slice(0, 90) })
           : t('reply.deletedSnippet')}
       </span>
       <button

@@ -8,6 +8,26 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ### Eklenen
 
+- **Şifreli dosya/resim paylaşımı (kanal + DM + grup DM)**: Composer'da ataç
+  (Paperclip) düğmesi ile dosya seçilir — aşama çipi (isim + boyut + kaldır),
+  8MB üstü istemcide reddedilir (toast). Gönderim tek multipart POST: parça 1
+  mevcut şifreli mesaj alanları, parça 2 ham şifreli bayt. Kripto modeli:
+  istemci dosya için rastgele 32B anahtar üretir, blob'u XChaCha20-Poly1305
+  ile AAD=`file:<uuid>` altında şifreler; anahtar + meta (id/ad/mime/boyut)
+  mesaj gövdesinin İÇİNDE mevcut send() şifreleme yoluyla (AAD/imza/ratchet
+  aynen) taşınır — gövde `\u0000pgvfile:` marker'ı ile başlar. Erişim kontrolü
+  mesajla birebir (kanal üyesi = dosyayı okuyabilir); rekey semantiği mesaj
+  semantiğidir, yeni anahtar dağıtım makinesi yok. Sunucu `attachments`
+  tablosu açar (schema v21; id=istemci uuid, scope, channel_id, message_id,
+  sender_id, size, data BLOB) — içerik görünmez, yalnız boyut taşınır, `data`
+  loglanmaz. Boyut tavanı `PGV_MAX_ATTACHMENT_MB` (default 8; aşarsa 413).
+  GET `/<scope>/attachments/:id` üyelik denetimiyle ham baytı döner (mesaj
+  route'larındakiyle aynı kural); "herkes için sil" yolunda blob kaskadla
+  düşer. Mesaj satırında dosya kartı: resimse çözülüp inline önizleme
+  (`max-h-80 rounded`, tıkla tam boy; object URL mount'ta kurulur, unmount'ta
+  revoke), diğerleri isim + boyut + indir düğmesi (`a[download]`). Bu
+  mesajlarda "düzenle" ve "kopyala" gizli; sil normal çalışır; yanıt/alıntı
+  çipi dosya adını gösterir. 5 dil.
 - **Mesaj düzenleme (kanal + DM + grup DM)**: gönderen kendi mesajını sağ
   tık menüsünden "Düzenle" ile yeniden yazar — Composer edit moduna geçer
   (mevcut gövde preload, üstte "mesajı düzenliyorsun" çubuğu, Escape/çarpı

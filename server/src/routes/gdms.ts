@@ -1,6 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import crypto from 'node:crypto';
+import { config } from '../config.js';
 import { db } from '../db.js';
+import {
+  ATTACHMENT_ID_RE,
+  attachInsert,
+  attachedFileOf,
+  coerceMultipartFields,
+  maxAttachmentBytes,
+} from '../lib/attachments.js';
 import { areFriends } from '../lib/social.js';
 import { reactionsFor } from '../lib/reactions.js';
 import { isExpired, parseExpiresAt } from '../lib/ttl.js';
@@ -288,7 +296,19 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
         reply_to?: number;
         /** kaybolan mesaj TTL'i — null/absent = kapalı; sunucu metadata'sı (AAD dışı) */
         expires_at?: number | null;
+        /** dosya eki: istemci üretimi uuid — `file` parçasıyla birlikte zorunlu */
+        attachment_id?: string;
       };
+      // multipart alanları dize gelir — sayısal mesaj alanlarını tiple
+      coerceMultipartFields(body as Record<string, unknown>);
+      // dosya eki varsa (multipart `file` parçası) attachment_id de şart
+      const attachment = attachedFileOf(body as Record<string, unknown>);
+      const attachmentOk =
+        attachment === null ||
+        (typeof body.attachment_id === 'string' && ATTACHMENT_ID_RE.test(body.attachment_id));
+      if (attachment && attachment.length > maxAttachmentBytes) {
+        return reply.code(413).send({ error: `dosya çok büyük (max ${config.maxAttachmentMb}MB)` });
+      }
       const nonceOk =
         typeof body.nonce === 'string' && body.nonce.length === 32 && B64_RE.test(body.nonce);
       const ctOk =
@@ -296,7 +316,7 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
         body.ciphertext.length >= 16 &&
         body.ciphertext.length <= 87_484 &&
         B64_RE.test(body.ciphertext);
-      if (!Number.isInteger(body.key_version) || body.key_version !== gdm.key_version || !nonceOk || !ctOk) {
+      if (!Number.isInteger(body.key_version) || body.key_version !== gdm.key_version || !nonceOk || !ctOk || !attachmentOk) {
         return reply.code(400).send({ error: 'geçersiz mesaj verisi' });
       }
       // sender must hold the current key (leaver without rekey is gone from keys)
@@ -334,13 +354,17 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
       }
       const clientId = hasBinding ? body.client_id ?? null : null;
       const sentAtClient = hasBinding ? body.sent_at_client ?? null : null;
-      const info = db
-        .prepare(
-          'INSERT INTO gdm_messages(channel_id, sender_id, key_version, nonce, ciphertext, sent_at, client_id, sent_at_client, reply_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        )
-        .run(id, req.user.id, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt);
+      const msgInsert = db.prepare(
+        'INSERT INTO gdm_messages(channel_id, sender_id, key_version, nonce, ciphertext, sent_at, client_id, sent_at_client, reply_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      );
+      // dosya eki varsa mesaj satırı + attachments satırı tek işlemde açılır
+      const insertWithAttachment = db.transaction((): number => {
+        const info = msgInsert.run(id, req.user.id, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt);
+        attachInsert.run(body.attachment_id, 'gdm', id, Number(info.lastInsertRowid), req.user.id, attachment!.length, now, attachment);
+        return Number(info.lastInsertRowid);
+      });
       const message = {
-        id: Number(info.lastInsertRowid),
+        id: attachment ? insertWithAttachment() : Number(msgInsert.run(id, req.user.id, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt).lastInsertRowid),
         channel_id: id,
         sender_id: req.user.id,
         nick: req.user.nick,

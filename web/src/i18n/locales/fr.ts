@@ -450,6 +450,8 @@ export default {
     placeholder: 'message chiffré…  (Entrée : envoyer, Maj+Entrée : saut de ligne)',
     placeholderLocked: 'verrouillé jusqu au renouvellement de la clé du salon…',
     placeholderReply: 'répondre à {name}…  (Entrée : envoyer)',
+    download: 'télécharger',
+    fileFallback: 'impossible de récupérer le fichier',
   },
   dm: {
     sealed: 'scellé de bout en bout',
@@ -522,6 +524,10 @@ export default {
     locked: 'verrouillé jusqu au renouvellement des clés du canal…',
     placeholderReply: 'répondre à {name}…  (Entrée : envoyer)',
     placeholder: 'écrire un message chiffré…  (Entrée : envoyer, Maj+Entrée : ligne)',
+    attach: 'joindre un fichier',
+    attached: 'fichier joint',
+    remove: 'retirer la pièce jointe',
+    tooLarge: 'fichier trop volumineux (max {max} Mo)',
   },
   // Messages éphémères — sélecteur de minuterie dans le composer
   ttl: {

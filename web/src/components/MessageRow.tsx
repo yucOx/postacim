@@ -1,17 +1,102 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DisplayMessage } from '../state/chatStore';
 import { useChatStore } from '../state/chatStore';
-import { formatDay, formatTime, nickColor, sameDay } from '../lib/format';
+import { formatDay, formatBytes, formatTime, nickColor, sameDay } from '../lib/format';
 import { renderMarkdown } from '../lib/markdown';
 import { toast } from './Toast';
 import { amSender } from '../state/chatStore';
 import { useAuthStore } from '../state/authStore';
 import { QUICK_EMOJIS } from '../lib/reactions';
-import { CornerDownRight, Copy, EyeOff, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
+import { FILE_MARKER, downloadAttachment, fileSnippet, parseFileBody, scopeOf, type FileMeta } from '../lib/fileshare';
+import type { MsgScope } from '../crypto/message';
+import { CornerDownRight, Copy, Download, EyeOff, File as FileIcon, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
 import Avatar from './Avatar';
 import UserCard from './UserCard';
 import { Postmark } from './Brand';
 import { useT } from '../i18n/I18nProvider';
+
+// dosya zarfı kartı: resim → çözülüp inline önizleme (tıkla tam boy), diğerleri
+// → isim + boyut + indir düğmesi. Önizleme object URL'i mount'ta kurulur,
+// unmount'ta revoke edilir; indirme akışta yeniden indirip çözer.
+function FileAttachment({ scope, meta, keyB64 }: { scope: MsgScope; meta: FileMeta; keyB64: string }) {
+  const { t } = useT();
+  const isImage = meta.mime.startsWith('image/');
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!isImage) return;
+    let objectUrl: string | null = null;
+    let alive = true;
+    void downloadAttachment(scope, meta, keyB64)
+      .then((blob) => {
+        if (!alive) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      });
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+    // meta.id benzersiz ek kimliği — yeniden indirme yalnız ek değişince
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope, meta.id]);
+
+  const save = (): void => {
+    void downloadAttachment(scope, meta, keyB64)
+      .then((blob) => {
+        const u = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = u;
+        a.download = meta.name;
+        a.click();
+        // tarayıcı indirmeyi başlatana dek yaşat, sonra bırak
+        setTimeout(() => URL.revokeObjectURL(u), 10_000);
+      })
+      .catch(() => toast.error(t('chat.fileFallback')));
+  };
+
+  // resim: önizleme (hata düştüyse karta geri)
+  if (isImage && !failed) {
+    if (url) {
+      return (
+        <a href={url} target="_blank" rel="noopener noreferrer" className="block w-fit" title={meta.name}>
+          <img
+            src={url}
+            alt={meta.name}
+            className="max-h-80 cursor-zoom-in rounded border border-night-700"
+          />
+        </a>
+      );
+    }
+    return (
+      <div className="flex h-24 w-48 animate-pulse items-center justify-center rounded border border-night-700 bg-night-800/60" aria-hidden />
+    );
+  }
+
+  // kart: mime ikonu + isim + boyut + indir
+  return (
+    <div className="flex w-fit max-w-full items-center gap-2.5 rounded-md border border-night-700 bg-night-800 px-3 py-2">
+      <FileIcon size={18} className="shrink-0 text-brass-400" aria-hidden />
+      <div className="min-w-0">
+        <p className="truncate text-sm text-paper-100" title={meta.name}>{meta.name}</p>
+        <p className="font-mono text-[10px] text-paper-500">{formatBytes(meta.size)}</p>
+      </div>
+      <button
+        type="button"
+        onClick={save}
+        title={t('chat.download')}
+        aria-label={`${t('chat.download')} — ${meta.name}`}
+        className="btn-ghost !h-8 !w-8 shrink-0 !p-0"
+      >
+        <Download size={14} />
+      </button>
+    </div>
+  );
+}
 
 // own-nick highlight: split on the nick (case-insensitive, regex-escaped) and
 // wrap matches in a mention pill — plain text for everything else
@@ -108,6 +193,8 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
   );
 
   const readable = !m.deleted && m.body !== null;
+  // dosya zarfı: markdown DEĞİL dosya kartı basılır; kopyala/düzenle gizli
+  const file = readable && m.body!.startsWith(FILE_MARKER) ? parseFileBody(m.body!) : null;
 
   return (
     <div className={`group flex gap-3 px-4 ${grouped ? 'py-0.5' : 'pt-3 pb-0.5'}`} onContextMenu={openMenu}>
@@ -131,7 +218,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
               <span className="font-semibold" style={{ color: nickColor(m.replyTo.nick) }}>
                 {m.replyTo.nick}
               </span>
-              {replyBody ? t('message.replySnippet', { body: replyBody.slice(0, 90) }) : t('message.deletedSnippet')}
+              {replyBody ? t('message.replySnippet', { body: fileSnippet(replyBody).slice(0, 90) }) : t('message.deletedSnippet')}
             </span>
           </div>
         )}
@@ -168,6 +255,8 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
           <p className="flex items-center gap-1.5 text-sm italic text-paper-500">
             {t('message.undecryptable')}
           </p>
+        ) : file ? (
+          <FileAttachment scope={scopeOf(m.channelId)} meta={file.meta} keyB64={file.key} />
         ) : (
           <div className="space-y-1 text-sm leading-relaxed text-paper-100">
             {renderMarkdown(m.body!, { plain: (t) => (myNick ? renderBodyWithMentions(t, myNick) : t) })}
@@ -224,7 +313,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
               ))}
             </div>
           )}
-          {readable &&
+          {readable && !file &&
             item(t('message.ctxCopy'), <Copy size={13} />, false, () => {
               try {
                 void navigator.clipboard.writeText(m.body!);
@@ -233,7 +322,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
                 // http (localhost dışı) gibi güvenli olmayan bağlamda yok
               }
             })}
-          {onEdit && own && readable && item(t('message.edit'), <Pencil size={13} />, false, onEdit)}
+          {onEdit && own && readable && !file && item(t('message.edit'), <Pencil size={13} />, false, onEdit)}
           <div className="my-1 h-px bg-night-700" aria-hidden />
           {onDeleteForMe && item(t('message.ctxDeleteForMe'), <EyeOff size={13} />, true, onDeleteForMe)}
           {canDeleteAll && onDeleteAll && item(t('message.ctxDeleteAll'), <Trash2 size={13} />, true, onDeleteAll)}

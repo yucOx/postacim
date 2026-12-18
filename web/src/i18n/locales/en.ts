@@ -455,6 +455,8 @@ export default {
     placeholder: 'encrypted message…  (Enter: send, Shift+Enter: newline)',
     placeholderLocked: 'locked until the channel is rekeyed…',
     placeholderReply: 'reply to {name}…  (Enter: send)',
+    download: 'download',
+    fileFallback: 'could not fetch the file',
   },
   dm: {
     sealed: 'sealed end to end',
@@ -527,6 +529,10 @@ export default {
     locked: 'locked until the channel is rekeyed…',
     placeholderReply: 'reply to {name}…  (Enter: send)',
     placeholder: 'write an encrypted message…  (Enter: send, Shift+Enter: new line)',
+    attach: 'attach a file',
+    attached: 'attached file',
+    remove: 'remove attachment',
+    tooLarge: 'file too large (max {max} MB)',
   },
   // Disappearing messages — composer TTL picker
   ttl: {

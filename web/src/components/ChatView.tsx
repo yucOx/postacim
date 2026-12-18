@@ -27,6 +27,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   const loadOlder = useChatStore((s) => s.loadOlder);
   const sending = useChatStore((s) => s.sending);
   const send = useChatStore((s) => s.send);
+  const sendWithFile = useChatStore((s) => s.sendWithFile);
   const editMessage = useChatStore((s) => s.editMessage);
   const communityId = useAppStore((s) => s.activeCommunityId);
   const needsRekey = useAppStore(
@@ -260,6 +261,11 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           const target = reply;
           setReply(null);
           return send(channelId, body, target?.id);
+        }}
+        sendFile={(file) => {
+          const target = reply;
+          setReply(null);
+          return sendWithFile(channelId, file, target?.id);
         }}
         editing={editing}
         edit={(body) =>

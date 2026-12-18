@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
-import { Check, Pencil, SendHorizontal, Timer, X } from 'lucide-react';
+import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react';
+import { Check, File as FileIcon, Paperclip, Pencil, SendHorizontal, Timer, X } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 import type { MessageKey } from '../i18n/store';
+import { fileTooLarge, MAX_ATTACHMENT_MB } from '../lib/fileshare';
+import { formatBytes } from '../lib/format';
 import { TTL_OPTIONS } from '../lib/ttl';
 import { TTL_OFF, useTtlStore } from '../state/ttlStore';
+import { toast } from './Toast';
 
 export default function Composer({
   send,
+  sendFile,
   sending,
   placeholder,
   disabled = false,
@@ -18,6 +22,8 @@ export default function Composer({
   onCancelEdit,
 }: {
   send: (body: string) => Promise<void>;
+  /** dosya ekli gönderim — verilirse ataç düğmesi çıkar (edit modunda gizli) */
+  sendFile?: (file: { name: string; mime: string; bytes: Uint8Array }) => Promise<void>;
   sending: boolean;
   placeholder: string;
   disabled?: boolean;
@@ -34,6 +40,9 @@ export default function Composer({
   const { t } = useT();
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // aşamadaki dosya: seçilince çip basılır, gönder tuşu sendFile'a gider
+  const [staged, setStaged] = useState<{ name: string; mime: string; bytes: Uint8Array } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const lastTyping = useRef(0);
 
@@ -89,10 +98,38 @@ export default function Composer({
     onCancelEdit?.();
   };
 
+  // dosya seçimi: tavan üstü istemcide reddedilir (sunucu 413'le savunur),
+  // geçerli olan aşama çipine alınır — gönder tuşu artık sendFile'a gider
+  const onPick = (e: ChangeEvent<HTMLInputElement>): void => {
+    const f = e.target.files?.[0];
+    e.target.value = ''; // aynı dosya tekrar seçilebilsin
+    if (!f) return;
+    void (async () => {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (fileTooLarge(bytes)) {
+        toast.error(t('composer.tooLarge', { max: MAX_ATTACHMENT_MB }));
+        return;
+      }
+      setStaged({ name: f.name || 'file', mime: f.type || 'application/octet-stream', bytes });
+    })();
+  };
+
   const submit = async (): Promise<void> => {
     const body = text.trim();
-    if (!body || sending || disabled) return;
+    if ((!body && !staged) || sending || disabled) return;
     setError(null);
+    // ekli gönderim: dosya sendFile'a gider; yazılı metin kutuda kalır (ek
+    // gönderildikten sonra ayrı gönderilebilir). Hata düşerse ek aşamada kalır.
+    if (!editing && staged) {
+      const file = staged;
+      try {
+        await sendFile?.(file);
+        setStaged(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t('composer.sendError'));
+      }
+      return;
+    }
     try {
       setText('');
       requestAnimationFrame(resize);
@@ -154,7 +191,44 @@ export default function Composer({
           </button>
         </div>
       )}
+      {staged && !editing && (
+        // aşama çipi: eki hatırlatır, tek tuşla kaldırılır
+        <div className="mb-1 flex w-fit max-w-full items-center gap-2 rounded border border-brass-600/50 bg-night-800 px-2.5 py-1.5" aria-label={t('composer.attached')}>
+          <FileIcon size={13} className="shrink-0 text-brass-500" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-xs text-paper-300" title={staged.name}>
+            {staged.name}
+            <span className="ml-1.5 font-mono text-paper-500">{formatBytes(staged.bytes.length)}</span>
+          </span>
+          <button
+            onClick={() => setStaged(null)}
+            className="rounded p-0.5 text-paper-500 transition-colors hover:text-paper-100"
+            title={t('composer.remove')}
+            aria-label={t('composer.remove')}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
       <div className="flex items-end gap-2">
+        {sendFile && !editing && (
+          <>
+            <input ref={fileInputRef} type="file" className="hidden" onChange={onPick} aria-hidden tabIndex={-1} />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={disabled}
+              title={t('composer.attach')}
+              aria-label={t('composer.attach')}
+              className={`shrink-0 rounded border p-2 transition-colors ${
+                staged
+                  ? 'border-brass-500/70 bg-night-800 text-lamp-400'
+                  : 'border-night-700 bg-night-900 text-paper-500 hover:border-stamp-500/70 hover:text-stamp-400'
+              }`}
+            >
+              <Paperclip size={15} />
+            </button>
+          </>
+        )}
         {channelId && !editing && (
           <div ref={ttlRef} className="relative shrink-0">
             <button
@@ -202,7 +276,7 @@ export default function Composer({
         />
         <button
           onClick={() => void submit()}
-          disabled={disabled || sending || !text.trim()}
+          disabled={disabled || sending || (!text.trim() && !staged)}
           aria-label={editing ? t('message.edit') : t('composer.send')}
           title={editing ? t('message.edit') : t('composer.sendTitle')}
           className="btn-lamp !h-10 !w-10 shrink-0 !p-0"

@@ -80,6 +80,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
   const loadOlder = useDmChatStore((s) => s.loadOlder);
   const sending = useDmChatStore((s) => s.sending);
   const send = useDmChatStore((s) => s.send);
+  const sendWithFile = useDmChatStore((s) => s.sendWithFile);
   const editMessage = useDmChatStore((s) => s.editMessage);
   const toggleReaction = useDmChatStore((s) => s.toggleReaction);
   // reply target while composing — snippet lives here, cleared on send/cancel
@@ -383,6 +384,11 @@ export default function DmChat({ dmId }: { dmId: string }) {
           const target = reply;
           setReply(null);
           return send(dmId, body, target?.id);
+        }}
+        sendFile={(file) => {
+          const target = reply;
+          setReply(null);
+          return sendWithFile(dmId, file, target?.id);
         }}
         editing={editing}
         edit={(body) =>

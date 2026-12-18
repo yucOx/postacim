@@ -450,6 +450,8 @@ export default {
     placeholder: 'mensaje cifrado…  (Enter: enviar, Shift+Enter: salto de línea)',
     placeholderLocked: 'bloqueado hasta que se renueve la clave del canal…',
     placeholderReply: 'responder a {name}…  (Enter: enviar)',
+    download: 'descargar',
+    fileFallback: 'no se pudo obtener el archivo',
   },
   dm: {
     sealed: 'sellado de extremo a extremo',
@@ -522,6 +524,10 @@ export default {
     locked: 'bloqueado hasta que se renueven las claves del canal…',
     placeholderReply: 'responder a {name}…  (Enter: enviar)',
     placeholder: 'escribe un mensaje cifrado…  (Enter: enviar, Shift+Enter: línea)',
+    attach: 'adjuntar archivo',
+    attached: 'archivo adjunto',
+    remove: 'quitar adjunto',
+    tooLarge: 'archivo demasiado grande (máx. {max} MB)',
   },
   // Mensajes efímeros — selector de TTL en el compositor
   ttl: {
