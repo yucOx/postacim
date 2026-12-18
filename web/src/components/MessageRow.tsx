@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DisplayMessage } from '../state/chatStore';
 import { useChatStore } from '../state/chatStore';
 import { formatTime, nickColor, sameDay } from '../lib/format';
+import { renderMarkdown } from '../lib/markdown';
 import { toast } from './Toast';
 import { amSender } from '../state/chatStore';
 import { useAuthStore } from '../state/authStore';
@@ -27,33 +28,8 @@ function renderBodyWithMentions(body: string, nick: string): React.ReactNode[] {
   );
 }
 
-// URL ayırıcı — split ile yakalanır, test için ayrı global'siz desen kullanılır
-// (/g regex'in lastIndex durumu .test'te yanlış negatif yapar)
-const URL_SPLIT_RE = /(https?:\/\/[^\s<>"]+)/;
-const IS_URL_RE = /^https?:\/\//i;
-
-// mesaj gövdesi: URL'ler tıklanır mavi bağlantı (Discord kuralı), geri kalan
-// metin kendi adının geçtiği yerde mention pill'i alır
-function renderBody(body: string, myNick: string | null | undefined): React.ReactNode[] {
-  return body.split(URL_SPLIT_RE).map((part, i) =>
-    IS_URL_RE.test(part) ? (
-      <a
-        key={i}
-        href={part}
-        target="_blank"
-        rel="noopener noreferrer nofollow"
-        onClick={(e) => e.stopPropagation()}
-        className="break-words text-link underline decoration-link/40 underline-offset-2 transition-colors hover:text-link-hover hover:decoration-link-hover"
-      >
-        {part}
-      </a>
-    ) : myNick ? (
-      <span key={i}>{renderBodyWithMentions(part, myNick)}</span>
-    ) : (
-      <span key={i}>{part}</span>
-    ),
-  );
-}
+// mesaj gövdesi: markdown renderer (lib/markdown.ts) — URL'ler tıklanır bağlantı
+// (Discord kuralı), sıradan kısımlar mention pill'i alır
 
 interface Props {
   m: DisplayMessage;
@@ -183,9 +159,9 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
             {t('message.undecryptable')}
           </p>
         ) : (
-          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-paper-100">
-            {renderBody(m.body!, myNick)}
-          </p>
+          <div className="space-y-1 text-sm leading-relaxed text-paper-100">
+            {renderMarkdown(m.body!, { plain: (t) => (myNick ? renderBodyWithMentions(t, myNick) : t) })}
+          </div>
         )}
         {m.reactions.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
