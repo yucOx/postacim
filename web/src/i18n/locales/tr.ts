@@ -448,6 +448,13 @@ export default {
   // ChatView (kanal başlığı, rekey uyarısı, boş durum, yükleyici, bölmeler)
   chat: {
     sealed: 'uçtan uca mühürlü',
+    searchLabel: 'mesajlarda ara',
+    searchPlaceholder: 'ara…',
+    searchResults: '{n} sonuç · {total} mesaj tarandı',
+    searchNone: 'sonuç yok',
+    searchLoadAll: 'tüm geçmişi tara',
+    searchLoadingAll: 'geçmiş taranıyor…',
+    searchAllScanned: 'tüm geçmiş tarandı',
     rekeyWarning: 'Bir üye çıkarıldı — eski anahtar risk altında, yazışma kilitli.',
     rekeying: 'yenileniyor…',
     rekeyButton: 'anahtarı yenile',
@@ -519,6 +526,7 @@ export default {
     reactAria: 'tepki: {emoji}',
     ctxReply: 'Yanıtla',
     ctxCopy: 'Mesajı kopyala',
+    copied: 'kopyalandı',
     ctxDeleteForMe: 'Benim için sil',
     ctxDeleteAll: 'Herkes için sil',
   },

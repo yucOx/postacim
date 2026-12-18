@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DisplayMessage } from '../state/chatStore';
 import { useChatStore } from '../state/chatStore';
 import { formatTime, nickColor, sameDay } from '../lib/format';
+import { toast } from './Toast';
 import { amSender } from '../state/chatStore';
 import { useAuthStore } from '../state/authStore';
 import { QUICK_EMOJIS } from '../lib/reactions';
@@ -241,6 +242,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
             item(t('message.ctxCopy'), <Copy size={13} />, false, () => {
               try {
                 void navigator.clipboard.writeText(m.body!);
+                toast.success(t('message.copied'));
               } catch {
                 // http (localhost dışı) gibi güvenli olmayan bağlamda yok
               }

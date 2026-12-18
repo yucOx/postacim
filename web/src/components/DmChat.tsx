@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, Fingerprint, LogOut, Phone, UserPlus, Users, Video } from 'lucide-react';
+import { ChevronLeft, Fingerprint, LogOut, Phone, Search, UserPlus, Users, Video } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useDmChatStore, type DmDisplayMessage } from '../state/dmChatStore';
 import { amSender } from '../state/chatStore';
@@ -12,6 +12,7 @@ import { wsSend } from '../ws/socket';
 import ConfirmDialog from './ConfirmDialog';
 import { toast } from './Toast';
 import MessageRow from './MessageRow';
+import MessageSearch from './MessageSearch';
 import TypingLine from './TypingLine';
 import ReplyBar from './ReplyBar';
 import { deleteForEveryone, DeletedRow, HoverActions } from './MsgDelete';
@@ -95,6 +96,28 @@ export default function DmChat({ dmId }: { dmId: string }) {
   const stickToBottom = useRef(true);
   const [adding, setAdding] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
+  // sohbet içi arama — E2EE: yalnız bu cihazda çözülmüş mesajlar taranır
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchingAll, setSearchingAll] = useState(false);
+
+  // sayfaları sırayla indir + çöz; hasMore kapanana dek (200 sayfa emniyet valfi)
+  const searchAllHistory = async (): Promise<void> => {
+    if (searchingAll) return;
+    setSearchingAll(true);
+    try {
+      for (let i = 0; i < 200; i++) {
+        const st = useDmChatStore.getState();
+        if (!st.hasMore[dmId]) break;
+        await st.loadOlder(dmId);
+      }
+    } finally {
+      setSearchingAll(false);
+    }
+  };
+
+  const jumpToMessage = (id: number): void => {
+    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   const [showLeave, setShowLeave] = useState(false);
   const [safety, setSafety] = useState(false);
 
@@ -218,8 +241,28 @@ export default function DmChat({ dmId }: { dmId: string }) {
               </button>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setSearchOpen((v) => !v)}
+            aria-expanded={searchOpen}
+            className="rounded p-1.5 text-paper-500 transition-colors hover:bg-night-800 hover:text-paper-100"
+            title={t('chat.searchLabel')}
+            aria-label={t('chat.searchLabel')}
+          >
+            <Search size={14} />
+          </button>
         </div>
       </div>
+      {searchOpen && (
+        <MessageSearch
+          messages={visible}
+          hasMore={hasMore}
+          loadingAll={searchingAll}
+          onLoadAll={() => void searchAllHistory()}
+          onJump={jumpToMessage}
+          onClose={() => setSearchOpen(false)}
+        />
+      )}
       {sub && <div className="truncate border-b border-night-700/60 px-4 py-1 text-[11px] text-paper-500">{sub}</div>}
       {dm && peerInCall && !callLocked && (
         // Discord green-ring: karşı taraf odada bekliyor — tek tuşla katıl
@@ -265,7 +308,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
           const prev = visible[i - 1] ?? null;
           const newDay = !prev || !sameDay(prev.sentAt, m.sentAt);
           return (
-            <div key={m.id}>
+            <div key={m.id} id={`msg-${m.id}`}>
               {newDay && (
                 <div className="my-3 flex items-center gap-3 px-4">
                   <div className="perf flex-1" aria-hidden />

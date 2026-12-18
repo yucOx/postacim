@@ -5,8 +5,9 @@ import { useHiddenStore, NO_HIDDEN } from '../state/hiddenStore';
 import { useUnreadStore } from '../state/unreadStore';
 import { formatDay, sameDay } from '../lib/format';
 import { wsSend } from '../ws/socket';
-import { AlertTriangle, Lock, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Lock, Search, ShieldCheck } from 'lucide-react';
 import MessageRow from './MessageRow';
+import MessageSearch from './MessageSearch';
 import TypingLine from './TypingLine';
 import ReplyBar from './ReplyBar';
 import { deleteForEveryone, DeletedRow, HoverActions } from './MsgDelete';
@@ -39,6 +40,28 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   const toggleReaction = useChatStore((s) => s.toggleReaction);
   const [rekeying, setRekeying] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
+  // sohbet içi arama — E2EE: yalnız bu cihazda çözülmüş mesajlar taranır
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchingAll, setSearchingAll] = useState(false);
+
+  // sayfaları sırayla indir + çöz; hasMore kapanana dek (200 sayfa emniyet valfi)
+  const searchAllHistory = async (): Promise<void> => {
+    if (searchingAll) return;
+    setSearchingAll(true);
+    try {
+      for (let i = 0; i < 200; i++) {
+        const st = useChatStore.getState();
+        if (!st.hasMore[channelId]) break;
+        await st.loadOlder(channelId);
+      }
+    } finally {
+      setSearchingAll(false);
+    }
+  };
+
+  const jumpToMessage = (id: number): void => {
+    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   // reply target while composing — snippet lives here, cleared on send/cancel
   const [reply, setReply] = useState<{ id: number; nick: string; body: string | null } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -100,7 +123,27 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           <ShieldCheck size={11} />
           {t('chat.sealed')}
         </span>
+        <button
+          type="button"
+          onClick={() => setSearchOpen((v) => !v)}
+          aria-expanded={searchOpen}
+          className="ml-auto rounded p-1 text-paper-500 transition-colors hover:bg-night-800 hover:text-paper-100"
+          title={t('chat.searchLabel')}
+          aria-label={t('chat.searchLabel')}
+        >
+          <Search size={15} />
+        </button>
       </div>
+      {searchOpen && (
+        <MessageSearch
+          messages={visible}
+          hasMore={hasMore}
+          loadingAll={searchingAll}
+          onLoadAll={() => void searchAllHistory()}
+          onJump={jumpToMessage}
+          onClose={() => setSearchOpen(false)}
+        />
+      )}
       {needsRekey && (
         <div className="flex flex-wrap items-center gap-2 border-b border-lamp-600/40 bg-lamp-100/70 px-4 py-2 text-xs text-lamp-300">
           <AlertTriangle size={14} className="shrink-0 text-lamp-500" />
@@ -146,7 +189,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           const prev = visible[i - 1] ?? null;
           const newDay = !prev || !sameDay(prev.sentAt, m.sentAt);
           return (
-            <div key={m.id}>
+            <div key={m.id} id={`msg-${m.id}`}>
               {newDay && (
                 <div className="my-3 flex items-center gap-3 px-4">
                   <div className="perf flex-1" aria-hidden />

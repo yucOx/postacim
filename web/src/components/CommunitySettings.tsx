@@ -6,6 +6,7 @@ import { processAvatarFile } from '../lib/avatar';
 import { onServerEvent } from '../ws/socket';
 import CommunityAvatar from './CommunityAvatar';
 import Modal from './Modal';
+import { toast } from './Toast';
 import { useT } from '../i18n/I18nProvider';
 
 interface BanRow {
@@ -273,7 +274,13 @@ function InvitesTab({ communityId }: { communityId: string }) {
           <p className="mb-1 text-[11px] text-lamp-300">{t('community.freshLinkHint')}</p>
           <div className="flex items-center gap-2">
             <input readOnly value={freshLink} className="input flex-1 truncate !py-1 !text-xs" onFocus={(e) => e.target.select()} />
-            <button onClick={() => void navigator.clipboard.writeText(freshLink)} className="btn-ghost !px-2 !py-1 !text-xs">
+            <button
+              onClick={() => {
+                void navigator.clipboard.writeText(freshLink);
+                toast.success(t('message.copied'));
+              }}
+              className="btn-ghost !px-2 !py-1 !text-xs"
+            >
               {t('community.copy')}
             </button>
           </div>

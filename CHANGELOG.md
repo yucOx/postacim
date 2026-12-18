@@ -8,6 +8,18 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ### Eklenen
 
+- **Sohbet içi mesaj arama (E2EE — istemci taraflı)**: kanal ve DM
+  başlıklarında yeni arama düğmesi. Panel, bu cihazda çözülmüş
+  mesajları canlı tarar (nick + mono saat + eşleşme vurgulu alıntı
+  satırları; sonuç tıklayınca mesaja kaydırır). Sunucu metin
+  göremediğinden arama tamamen istemcidedir; "tüm geçmişi tara"
+  sayfaları sırayla indirip çözer ve sonuçları her sayfa sonrası
+  güncelleyerek sunucunun hiçbir zaman yapamayacağı aramayı mümkün
+  kılar (en yeni 100 eşleşme listelenir). 5 dil
+- Kopyala eylemleri artık "kopyalandı" toast'u veriyor (mesaj sağ
+  tık menüsü + topluluk davet linki). `prefers-reduced-motion`
+  tercihinde ping/pulse/stamp/seal-in animasyonları söner
+  (vestibüler erişilebilirlik)
 - **UI denetimi 2. paket (i18n + odak yönetimi)**: bileşenlere gömülü 15+
   sabit Türkçe metin 5 dile taşındı (tam ekran etiketleri, PiP pencere
   büyüt/küçült, "sen", cihaz bağlama açıklaması, hata/yedek metinleri —

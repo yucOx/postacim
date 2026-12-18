@@ -82,6 +82,18 @@
   }
 }
 
+/* vestibüler hassasiyet: hareket azaltma tercihi animasyonları söndürür —
+   iletişim (ping/pulse) ve giriş animasyonları (stamp/seal-in) dahil */
+@media (prefers-reduced-motion: reduce) {
+  .animate-ping,
+  .animate-pulse,
+  .animate-spin,
+  .animate-stamp,
+  .animate-seal-in {
+    animation: none !important;
+  }
+}
+
 /* the browser's own surfaces belong to the design too */
 ::selection {
   background: var(--color-lamp-500);
