@@ -33,3 +33,4 @@ certbot/
 
 # TLS sertifikaları — scripts/gen-certs.sh üretir, repo'ya girmez (özel anahtar!)
 certs/
+.claude/worktrees/
