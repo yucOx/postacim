@@ -1218,6 +1218,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
             }
           })();
         }
+      } else if (e.type === 'channel:deleted') {
+        // silinen sesli odadayız: medya bağlantısını mevcut leave ile düşür
+        // (sunucu LiveKit tarafını zaten tahliye etti; appStore listeyi düşürür)
+        const channelId = e.channel_id as string;
+        if (get().joinedChannelId === channelId && !get().isDmCall) {
+          void get().leave();
+        }
       } else if (e.type === 'call:incoming') {
         stopRing(); // eski döngü varsa kes
         const call = get().callState;

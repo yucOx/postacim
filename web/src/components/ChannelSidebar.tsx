@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, BellOff, Hash, Lock, MoreVertical, Plus, Settings, Volume2 } from 'lucide-react';
+import { Bell, BellOff, Hash, Lock, MoreVertical, Pencil, Plus, Settings, Trash2, Volume2 } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useChatStore } from '../state/chatStore';
 import { unreadCount, useUnreadStore } from '../state/unreadStore';
@@ -8,6 +8,7 @@ import { useSettingsStore } from '../state/settingsStore';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
 import CommunitySettings from './CommunitySettings';
+import { toast } from './Toast';
 import { useT } from '../i18n/I18nProvider';
 
 export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -31,6 +32,12 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const renameChannel = useAppStore((s) => s.renameChannel);
+  const deleteChannel = useAppStore((s) => s.deleteChannel);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+  const [confirmChannel, setConfirmChannel] = useState<{ id: string; name: string } | null>(null);
 
   if (!community) {
     return <div className="w-60 shrink-0 border-r border-night-700 bg-night-900/50" />;
@@ -63,16 +70,80 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
     onNavigate?.();
   };
 
+  // satır içi yeniden adlandırma: Enter kaydet / Escape-blur iptal
+  const submitRename = async (): Promise<void> => {
+    if (!editingId || editBusy) return;
+    const trimmed = editName.trim();
+    if (!trimmed) {
+      setEditingId(null);
+      return;
+    }
+    setEditBusy(true);
+    try {
+      await renameChannel(editingId, trimmed);
+      setEditingId(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('common.error'));
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const editor = (id: string): React.ReactNode => (
+    <input
+      autoFocus
+      key={id}
+      value={editName}
+      disabled={editBusy}
+      onChange={(e) => setEditName(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submitRename();
+        else if (e.key === 'Escape') setEditingId(null);
+      }}
+      onBlur={() => setEditingId(null)}
+      onFocus={(e) => e.target.select()}
+      maxLength={64}
+      aria-label={t('nav.renameChannel')}
+      className="input py-1"
+    />
+  );
+
+  // staff hover/focus eylem kümesi — MemberList deseni (group-hover +
+  // group-focus-within + coarse-flex)
+  const actions = (id: string, chName: string): React.ReactNode => (
+    <div className="hidden shrink-0 items-center gap-0.5 pr-1 group-hover:flex group-focus-within:flex coarse-flex">
+      <button
+        onClick={() => {
+          setEditingId(id);
+          setEditName(chName);
+        }}
+        className="rounded p-0.5 text-paper-500 transition-colors hover:text-lamp-300"
+        title={t('nav.renameChannel')}
+        aria-label={t('nav.renameChannel')}
+      >
+        <Pencil size={11} />
+      </button>
+      <button
+        onClick={() => setConfirmChannel({ id, name: chName })}
+        className="rounded p-0.5 text-paper-500 transition-colors hover:text-stamp-400"
+        title={t('nav.deleteChannel')}
+        aria-label={t('nav.deleteChannel')}
+      >
+        <Trash2 size={11} />
+      </button>
+    </div>
+  );
+
   const row = (id: string, chName: string): React.ReactNode => {
     const unread = unreadCount(id, chatMessages[id]);
     const locked = community.channels.find((ch) => ch.id === id)?.needs_rekey;
     const active = id === activeChannelId;
-    return (
+    if (editingId === id) return editor(id);
+    const body = (
       <button
-        key={id}
         onClick={() => pick(id)}
-        className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
-          active ? 'bg-night-700 text-paper-50' : 'text-paper-500 hover:bg-night-800/70 hover:text-paper-100'
+        className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
+          active ? 'text-paper-50' : 'text-paper-500 hover:text-paper-100'
         }`}
       >
         <Hash size={13} className="shrink-0 text-brass-600" aria-hidden />
@@ -89,6 +160,12 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           </span>
         )}
       </button>
+    );
+    return (
+      <div key={id} className={`group flex items-center rounded ${active ? 'bg-night-700' : 'hover:bg-night-800/70'}`}>
+        {body}
+        {isStaff && actions(id, chName)}
+      </div>
     );
   };
 
@@ -148,22 +225,31 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
             const active = c.id === activeChannelId;
             return (
               <div key={c.id}>
-                <button
-                  onClick={() => {
-                    pick(c.id);
-                    if (joinedVoice !== c.id) void useVoiceStore.getState().join(c.id).catch(() => {});
-                  }}
-                  className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
-                    active ? 'bg-night-700 text-paper-50' : 'text-paper-500 hover:bg-night-800/70 hover:text-paper-100'
-                  }`}
-                >
-                  <Volume2 size={13} className="shrink-0 text-brass-600" aria-hidden />
-                  <span className="flex-1 truncate">{c.name}</span>
-                  {c.needs_rekey && <Lock size={12} className="shrink-0 text-lamp-500" aria-label={t('nav.keyNeedsRefresh')} />}
-                  {present.length > 0 && (
-                    <span className="font-display text-[10px] font-semibold text-lamp-400">{present.length}</span>
-                  )}
-                </button>
+                {editingId === c.id ? (
+                  editor(c.id)
+                ) : (
+                  <div
+                    className={`group flex items-center rounded ${active ? 'bg-night-700' : 'hover:bg-night-800/70'}`}
+                  >
+                    <button
+                      onClick={() => {
+                        pick(c.id);
+                        if (joinedVoice !== c.id) void useVoiceStore.getState().join(c.id).catch(() => {});
+                      }}
+                      className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
+                        active ? 'text-paper-50' : 'text-paper-500 hover:text-paper-100'
+                      }`}
+                    >
+                      <Volume2 size={13} className="shrink-0 text-brass-600" aria-hidden />
+                      <span className="flex-1 truncate">{c.name}</span>
+                      {c.needs_rekey && <Lock size={12} className="shrink-0 text-lamp-500" aria-label={t('nav.keyNeedsRefresh')} />}
+                      {present.length > 0 && (
+                        <span className="font-display text-[10px] font-semibold text-lamp-400">{present.length}</span>
+                      )}
+                    </button>
+                    {isStaff && actions(c.id, c.name)}
+                  </div>
+                )}
                 {present.length > 0 && (
                   <div className="ml-7 flex flex-col py-0.5">
                     {present.map((p) => (
@@ -247,6 +333,23 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
             void deleteCommunity(community.id).catch(() => {});
           }}
           onCancel={() => setConfirm(null)}
+        />
+      )}
+
+      {confirmChannel && (
+        <ConfirmDialog
+          title={t('nav.deleteChannelTitle')}
+          message={t('nav.deleteChannelMessage', { name: confirmChannel.name })}
+          danger
+          confirmLabel={t('nav.deleteConfirm')}
+          onConfirm={() => {
+            const ch = confirmChannel;
+            setConfirmChannel(null);
+            void deleteChannel(community.id, ch.id).catch((err) =>
+              toast.error(err instanceof Error ? err.message : t('common.error')),
+            );
+          }}
+          onCancel={() => setConfirmChannel(null)}
         />
       )}
 

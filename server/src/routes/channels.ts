@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db.js';
-import { getChannel, isStaff, memberRole } from '../lib/access.js';
+import { communityMembers, getChannel, isStaff, memberRole } from '../lib/access.js';
+import { evictFromRooms } from '../livekit.js';
 import { hub } from '../ws/hub.js';
 
 interface RotateBody {
@@ -70,6 +71,82 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
       type: 'channel:rotated',
       channel_id: id,
       key_version: newVersion,
+    });
+    return reply.code(204).send();
+  });
+
+  // Rename. Ad topluluk adı gibi düz sunucu metadata'sıdır — E2EE iddiasına
+  // dokunmaz; kanal anahtarları değişmez. Yetki: staff (owner/admin).
+  app.patch(
+    '/channels/:id',
+    { config: { rateLimit: { max: 10, timeWindow: '1 hour' } } },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const channel = getChannel(id);
+      if (!channel) return reply.code(404).send({ error: 'kanal bulunamadı' });
+      if (!isStaff(memberRole(channel.community_id, req.user.id))) {
+        return reply.code(403).send({ error: 'sadece sahip veya admin değiştirebilir' });
+      }
+      const body = req.body as { name?: unknown };
+      const name = typeof body?.name === 'string' ? body.name.trim() : '';
+      if (name.length < 1 || name.length > 64) {
+        return reply.code(400).send({ error: 'geçersiz kanal adı' });
+      }
+      try {
+        db.prepare('UPDATE channels SET name = ? WHERE id = ?').run(name, id);
+      } catch (err) {
+        // UNIQUE(community_id, name, type) — aynı ad+tür çakışması
+        if (err instanceof Error && err.message.includes('UNIQUE')) {
+          return reply.code(409).send({ error: 'aynı adda kanal zaten var' });
+        }
+        throw err;
+      }
+      hub.broadcast(channel.community_id, {
+        type: 'channel:renamed',
+        community_id: channel.community_id,
+        channel_id: id,
+        name,
+      });
+      return reply.code(204).send();
+    },
+  );
+
+  // Delete. Staff-only; topluluk yazısız kalmasın diye son METİN kanalı
+  // silinemez (sesli kanallar serbest). Mesajlar + wrapped_channel_keys +
+  // invite_keys + join_pw_keys FK ON DELETE CASCADE ile gider; tepkiler
+  // message_id FK'sız olduğundan (v14) rota katmanında açıkça temizlenir.
+  app.delete('/channels/:id', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const channel = getChannel(id);
+    if (!channel) return reply.code(404).send({ error: 'kanal bulunamadı' });
+    if (!isStaff(memberRole(channel.community_id, req.user.id))) {
+      return reply.code(403).send({ error: 'sadece sahip veya admin silebilir' });
+    }
+    if (channel.type === 'text') {
+      const others = db
+        .prepare("SELECT COUNT(*) AS n FROM channels WHERE community_id = ? AND type = 'text' AND id != ?")
+        .get(channel.community_id, id) as { n: number };
+      if (others.n === 0) return reply.code(400).send({ error: 'son metin kanalı silinemez' });
+    }
+    const tx = db.transaction(() => {
+      db.prepare(
+        `DELETE FROM reactions WHERE scope = 'channel'
+         AND message_id IN (SELECT id FROM messages WHERE channel_id = ?)`,
+      ).run(id);
+      db.prepare('DELETE FROM channels WHERE id = ?').run(id);
+    });
+    tx();
+    // silinen sesli odada oturanların canlı bağlantısını düşür (istemciler
+    // channel:deleted ile yerel durumlarını kendilerini kapatır)
+    if (channel.type === 'voice') {
+      for (const m of communityMembers(channel.community_id)) {
+        void evictFromRooms({ id: m.id }, [id]);
+      }
+    }
+    hub.broadcast(channel.community_id, {
+      type: 'channel:deleted',
+      community_id: channel.community_id,
+      channel_id: id,
     });
     return reply.code(204).send();
   });

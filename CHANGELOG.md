@@ -8,6 +8,16 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ### Eklenen
 
+- **Kanal düzenle + kanal sil**: staff (sahip/admin) kanal satırında
+  hover/odak ile kalem (satır içi yeniden adlandırma — Enter kaydet,
+  Escape/odak kaybı iptal) ve çöp (ConfirmDialog'li silme) eylemleri.
+  Sunucu `PATCH/DELETE /channels/:id`: ad 1–64 karakter; son METİN kanalı
+  silinemez (topluluk yazısız kalmasın); silme mesajlar + sarılı
+  anahtarlar + davet/şifre anahtar kümelerini kaskadla temizler, tepkiler
+  rota katmanında düşer, silinen sesli odadakiler LiveKit'ten tahliye
+  edilir. WS `channel:renamed`/`channel:deleted` ile herkesin tarafında
+  anında; aktif kanal silinirse ilk yazı odasına, silinen sesli
+  odadaysan aramadan düşülür. 5 dil
 - **Sohbet içi mesaj arama (E2EE — istemci taraflı)**: kanal ve DM
   başlıklarında yeni arama düğmesi. Panel, bu cihazda çözülmüş
   mesajları canlı tarar (nick + mono saat + eşleşme vurgulu alıntı

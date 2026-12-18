@@ -116,6 +116,8 @@ interface AppState {
   renameCommunity: (communityId: string, name: string) => Promise<void>;
   setCommunityAvatar: (communityId: string, dataUrl: string | null) => Promise<void>;
   createChannel: (communityId: string, name: string, type: 'text' | 'voice') => Promise<void>;
+  renameChannel: (channelId: string, name: string) => Promise<void>;
+  deleteChannel: (communityId: string, channelId: string) => Promise<void>;
   addMember: (communityId: string, nick: string) => Promise<string>;
   removeMember: (communityId: string, userId: string) => Promise<void>;
   banMember: (communityId: string, userId: string) => Promise<void>;
@@ -188,6 +190,32 @@ export const useAppStore = create<AppState>((set, get) => {
         : state.activeChannelId,
       view: activeWasIn && communities.length === 0 ? 'dm' : state.view,
     });
+  };
+  // kanal adını yerelde güncelle (WS channel:renamed + kendi PATCH yanında)
+  const renameChannelLocal = (channelId: string, name: string): void => {
+    set({
+      communities: get().communities.map((c) =>
+        c.channels.some((ch) => ch.id === channelId)
+          ? { ...c, channels: c.channels.map((ch) => (ch.id === channelId ? { ...ch, name } : ch)) }
+          : c,
+      ),
+    });
+  };
+  // kanalı yerelden düşür (WS channel:deleted + kendi DELETE yanında); aktifse
+  // aynı topluluğun ilk yazı odasına düşün — sunucu son metin kanalını silmeyi
+  // reddettiği için normalde her zaman vardır (savunmacı boşluk: seçim temiz)
+  const dropChannelLocal = (communityId: string, channelId: string): void => {
+    const state = get();
+    const com = state.communities.find((c) => c.id === communityId);
+    if (!com) return;
+    const channels = com.channels.filter((ch) => ch.id !== channelId);
+    const communities = state.communities.map((c) => (c.id === communityId ? { ...c, channels } : c));
+    if (state.activeChannelId !== channelId) {
+      set({ communities });
+      return;
+    }
+    const fallback = channels.find((ch) => ch.type === 'text') ?? channels[0];
+    set({ communities, activeChannelId: fallback?.id ?? null });
   };
   return ({
   loaded: false,
@@ -423,6 +451,19 @@ export const useAppStore = create<AppState>((set, get) => {
     set({ channelKeys: setKeyEpoch(get().channelKeys, res.channel.id, res.channel.key_version, key) });
     await get().loadBootstrap();
     set({ activeChannelId: res.channel.id });
+  },
+
+  // Kanal adı düz metadata — anahtarlara dokunmaz; diğer istemciler
+  // channel:renamed ile, biz anında yerel set ile görüyoruz (idempotent).
+  renameChannel: async (channelId, name) => {
+    await api(`/channels/${channelId}`, { method: 'PATCH', body: { name } });
+    renameChannelLocal(channelId, name.trim());
+  },
+
+  deleteChannel: async (communityId, channelId) => {
+    await api(`/channels/${channelId}`, { method: 'DELETE' });
+    // WS channel:deleted düşürür; bağlantı kısa kopuksa da yerel garanti
+    dropChannelLocal(communityId, channelId);
   },
 
   addMember: async (communityId, nick) => {
@@ -703,6 +744,10 @@ export const useAppStore = create<AppState>((set, get) => {
         }
       } else if (e.type === 'community:deleted') {
         dropCommunity(e.community_id as string);
+      } else if (e.type === 'channel:renamed') {
+        renameChannelLocal(e.channel_id as string, e.name as string);
+      } else if (e.type === 'channel:deleted') {
+        dropChannelLocal(e.community_id as string, e.channel_id as string);
       } else if (e.type === 'friend_request:new') {
         // yeni arkadaşlık isteği — payload: { user: { id, nick } }
         playSound('friend');

@@ -227,6 +227,12 @@ const TABLE: Record<string, Trans> = {
     fr: 'données de salon invalides',
     es: 'datos de canal inválidos',
   },
+  'geçersiz kanal adı': {
+    en: 'invalid channel name',
+    de: 'ungültiger kanalname',
+    fr: 'nom de salon invalide',
+    es: 'nombre de canal inválido',
+  },
   'geçersiz kanıt': {
     en: 'invalid proof',
     de: 'ungültiger nachweis',
@@ -521,6 +527,12 @@ const TABLE: Record<string, Trans> = {
     fr: 'seul le propriétaire ou un admin peut refuser',
     es: 'solo el propietario o un admin puede rechazar',
   },
+  'sadece sahip veya admin silebilir': {
+    en: 'only the owner or an admin can delete',
+    de: 'nur der besitzer oder ein admin kann löschen',
+    fr: 'seul le propriétaire ou un admin peut supprimer',
+    es: 'solo el propietario o un admin puede borrar',
+  },
   'sahip ayrılamaz — topluluğu sil': {
     en: "the owner can't leave — delete the community",
     de: 'der besitzer kann nicht gehen — lösche die community',
@@ -580,6 +592,12 @@ const TABLE: Record<string, Trans> = {
     de: 'kein sprachkanal',
     fr: "ce n'est pas un salon vocal",
     es: 'no es un canal de voz',
+  },
+  'son metin kanalı silinemez': {
+    en: 'the last text channel cannot be deleted',
+    de: 'der letzte textkanal kann nicht gelöscht werden',
+    fr: 'le dernier salon textuel ne peut pas être supprimé',
+    es: 'no se puede borrar el último canal de texto',
   },
   'şifre anahtarları yenilenmelidir — sahibine haber ver': {
     en: 'password keys must be rotated — notify the owner',
