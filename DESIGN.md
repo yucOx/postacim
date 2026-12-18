@@ -21,6 +21,7 @@ postacim gece posta vagonudur: Discord ritmi, kayıtlı-posta disiplini, sıfır
 - **pirinç** — `brass-700/600/500/400`. Saç-tel sınırlar, fokus, ayraç noktaları. Donanım.
 - **kağıt** — `paper-700/500/400/300/200/100/50`. Sıcak mürekkep, gri değil. Gövde ve başlık tonları.
 - **damga** — `stamp-600/500/400/100`. Yalnız resmi: bitir butonu, hata, kilit onayı, eşleşmeyen şifre uyarısı.
+- **teyit** — `verify-700/500/400/300`. Canlı durum yeşili: konuşma halkası, doğrulanmış yayıncı kalkanı, bağlantı sağlığı, başarı mesajı, "karşı taraftar odada" bandı. Lamba-tek-vurgu ilkesinin bilinçli istisnası — yalnız durum bildirir, eylem vurgusu taşımaz (Discord green-ring dili).
 
 Tipografi: `--font-display` Barlow Condensed (rota plakaları, başlıklar, büyük harfli etiketler); `--font-sans` Public Sans Variable (gövde); `--font-mono` JetBrains Mono Variable (saat, parmak-izi, kurtarma ifadesi). Hepsi self-hosted — CDN yok, CSP dostu.
 
@@ -69,4 +70,4 @@ Tam ekran `fixed inset-0 z-50`, `night-950/97` arka plan. Üst bar: `plate "GÖR
 
 ## Testler
 
-Vitest, **153/153 yeşil**. Kapsam: crypto (BIP-39 üretim + doğrulama + **çakışma retry** — collision test'i), auth mağazası, sohbet/DM state, voice/drawer davranışı, rekey, komponent snapshot'ları. `crypto.test.ts` deterministik RNG'yi tolere eden çakışma stratejisini sınar — aynı kelime iki kez üretildiğinde tekrar üretir.
+Vitest suite tamamen yeşil (sayı sürümlerle büyür — CHANGELOG'da güncel hâli). Kapsam: crypto (BIP-39 üretim + doğrulama + çakışma retry; ratchet/DH-adım; imza), auth mağazası, sohbet/DM state, rekey, kanal yönetimi, mesaj düzenleme, şifreli ek akışı, blok/rapor, SAS/parmak izi, PTT, presence, locale-parity.

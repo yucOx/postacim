@@ -120,6 +120,8 @@ function AccountTab(): React.ReactNode {
   const user = useAuthStore((s) => s.user);
   const keylogStamp = useSecurityStore((s) => s.keylogStamp);
   const keylogWarning = useSecurityStore((s) => s.keylogWarning);
+  const locale = useI18nStore((s) => s.locale);
+  const setLocale = useI18nStore((s) => s.setLocale);
   const presenceHidden = useAppStore((s) => s.presenceHidden);
   const setPresenceHidden = useAppStore((s) => s.setPresenceHidden);
   const [presenceErr, setPresenceErr] = useState(false);
@@ -172,6 +174,18 @@ function AccountTab(): React.ReactNode {
             {keylogStamp ? t('settings.account.keylogOk') : '—'}
           </p>
         )}
+      </div>
+      {/* dil — kullanıcı kimliğinin yaşadığı sekmede arar (Bildirimler'den taşındı) */}
+      <div className="flex flex-col gap-1">
+        <span className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
+          {t('settings.language')}
+        </span>
+        <span className="text-xs text-paper-500">{t('settings.languageHint')}</span>
+        <div className="mt-1 flex flex-col gap-1">
+          {LOCALES.map((l) => (
+            <LocaleRow key={l} code={l} active={locale === l} onPick={setLocale} />
+          ))}
+        </div>
       </div>
       {profileOpen && (
         <ProfileModalInline onClose={() => setProfileOpen(false)} />
@@ -1242,8 +1256,6 @@ function NotificationsTab(): React.ReactNode {
   const desktopOn = useSettingsStore((s) => s.desktopOn);
   const toggleSound = useSettingsStore((s) => s.toggleSound);
   const [error, setError] = useState<string | null>(null);
-  const locale = useI18nStore((s) => s.locale);
-  const setLocale = useI18nStore((s) => s.setLocale);
 
   const toggleDesktop = async (): Promise<void> => {
     setError(null);
@@ -1266,18 +1278,6 @@ function NotificationsTab(): React.ReactNode {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <span className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
-          {t('settings.language')}
-        </span>
-        <span className="text-xs text-paper-500">{t('settings.languageHint')}</span>
-        <div className="mt-1 flex flex-col gap-1">
-          {LOCALES.map((l) => (
-            <LocaleRow key={l} code={l} active={locale === l} onPick={setLocale} />
-          ))}
-        </div>
-      </div>
-      <hr className="border-night-700" />
       <button
         onClick={toggleSound}
         className="flex items-center gap-2.5 rounded px-2 py-2 text-left transition-colors hover:bg-night-800"

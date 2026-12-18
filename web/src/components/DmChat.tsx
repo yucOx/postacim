@@ -336,12 +336,12 @@ export default function DmChat({ dmId }: { dmId: string }) {
       )}
       {dm && peerInCall && !callLocked && (
         // Discord green-ring: karşı taraf odada bekliyor — tek tuşla katıl
-        <div className="flex items-center gap-2 border-b border-emerald-700/40 bg-emerald-500/10 px-4 py-1.5">
+        <div className="flex items-center gap-2 border-b border-verify-700/40 bg-verify-500/10 px-4 py-1.5">
           <span className="relative flex h-2 w-2 shrink-0" aria-hidden>
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-verify-400 opacity-75" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-verify-400" />
           </span>
-          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-emerald-300">
+          <span className="min-w-0 flex-1 truncate text-xs font-semibold text-verify-300">
             {t('dm.peerInCall', { nick: dm.peer.nick })}
           </span>
           <button

@@ -247,7 +247,6 @@ export default {
       linkInProgress: 'verbinden…',
       linkRequestTitle: 'Verbindungsanfrage',
       linkRequestBody: 'ein neues Gerät möchte beitreten: {name}',
-      linkRequestHint: 'prüfe, dass der Fingerabdruck unten mit dem Bildschirm des anderen Geräts übereinstimmt',
       linkEmojiHint: 'stimme nur zu, wenn diese 4 Emojis mit dem Bildschirm des neuen Geräts übereinstimmen',
       linkCompareHint: 'stimmen sie mit den 4 Emojis auf deinem Hauptgerät überein, steht die Verbindung richtig',
       linkApprove: 'genehmigen',

@@ -263,7 +263,6 @@ export default {
       linkInProgress: 'bağlanıyor…',
       linkRequestTitle: 'Cihaz bağlama isteği',
       linkRequestBody: 'yeni bir cihaz hesabına katılmak istiyor: {name}',
-      linkRequestHint: 'aşağıdaki parmak izinin diğer cihazın ekranındakiyle eşleştiğini doğrula',
       linkEmojiHint: 'yeni cihazın ekranındaki 4 emojiyle eşleşiyorsa onayla',
       linkCompareHint: 'ana cihazda görünen 4 emojiyle aynıysa bağlantı doğru kuruluyor',
       linkApprove: 'onayla',

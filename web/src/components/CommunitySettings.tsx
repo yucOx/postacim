@@ -195,7 +195,7 @@ function OverviewTab({ communityId }: { communityId: string }) {
           <p className="text-[11px] text-paper-500">{t('community.pasteHint')}</p>
         </>
       )}
-      {msg && <p className="text-sm text-emerald-400">{msg}</p>}
+      {msg && <p className="text-sm text-verify-400">{msg}</p>}
       {error && <p className="text-sm text-stamp-400">{error}</p>}
     </div>
   );
@@ -447,7 +447,7 @@ function PasswordTab({ communityId }: { communityId: string }) {
         <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder={t('community.passwordAgain')} minLength={4}
           className="input" />
         {error && <p className="text-sm text-stamp-400">{error}</p>}
-        {msg && <p className="text-sm text-emerald-400">{msg}</p>}
+        {msg && <p className="text-sm text-verify-400">{msg}</p>}
         <div className="flex gap-2">
           <button type="submit" disabled={busy || pw.length < 4}
             className="btn-lamp flex-1">

@@ -260,7 +260,7 @@ export default function CallControls({
       {ping !== null && (
         <span
           className={`hidden items-center gap-1 font-mono text-[11px] sm:flex ${
-            ping < 80 ? 'text-emerald-400' : ping < 200 ? 'text-lamp-400' : 'text-stamp-400'
+            ping < 80 ? 'text-verify-400' : ping < 200 ? 'text-lamp-400' : 'text-stamp-400'
           }`}
           title={t('call.lagHint')}
           aria-label={`gecikme ${ping} milisaniye`}

@@ -45,6 +45,14 @@
   --color-stamp-400: #d66a5a;
   --color-stamp-100: #3a1512;
 
+  /* teyit — canlı durum yeşili: konuşma halkası, doğrulanmış yayıncı,
+     bağlantı sağlığı, başarı. Lamba-tek-vurgu ilkesinin bilinçli istisnası;
+     yalnız durum bildirir, eylem değil (Discord green-ring dili) */
+  --color-verify-700: #2f6b4f;
+  --color-verify-500: #35a97e;
+  --color-verify-400: #4cc496;
+  --color-verify-300: #7fd9b5;
+
   /* bağlantı — URL mavi (Discord kuralı); koyu gece paletinde okunur ton */
   --color-link: #55a6f6;
   --color-link-hover: #85c1fa;

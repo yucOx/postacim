@@ -177,7 +177,7 @@ function NamePlate({
         {isLocal && ` (${t('call.nameSelf')})`}
       </span>
       {attested && !isLocal && (
-        <span className="flex shrink-0 text-emerald-400" title={t('call.verifiedSender')}>
+        <span className="flex shrink-0 text-verify-400" title={t('call.verifiedSender')}>
           <ShieldCheck size={11} aria-hidden />
         </span>
       )}
@@ -318,7 +318,7 @@ function SpeakingTile({
   // matematiğiyle görüntünün dikdörtgenine oturur. ring-inset şart: dışa çizilen
   // ring video tile kenarına değince overflow-hidden tarafından kırpılıyordu
   const ring = !isScreen && isSpeaking
-    ? 'rounded-md ring-inset ring-2 ring-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.45)]'
+    ? 'rounded-md ring-inset ring-2 ring-verify-500 shadow-[0_0_12px_rgba(53,169,126,0.45)]'
     : active
       ? 'rounded-md ring-inset ring-1 ring-lamp-500/50'
       : '';

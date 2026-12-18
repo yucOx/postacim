@@ -247,7 +247,6 @@ export default {
       linkInProgress: 'vinculando…',
       linkRequestTitle: 'Solicitud de vinculación',
       linkRequestBody: 'un nuevo dispositivo quiere unirse: {name}',
-      linkRequestHint: 'comprueba que la huella de abajo coincide con la pantalla del otro dispositivo',
       linkEmojiHint: 'aprueba solo si estos 4 emojis coinciden con la pantalla del nuevo dispositivo',
       linkCompareHint: 'si coinciden con los 4 emojis de tu dispositivo principal, la conexión es correcta',
       linkApprove: 'aprobar',

@@ -247,7 +247,6 @@ export default {
       linkInProgress: 'liaison…',
       linkRequestTitle: 'Demande de liaison',
       linkRequestBody: 'un nouvel appareil veut rejoindre : {name}',
-      linkRequestHint: 'vérifie que l’empreinte ci-dessous correspond à l’écran de l’autre appareil',
       linkEmojiHint: 'approuve uniquement si ces 4 emojis correspondent à l’écran du nouvel appareil',
       linkCompareHint: 's’ils correspondent aux 4 emojis de ton appareil principal, la liaison est correcte',
       linkApprove: 'approuver',

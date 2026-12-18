@@ -266,14 +266,14 @@ export function PiPStage({ expanded, className }: { expanded?: boolean; classNam
     <div className={`relative ${className ?? (expanded ? 'h-64' : 'h-44')} w-full overflow-hidden bg-night-900 flex items-center justify-center transition-all duration-200`}>
       {/* Ana büyük pencere (Karşı taraf / Konuşan) */}
       {pick ? (
-        <div className={`relative h-full w-full ${isMainSpeaking ? 'ring-2 ring-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.45)]' : ''}`}>
+        <div className={`relative h-full w-full ${isMainSpeaking ? 'ring-2 ring-verify-500 shadow-[0_0_12px_rgba(53,169,126,0.45)]' : ''}`}>
           <ParticipantTile trackRef={pick} className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain" />
           <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-sm border border-brass-700/60 bg-night-950/85 px-1.5 py-px font-display text-[10px] font-semibold uppercase tracking-[0.1em] text-paper-50">
             {nickFor(pick.participant.identity)}
           </span>
         </div>
       ) : (
-        <div className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-night-850 ${isMainSpeaking ? 'ring-2 ring-emerald-500' : ''}`}>
+        <div className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-night-850 ${isMainSpeaking ? 'ring-2 ring-verify-500' : ''}`}>
           <Avatar userId={peerId} label={nickFor(peerId)} size={expanded ? 64 : 52} srcOverride={null} />
           <span className="font-display text-[11px] uppercase tracking-[0.14em] text-paper-300">{nickFor(peerId)}</span>
         </div>
@@ -282,7 +282,7 @@ export function PiPStage({ expanded, className }: { expanded?: boolean; classNam
       {/* Bizim küçük penceremiz (Discord tarzı sağ alt köşe inset) */}
       <div
         className={`absolute bottom-2 right-2 ${expanded ? 'h-20 w-28' : 'h-14 w-20'} overflow-hidden rounded-md border bg-night-950 shadow-lg transition-all ${
-          isSelfSpeaking ? 'border-emerald-500 ring-2 ring-emerald-500' : 'border-brass-700/60'
+          isSelfSpeaking ? 'border-verify-500 ring-2 ring-verify-500' : 'border-brass-700/60'
         }`}
       >
         {localCamTrack ? (

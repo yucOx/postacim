@@ -107,7 +107,8 @@ describe('presence', () => {
     // baris dinleyici; ayse bağlı ve görünür
     const a = await wsCollect(ayse.token);
     const b = await wsCollect(baris.token);
-    await new Promise((r) => setTimeout(r, 200));
+    // koşullu bekle — sabit süre paralel yük altında flake yapar
+    await waitFor(b.events, 'presence:snapshot');
     expect(
       (b.events.find((e) => e.type === 'presence:snapshot') as { online: string[] }).online,
     ).toContain(ayse.userId);
@@ -138,7 +139,8 @@ describe('presence', () => {
 
     // baris yeni soket: snapshot'ta ayse YOK
     const b2 = await wsCollect(baris.token);
-    await new Promise((r) => setTimeout(r, 200));
+    // sabit 200ms beklemek paralel yük altında flake yapıyordu — koşullu bekle
+    await waitFor(b2.events, 'presence:snapshot');
     expect(
       (b2.events.find((e) => e.type === 'presence:snapshot') as { online: string[] }).online,
     ).not.toContain(ayse.userId);
