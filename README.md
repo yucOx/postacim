@@ -47,7 +47,11 @@ Hosted instance: **https://postacim.dev** · Desktop app: [postacim-cli](#deskto
   not affect the other
 - **Screen sharing** — over the same E2EE path; **Go Live dialog**:
   resolution × fps × source type (screen/window/tab) × tab/system audio,
-  bitrate table matched to Discord's Go Live targets
+  bitrate table matched to Discord's Go Live targets. Browser limit: window
+  shares never carry audio; on Linux screens don't either (only tabs + the
+  "also share tab audio" box) — screen sound is shared automatically in the
+  **postacim desktop app** (a virtual microphone following the default output;
+  Chromium hides PulseAudio monitor inputs, so browsers cannot take that path)
 - **Call experience** (Discord layout) — focus/grid stage switching,
   speaking glow, in-call side chat (split view), minimize-to-corner (PiP —
   draggable + pin above everything), **right-click menu**: per-participant

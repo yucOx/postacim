@@ -539,13 +539,19 @@ export function applyPttJoinDefault(room: Room): void {
   (room.localParticipant as LocalParticipant).setMicrophoneEnabled(false).catch(() => {});
 }
 
-// Linux'ta Chromium getDisplayMedia ile ekran sesi hiç vermez (yalnız Windows/
-// ChromeOS'ta "sistem sesi" kutusu çıkar) — çıkış aygıtını izleyen PulseAudio/
-// PipeWire "Monitor" girişinden sistem sesini yakalayıp ayrı bir
-// ScreenShareAudio track'i olarak yayınlarız. İzleyici tarafı (ShareAudio) aynı
-// kaynaktan dinlediği için uzakta fark görünmez. Pencere paylaşımı yine
-// çözülemez: ses kaynağı yok (tarayıcı kısıtı, kullanıcı tarafında da).
+// getDisplayMedia'in ses track'i tarayıcıya bağlı: pencere paylaşımında ses hiç
+// olmaz; Linux'ta Chromium (Chrome/Brave/Edge) ekran paylaşımında da ÜRETMEZ
+// (yalnız sekme + "sekme sesini de paylaş" kutusu) ve PulseAudio/PipeWire
+// "Monitor" girişlerini bilerek listelemez. Sistem sesi bu yüzden ayrı bir
+// ScreenShareAudio track'i olarak yayınlanır:
+//  - postacim masaüstü uygulaması (Electron): yayın sesi istenince ana süreç
+//    varsayılan çıkışı izleyen bir sanal mikrofon yükler (adında "postacim"
+//    taşır) — sıradan audioinput gibi görünür
+//  - Monitor girişini listeleyen tarayıcı: "Monitor of …" yakalanır
+// İzleyici tarafı (ShareAudio) aynı kaynaktan dinlediği için uzakta fark
+// görünmez.
 const IS_LINUX = /linux/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent);
+const IS_DESKTOP = /electron/i.test(navigator.userAgent);
 let systemAudioTrack: MediaStreamTrack | null = null;
 let systemAudioUnsub: ((pub: LocalTrackPublication) => void) | null = null;
 
@@ -564,19 +570,33 @@ function stopSystemAudioTrack(room?: Room | null): void {
   track.stop();
 }
 
-async function captureSystemAudioFallback(room: Room): Promise<boolean> {
-  // Monitor girişleri adlarında "Monitor of …" taşır; bazı dağıtımlarda
-  // yerelleştirilir ("İzleme"). İzin verilmediyse etiketler boştur —
-  // eşleşme olmaz ve mevcut uyarı akışına düşer.
-  const monitors = (await navigator.mediaDevices.enumerateDevices()).filter(
-    (d) => d.kind === 'audioinput' && /monitor|izleme/i.test(d.label),
+/** sistem sesi için yakalanacak girişi seç: önce postacim masaüstü
+ *  uygulamasının sanal mikrofonu, sonra Monitor girişini listeleyen
+ *  tarayıcıda "Monitor of …". Bulunamazsa undefined. */
+export function findSystemAudioInput<T extends Pick<MediaDeviceInfo, 'kind' | 'label'>>(
+  devices: T[],
+): T | undefined {
+  return (
+    devices.find((d) => d.kind === 'audioinput' && /postacim/i.test(d.label)) ??
+    devices.find((d) => d.kind === 'audioinput' && /monitor|izleme/i.test(d.label))
   );
-  if (!monitors.length) return false;
+}
+
+async function captureSystemAudioFallback(room: Room): Promise<boolean> {
+  // İzin verilmediyse etiketler boştur — eşleşme olmaz ve uyarı akışına düşer.
+  // Masaüstü uygulaması sanal mikrofonu paylaşımdan hemen önce yükler; cihaz
+  // listesine bir an geç girebilir → kısa süre yeniden dene.
+  let input: MediaDeviceInfo | undefined;
+  for (let i = 0; i < 6 && !input; i++) {
+    input = findSystemAudioInput(await navigator.mediaDevices.enumerateDevices());
+    if (!input) await new Promise((r) => setTimeout(r, 200));
+  }
+  if (!input) return false;
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
-        deviceId: { exact: monitors[0].deviceId },
+        deviceId: { exact: input.deviceId },
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false,
@@ -621,7 +641,17 @@ async function ensureShareAudio(room: Room, requested: boolean): Promise<void> {
   );
   if (!requested || pub?.track) return;
   if (IS_LINUX && (await captureSystemAudioFallback(room))) return;
-  toast.info(t('call.audioNoTrack'));
+  // Linux'ta tek tarayıcı yolu sekme sesi ("kutuyu işaretle"); ekran/pencere
+  // sesi için gerçek çıkar yolu masaüstü uygulaması
+  toast.info(
+    t(
+      !IS_LINUX
+        ? 'call.audioNoTrack'
+        : IS_DESKTOP
+          ? 'call.audioDesktopFail'
+          : 'call.audioLinuxNoSource',
+    ),
+  );
 }
 
 export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardown: disconnect any live room and clear every call flag so the
