@@ -6,6 +6,20 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.6] — 2026-12-19
+
+### Düzeltilen
+
+- **Linux'ta yayın sesi**: Chromium tabanlı tarayıcılar (Chrome/Brave/Edge)
+  ekran paylaşımında ses track'i üretmiyor ve PulseAudio "Monitor"
+  girişlerini de bilerek listelemiyor — mevcut Monitor fallback'i bu yüzden
+  hiç devreye girmiyordu, kullanıcıya Linux'ta işe yaramayan "kutuyu
+  işaretle" uyarısı gidiyordu. Sistem sesi artık postacim masaüstü
+  uygulamasının (v0.7.0) yüklediği sanal mikrofondan yakalanıyor
+  (Discord'un Linux istemcisiyle aynı yol). Go Live diyaloğu ve başarısızlık
+  bildirimi Linux'ta gerçek durumu söylüyor: tarayıcıda yalnız sekme sesi,
+  ekran/pencere sesi için masaüstü uygulaması
+
 ## [v1.2.5] — 2026-12-19
 
 ### Eklenen
