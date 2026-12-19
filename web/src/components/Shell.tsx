@@ -116,7 +116,11 @@ export default function Shell() {
   const joinedVoiceChannel = useVoiceStore((s) => s.joinedChannelId);
   const pip = useVoiceStore((s) => s.pip);
   const popoutOpen = useVoiceStore((s) => s.popoutOpen);
-  const isCallMinimized = isDmCall && !!room && (pip || view !== 'dm' || activeDm?.id !== callDmId);
+  // arama canlı mı: room bağlantısı ANLIK düşse (ağ köpüğü, yeniden bağlanma)
+  // callState hâlâ canlıysa köşe penceresi kaybolmasın — yoksa kullanıcı
+  // aramasını 'kaybolmuş' sanır (room-null köşesinde UI tamamen siliniyordu)
+  const callAlive = isDmCall && (!!room || callState?.phase === 'active' || callState?.phase === 'ringing');
+  const isCallMinimized = callAlive && (pip || view !== 'dm' || activeDm?.id !== callDmId);
   // arama sırasında sohbet paneli — varsayılan kapalı (Discord: video önce)
   const [showCallChat, setShowCallChat] = useState(false);
   const isCommunityVoiceMinimized =

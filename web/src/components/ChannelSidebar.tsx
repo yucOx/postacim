@@ -7,8 +7,8 @@ import { useVoiceStore } from '../state/voiceStore';
 import { useSettingsStore } from '../state/settingsStore';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
-import CommunitySettings from './CommunitySettings';
 import { toast } from './Toast';
+import CommunitySettings from './CommunitySettings';
 import { useT } from '../i18n/I18nProvider';
 
 export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -35,6 +35,8 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
   const renameChannel = useAppStore((s) => s.renameChannel);
   const deleteChannel = useAppStore((s) => s.deleteChannel);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // canlı DM araması sürerken ses odasına katılım onayı (tek oda modeli)
+  const [joinConfirm, setJoinConfirm] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editBusy, setEditBusy] = useState(false);
   const [confirmChannel, setConfirmChannel] = useState<{ id: string; name: string } | null>(null);
@@ -234,7 +236,16 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
                     <button
                       onClick={() => {
                         pick(c.id);
-                        if (joinedVoice !== c.id) void useVoiceStore.getState().join(c.id).catch(() => {});
+                        if (joinedVoice !== c.id) {
+                          // canlı DM aramasını sessizce öldürme — tek oda modeli
+                          // gereği join teardownAll yapar; kullanıcıya sor
+                          const v = useVoiceStore.getState();
+                          if (v.isDmCall && (!!v.room || v.callState?.phase === 'active' || v.callState?.phase === 'ringing')) {
+                            setJoinConfirm(c.id);
+                          } else {
+                            void useVoiceStore.getState().join(c.id).catch(() => {});
+                          }
+                        }
                       }}
                       className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
                         active ? 'text-paper-50' : 'text-paper-500 hover:text-paper-100'
@@ -320,6 +331,21 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
             void leaveCommunity(community.id).catch(() => {});
           }}
           onCancel={() => setConfirm(null)}
+        />
+      )}
+      {joinConfirm && (
+        <ConfirmDialog
+          title={t('nav.endCallTitle')}
+          message={t('nav.endCallConfirm')}
+          danger
+          confirmLabel={t('nav.endCallJoin')}
+          onConfirm={() => {
+            const id = joinConfirm;
+            setJoinConfirm(null);
+            toast.info(t('nav.callEndedByJoin'));
+            void useVoiceStore.getState().join(id).catch(() => {});
+          }}
+          onCancel={() => setJoinConfirm(null)}
         />
       )}
       {confirm === 'delete' && (
