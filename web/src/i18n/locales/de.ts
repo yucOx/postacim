@@ -84,6 +84,7 @@ export default {
     leave: 'verlassen',
     stopShare: 'freigabe beenden',
     liveNow: '{name} ist live',
+    watchers: '{n} schauen zu',
   },
   incoming: {
     title: 'Eingehender Anruf',
@@ -119,6 +120,7 @@ export default {
     volLabel: 'stream-lautstärke',
     windowTitle: 'stream — {name}',
     windowClose: 'stream-fenster schließen',
+    windowWatchers: '{n} schauen zu',
   },
   // Mikrofon / Kamera / Lautsprecher
   devices: {
@@ -280,6 +282,7 @@ export default {
         sndUnmute: 'Stumm aus',
         sndStreamOn: 'Stream starten',
         sndStreamOff: 'Stream stoppen',
+        sndStream: 'Wenn jemand einen Stream startet',
         sndCamOn: 'Kamera an',
         sndCamOff: 'Kamera aus',
         sndDeafen: 'Taubstellen',

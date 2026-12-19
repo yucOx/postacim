@@ -12,6 +12,11 @@ export interface HubClient {
 // LiveKit stays the source of truth for actual call state; this drives sidebar UI.
 type VoiceMap = Map<string, Map<string, Map<string, string>>>;
 
+// channel -> yayıncı identity -> izleyici user_id kümesi — stream_watch sayaç
+// durumu (Go Live izleyici rozeti). Ses presence haritasının gölgesi: oda
+// boşalınca/düşen izleyiciyle birlikte temizlenir. Sunucu metadata taşır.
+type StreamWatchMap = Map<string, Map<string, Set<string>>>;
+
 interface DmCallRow {
   channelId: string;
   userA: string;
@@ -36,6 +41,8 @@ const VOICE_GRACE_MS = 120_000;
 class Hub {
   private clients = new Map<WebSocket, HubClient>();
   private voice: VoiceMap = new Map();
+  // yayın izleyici durumları (stream_watch) — kanal ses presence'ına bağlı
+  private streamWatch: StreamWatchMap = new Map();
   // active 1:1 DM calls keyed by dm channel id; mirrors voice above but for DMs.
   // needed so a peer dropping their socket cleanly notifies the other side.
   private dmCalls = new Map<string, DmCallRow>();
@@ -129,6 +136,7 @@ class Hub {
     for (const [communityId, byChannel] of this.voice) {
       for (const [channelId, users] of byChannel) {
         if (users.delete(userId)) {
+          this.dropStreamWatchers(userId, channelId);
           this.broadcastVoice(communityId, channelId);
         }
       }
@@ -353,11 +361,100 @@ class Hub {
       users = new Map();
       byChannel.set(channelId, users);
     }
-    if (joined) users.set(userId, nick);
-    else users.delete(userId);
-    if (users.size === 0) byChannel.delete(channelId);
+    if (joined) {
+      users.set(userId, nick);
+      // odaya (re)katılan kullanıcının izleyici anlık görüntüsü — F5 sonrası
+      // sayaç doğru kurulsun. Kitle tutarlı: relay de yalnız presence üyeleri.
+      const watch = this.streamWatch.get(channelId);
+      if (watch) {
+        for (const [streamer, watchers] of watch) {
+          for (const w of watchers) {
+            this.sendToUser(userId, {
+              type: 'stream_watch',
+              channel_id: channelId,
+              streamer,
+              watcher: w,
+              on: true,
+            });
+          }
+        }
+      }
+    } else if (users.delete(userId)) {
+      // odadan çıkan izleyici olamaz — sayaç girişlerini de kapat
+      this.dropStreamWatchers(userId, channelId);
+    }
+    if (users.size === 0) {
+      byChannel.delete(channelId);
+      // oda boşaldı — o kanalın izleyici durumu da anlamını yitirdi
+      this.streamWatch.delete(channelId);
+    }
     if (byChannel.size === 0) this.voice.delete(communityId);
     this.broadcastVoice(communityId, channelId);
+  }
+
+  /** kanalın ses presence üyeleri (user_id listesi); kanal ses odası değilse
+   *  null — DM aramaları presence haritasında yaşamaz (orada stream_watch yok) */
+  private voiceChannelMembers(channelId: string): string[] | null {
+    for (const byChannel of this.voice.values()) {
+      const users = byChannel.get(channelId);
+      if (users) return [...users.keys()];
+    }
+    return null;
+  }
+
+  /** yayın izleyici sinyali (stream_watch) — gönderen kanalın ses presence'ında
+   *  olmalı; kitle yalnız aynı kanalın ses üyeleri (voice_state deseninin
+   *  aynası). Sunucu metadata taşır: yayıncı identity'si opak, doğrulama ve
+   *  sayaç UI'ı istemcide. Harita izleyici sayacı için tutulur. */
+  setStreamWatch(watcherId: string, channelId: string, streamer: string, on: boolean): void {
+    const members = this.voiceChannelMembers(channelId);
+    if (!members || !members.includes(watcherId)) return; // presence dışı — reddet
+    let byStreamer = this.streamWatch.get(channelId);
+    if (!byStreamer) {
+      byStreamer = new Map();
+      this.streamWatch.set(channelId, byStreamer);
+    }
+    let watchers = byStreamer.get(streamer);
+    if (!watchers) {
+      watchers = new Set();
+      byStreamer.set(streamer, watchers);
+    }
+    if (on) watchers.add(watcherId);
+    else {
+      watchers.delete(watcherId);
+      if (watchers.size === 0) byStreamer.delete(streamer);
+      if (byStreamer.size === 0) this.streamWatch.delete(channelId);
+    }
+    this.sendToUsers(members, {
+      type: 'stream_watch',
+      channel_id: channelId,
+      streamer,
+      watcher: watcherId,
+      on,
+    });
+  }
+
+  /** kullanıcı kanal ses presence'ından düştü (ayrılma / socket+grace bitti) —
+   *  izleyici girişlerini kapat, kalan üyelere on:false duyurusu git ki
+   *  yayıncının sayacı bayat kalmasın */
+  private dropStreamWatchers(userId: string, channelId: string): void {
+    const byStreamer = this.streamWatch.get(channelId);
+    if (!byStreamer) return;
+    const members = this.voiceChannelMembers(channelId)?.filter((m) => m !== userId) ?? [];
+    for (const [streamer, watchers] of byStreamer) {
+      if (!watchers.delete(userId)) continue;
+      if (watchers.size === 0) byStreamer.delete(streamer);
+      if (members.length > 0) {
+        this.sendToUsers(members, {
+          type: 'stream_watch',
+          channel_id: channelId,
+          streamer,
+          watcher: userId,
+          on: false,
+        });
+      }
+    }
+    if (byStreamer.size === 0) this.streamWatch.delete(channelId);
   }
 
   private broadcastVoice(communityId: string, channelId: string): void {

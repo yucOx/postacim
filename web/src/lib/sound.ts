@@ -76,6 +76,9 @@ const FALLBACK: Partial<Record<SoundKey, { freqs: number[]; step: number; dur: n
   unmute: { freqs: [523.25], step: 0.05, dur: 0.12, peak: 0.12 },
   streamOn: { freqs: [392, 587.33, 783.99], step: 0.08, dur: 0.3, peak: 0.13 },
   streamOff: { freqs: [783.99, 587.33, 392], step: 0.08, dur: 0.3, peak: 0.13 },
+  // başkası yayın başlattı — kısa iki notalık yükselen jingle; dosyasız
+  // (streamOn/Off ile karışmasın: bu, KARŞI tarafın yayın habercisi)
+  stream: { freqs: [392, 523.25], step: 0.09, dur: 0.18, peak: 0.12 },
   camOn: { freqs: [698.46], step: 0.05, dur: 0.12, peak: 0.12 },
   camOff: { freqs: [466.16], step: 0.05, dur: 0.12, peak: 0.12 },
   deafen: { freqs: [261.63, 196], step: 0.09, dur: 0.18, peak: 0.14 },

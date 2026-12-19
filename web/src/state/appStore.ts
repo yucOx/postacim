@@ -95,6 +95,10 @@ interface AppState {
    *  presence:snapshot (register/arkadaşlık kabulü) + presence:update
    *  (ilk soket / son soket, grace'li) besler */
   online: Record<string, true>;
+  /** yayın izleyicileri (WS stream_watch): channelId → yayıncı identity →
+   *  izleyici user_id listesi. Sunucu yalnız metadata taşır — sayaç UI'ı
+   *  CallStage CANLI rozeti + StreamWindow başlığı çizer (kendi id hariç). */
+  streamWatchers: Record<string, Record<string, string[]>>;
   /** görünmez mod (Discord invisible) — herkeste çevrimdışı görünür */
   presenceHidden: boolean;
   setPresenceHidden: (hidden: boolean) => Promise<void>;
@@ -156,6 +160,34 @@ const setKeyEpoch = (keys: KeyEpochs, channelId: string, version: number, key: U
   ...keys,
   [channelId]: { ...(keys[channelId] ?? {}), [version]: key },
 });
+
+/** stream_watch olayını izleyici haritasına uygular (wireEvents işleyicisi
+ *  çağırır) — saf fonksiyon, appStore.test.ts doğrudan sınar. Girdiyi
+ *  kopyalar; değişiklik yoksa aynı referansı döndürür. */
+export function applyStreamWatch(
+  map: Record<string, Record<string, string[]>>,
+  e: { channel_id: string; streamer: string; watcher: string; on: boolean },
+): Record<string, Record<string, string[]>> {
+  const byStreamer = { ...(map[e.channel_id] ?? {}) };
+  const cur = byStreamer[e.streamer] ?? [];
+  const next = e.on
+    ? cur.includes(e.watcher)
+      ? cur
+      : [...cur, e.watcher]
+    : cur.filter((w) => w !== e.watcher);
+  // içerik değişmedi (tekrar on / yoksa off) — aynı referans: abone bileşenler
+  // gereksiz re-render yapmasın
+  if (next.length === cur.length && next.every((w, i) => w === cur[i])) return map;
+  if (next.length > 0) byStreamer[e.streamer] = next;
+  else delete byStreamer[e.streamer];
+  if (Object.keys(byStreamer).length === 0) {
+    if (!(e.channel_id in map)) return map;
+    const cleared = { ...map };
+    delete cleared[e.channel_id];
+    return cleared;
+  }
+  return { ...map, [e.channel_id]: byStreamer };
+}
 
 function unwrapBootstrap(
   communities: BootstrapCommunity[],
@@ -237,6 +269,7 @@ export const useAppStore = create<AppState>((set, get) => {
   dms: [],
   gdms: [],
   online: {},
+  streamWatchers: {},
   presenceHidden: false,
   attachmentRetentionDays: 0,
   dmChannelKeys: {},
@@ -817,6 +850,11 @@ export const useAppStore = create<AppState>((set, get) => {
         if (p.online) next[p.user_id] = true;
         else delete next[p.user_id];
         set({ online: next });
+      } else if (e.type === 'stream_watch') {
+        // yayın izleyici sinyali — aynı kanalın ses üyelerine sunucudan gelir;
+        // haritayı güncelle, sayaç UI'ı (CANLI rozeti + StreamWindow) okur
+        const d = e as unknown as { channel_id: string; streamer: string; watcher: string; on: boolean };
+        set((s) => ({ streamWatchers: applyStreamWatch(s.streamWatchers, d) }));
       } else if (e.type === 'dh_update') {
         // self-update duyurusu (Faz 5c): Ed25519 doğrulaması + TOFU pin.
         // Faz 5d: imza REDDİ kırmızı güvenlik bandına bağlanır; malformed /

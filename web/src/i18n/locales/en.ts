@@ -84,6 +84,7 @@ export default {
     leave: 'leave',
     stopShare: 'stop sharing',
     liveNow: '{name} is live',
+    watchers: '{n} watching',
   },
   incoming: {
     title: 'Incoming call',
@@ -119,6 +120,7 @@ export default {
     volLabel: 'stream volume',
     windowTitle: 'stream — {name}',
     windowClose: 'close stream window',
+    windowWatchers: '{n} watching',
   },
   // microphone / camera / speaker selection
   devices: {
@@ -285,6 +287,7 @@ export default {
         sndUnmute: 'Unmute',
         sndStreamOn: 'Stream start',
         sndStreamOff: 'Stream stop',
+        sndStream: 'Someone starts a stream',
         sndCamOn: 'Camera on',
         sndCamOff: 'Camera off',
         sndDeafen: 'Deafen',

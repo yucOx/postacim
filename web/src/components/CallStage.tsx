@@ -3,10 +3,11 @@ import { ParticipantTile, useParticipants, useTracks, AudioTrack, useIsMuted } f
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
 import type { TrackReference } from '@livekit/components-react';
-import { Maximize2, MicOff, PictureInPicture2, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
+import { Eye, Maximize2, MicOff, PictureInPicture2, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { nickFor } from '../lib/nick';
 import { useT } from '../i18n/I18nProvider';
 import { useVoiceStore } from '../state/voiceStore';
+import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
 import { useSafeIsSpeaking } from '../lib/speaking';
 import Avatar from './Avatar';
@@ -627,6 +628,17 @@ export default function CallStage({
   const shareMuted = useVoiceStore((s) => s.shareMuted);
   const toggleShareMuted = useVoiceStore((s) => s.toggleShareMuted);
 
+  // İZLEYİCİ SAYACI: sunucudan gelen stream_watch listesi — CANLI rozetinin
+  // yanında göz ikonu + sayı çizer. Kendi user_id'imiz sayılmaz (kendini
+  // izlemek sayaç değildir); DM aramasında sunucu relay yapmadığından 0 kalır.
+  const callChannelId = useVoiceStore((s) => (s.isDmCall ? s.callState?.channelId : s.joinedChannelId));
+  const streamWatchers = useAppStore((s) => s.streamWatchers);
+  const meId = useAuthStore((s) => s.user?.id);
+  const watcherCountFor = (identity: string): number => {
+    const list = streamWatchers[callChannelId ?? '']?.[identity];
+    return list ? list.filter((w) => w !== meId).length : 0;
+  };
+
   const toggleSpotlight = (kind: 'screen' | 'cam', identity: string): void => {
     const key = `${kind}:${identity}`;
     if (spotlight === key) {
@@ -739,6 +751,37 @@ export default function CallStage({
       setStreamWindowId(null);
     }
   }, [screens, streamWindowId]);
+
+  // İZLEYİCİ SİNYALİ — sunucuya stream_watch: spotlight'taki yayın VEYA ayrı
+  // yayın penceresi açık olan herkes "izliyor" sayılır (ikisi farklıysa ikisi
+  // de). Değişince on/off gider; sahne sökülürken (oda değişimi vb.) kalanlar
+  // kapatılır — sunucu presence düşüşünde de temizler, buradaki sinyal
+  // sayacın anında inmesi için. Kendi yayınını izlemek sayaç sayılmaz.
+  const setWatching = useVoiceStore((s) => s.setWatching);
+  const watchedIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (watchedScreenId && watchedScreenId !== meId) ids.add(watchedScreenId);
+    if (streamWindowId && streamWindowId !== meId) ids.add(streamWindowId);
+    return ids;
+  }, [watchedScreenId, streamWindowId, meId]);
+  const prevWatched = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const prev = prevWatched.current;
+    for (const id of prev) {
+      if (!watchedIds.has(id)) setWatching(id, false);
+    }
+    for (const id of watchedIds) {
+      if (!prev.has(id)) setWatching(id, true);
+    }
+    prevWatched.current = watchedIds;
+  }, [watchedIds, setWatching]);
+  useEffect(
+    () => () => {
+      for (const id of prevWatched.current) setWatching(id, false);
+      prevWatched.current = new Set();
+    },
+    [setWatching],
+  );
   // canlı yayın rozeti — tıklayınca doğrudan spotlight almak yerine küçük
   // bir onay penceresi açılır: "katıl" / "vazgeç" (Discord Go Live mantığı;
   // istemeden spot alıp çağrı akışını bozmamak için)
@@ -784,26 +827,38 @@ export default function CallStage({
           </div>
         ) : (
           // BELİRGİN buton: kameranın üstünde "CANLI — İZLE" — Discord'daki
-          // Go Live rozeti gibi. Tık: sahneye al (zaten sahnedeyse bırak)
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (watching) unwatch();
-              else watchScreen(identity);
-            }}
-            aria-pressed={watching}
-            className={`flex items-center gap-1.5 rounded-md border px-2 py-1 font-display text-[10px] font-semibold uppercase tracking-[0.12em] shadow-[0_4px_14px_-4px_rgba(0,0,0,0.75)] transition-colors ${
-              watching
-                ? 'border-lamp-500 bg-lamp-500 text-night-950'
-                : 'border-lamp-500/80 bg-night-950/85 text-lamp-300 hover:bg-night-800'
-            }`}
-            title={streamSilent(identity) ? `${t('stream.badgeTitle')} — ${t('stream.silent')}` : t('stream.badgeTitle')}
-          >
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden />
-            {t('stream.badgeWatch')}
-            {streamSilent(identity) && <VolumeX size={11} aria-label={t('stream.silent')} />}
-          </button>
+          // Go Live rozeti gibi. Tık: sahneye al (zaten sahnedeyse bırak).
+          // Yanında (1+ izleyici varsa) göz ikonu + izleyici sayısı.
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (watching) unwatch();
+                else watchScreen(identity);
+              }}
+              aria-pressed={watching}
+              className={`flex items-center gap-1.5 rounded-md border px-2 py-1 font-display text-[10px] font-semibold uppercase tracking-[0.12em] shadow-[0_4px_14px_-4px_rgba(0,0,0,0.75)] transition-colors ${
+                watching
+                  ? 'border-lamp-500 bg-lamp-500 text-night-950'
+                  : 'border-lamp-500/80 bg-night-950/85 text-lamp-300 hover:bg-night-800'
+              }`}
+              title={streamSilent(identity) ? `${t('stream.badgeTitle')} — ${t('stream.silent')}` : t('stream.badgeTitle')}
+            >
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden />
+              {t('stream.badgeWatch')}
+              {streamSilent(identity) && <VolumeX size={11} aria-label={t('stream.silent')} />}
+            </button>
+            {watcherCountFor(identity) > 0 && (
+              <span
+                className="flex items-center gap-1 rounded-md border border-lamp-500/60 bg-night-950/85 px-1.5 py-1 font-mono text-[10px] font-semibold text-lamp-300 shadow-[0_4px_14px_-4px_rgba(0,0,0,0.75)]"
+                title={t('call.watchers', { n: watcherCountFor(identity) })}
+              >
+                <Eye size={11} aria-hidden />
+                {watcherCountFor(identity)}
+              </span>
+            )}
+          </div>
         )}
       </div>
     );

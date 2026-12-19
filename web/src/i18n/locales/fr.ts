@@ -84,6 +84,7 @@ export default {
     leave: 'quitter',
     stopShare: 'arrêter le partage',
     liveNow: '{name} est en direct',
+    watchers: '{n} spectateur(s)',
   },
   incoming: {
     title: 'Appel entrant',
@@ -119,6 +120,7 @@ export default {
     volLabel: 'volume du stream',
     windowTitle: 'stream — {name}',
     windowClose: 'fermer la fenêtre de stream',
+    windowWatchers: '{n} spectateur(s)',
   },
   // micro / caméra / haut-parleur
   devices: {
@@ -280,6 +282,7 @@ export default {
         sndUnmute: 'Activer le micro',
         sndStreamOn: 'Début du stream',
         sndStreamOff: 'Fin du stream',
+        sndStream: 'Quelqu\'un lance un stream',
         sndCamOn: 'Caméra allumée',
         sndCamOff: 'Caméra éteinte',
         sndDeafen: 'Couper tout le son',

@@ -88,6 +88,7 @@ export default {
     leave: 'ayrıl',
     stopShare: 'paylaşımı durdur',
     liveNow: '{name} yayında',
+    watchers: '{n} izliyor',
   },
   // IncomingCall modal
   incoming: {
@@ -125,6 +126,7 @@ export default {
     volLabel: 'yayın sesi seviyesi',
     windowTitle: 'yayın — {name}',
     windowClose: 'yayın penceresini kapat',
+    windowWatchers: '{n} izliyor',
   },
   // PiP pencere
   // mikrofon / kamera / hoparlör seçimi
@@ -296,6 +298,7 @@ export default {
         sndUnmute: 'Mikrofon açma',
         sndStreamOn: 'Yayın başlatma',
         sndStreamOff: 'Yayın durdurma',
+        sndStream: 'Biri yayın başlatınca',
         sndCamOn: 'Kamera açma',
         sndCamOff: 'Kamera kapatma',
         sndDeafen: 'Tüm sesi kısma',

@@ -37,6 +37,8 @@ export function attachWs(app: FastifyInstance): void {
         hash?: string;
         communities?: unknown;
         in?: boolean;
+        streamer?: string;
+        on?: boolean;
       };
       try {
         msg = JSON.parse(raw.toString());
@@ -76,6 +78,22 @@ export function attachWs(app: FastifyInstance): void {
           | undefined;
         if (!nick) return;
         hub.setVoice(userId, nick.nick, channel.community_id, msg.channel_id, msg.state === 'joined');
+        return;
+      }
+
+      // --- yayın izleyici sinyali (stream_watch — voice_state deseninin
+      // aynası): istemci bir yayını izlemeye başlayınca/bırakınca yollar;
+      // sunucu göndereni kanalın ses presence'ında doğrular, kitle yalnız
+      // aynı kanalın ses üyeleri. Zero-knowledge: yalnız metadata taşınır.
+      if (
+        msg?.type === 'stream_watch' &&
+        typeof msg.channel_id === 'string' &&
+        typeof msg.streamer === 'string' &&
+        msg.streamer.length > 0 &&
+        msg.streamer.length <= 128 &&
+        typeof msg.on === 'boolean'
+      ) {
+        hub.setStreamWatch(userId, msg.channel_id, msg.streamer, msg.on);
         return;
       }
 

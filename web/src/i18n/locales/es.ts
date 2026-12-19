@@ -84,6 +84,7 @@ export default {
     leave: 'salir',
     stopShare: 'detener compartición',
     liveNow: '{name} en vivo',
+    watchers: '{n} mirando',
   },
   incoming: {
     title: 'Llamada entrante',
@@ -119,6 +120,7 @@ export default {
     volLabel: 'volumen de la transmisión',
     windowTitle: 'transmisión — {name}',
     windowClose: 'cerrar ventana de transmisión',
+    windowWatchers: '{n} mirando',
   },
   // micrófono / cámara / altavoz
   devices: {
@@ -280,6 +282,7 @@ export default {
         sndUnmute: 'Activar micro',
         sndStreamOn: 'Iniciar transmisión',
         sndStreamOff: 'Detener transmisión',
+        sndStream: 'Cuando alguien inicia una transmisión',
         sndCamOn: 'Cámara on',
         sndCamOff: 'Cámara off',
         sndDeafen: 'Enmudecer todo',

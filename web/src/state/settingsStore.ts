@@ -24,6 +24,7 @@ export type SoundKey =
   | 'unmute'
   | 'streamOn'
   | 'streamOff'
+  | 'stream'
   | 'camOn'
   | 'camOff'
   | 'deafen'
@@ -41,6 +42,7 @@ const SOUND_KEYS: Record<SoundKey, string> = {
   unmute: 'pgv_snd_unmute',
   streamOn: 'pgv_snd_streamon',
   streamOff: 'pgv_snd_streamoff',
+  stream: 'pgv_snd_stream',
   camOn: 'pgv_snd_camon',
   camOff: 'pgv_snd_camoff',
   deafen: 'pgv_snd_deafen',
@@ -118,6 +120,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     unmute: loadBool(SOUND_KEYS.unmute, true),
     streamOn: loadBool(SOUND_KEYS.streamOn, true),
     streamOff: loadBool(SOUND_KEYS.streamOff, true),
+    stream: loadBool(SOUND_KEYS.stream, true),
     camOn: loadBool(SOUND_KEYS.camOn, true),
     camOff: loadBool(SOUND_KEYS.camOff, true),
     deafen: loadBool(SOUND_KEYS.deafen, true),

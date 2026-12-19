@@ -110,6 +110,10 @@ interface VoiceState {
    *  açıkken köşe widget'ı (PiPWidget) gizlenir */
   popoutOpen: boolean;
   setPopoutOpen: (v: boolean) => void;
+  /** bir yayını izliyorum sinyali (sunucu stream_watch relay'i) — CallStage
+   *  spotlight'ı VEYA StreamWindow açılınca/kapanınca çağrılır; yayıncının
+   *  CANLI rozetindeki izleyici sayacını besler */
+  setWatching: (streamer: string, on: boolean) => void;
   join: (channelId: string) => Promise<void>;
   leave: () => Promise<void>;
   toggleMic: () => Promise<void>;
@@ -427,6 +431,18 @@ async function connectRoom(
     else if (src === Track.Source.Camera) useVoiceStore.setState({ camOn: false, camPausedByHide: false });
     else if (src === Track.Source.ScreenShare) useVoiceStore.setState({ screenOn: false });
   });
+  // biri yayın başlattı — kısa yükselen jingle. Yalnız kanalda canlı UZAK
+  // yayın YOKken (ikinci yayın başlarken tekrar çalmaz); kendi paylaşımın
+  // hariç (onu zaten streamOn geri bildirimi çalar). Topluluk odası ile DM
+  // araması aynı connectRoom'dan bağlanır — ikisinde de çalar.
+  room.on(RoomEvent.TrackPublished, (pub, participant) => {
+    if (participant.isLocal || pub.source !== Track.Source.ScreenShare) return;
+    for (const p of room.remoteParticipants.values()) {
+      if (p.identity === participant.identity) continue;
+      if (p.getTrackPublication(Track.Source.ScreenShare)) return; // zaten canlı yayın var
+    }
+    playSound('stream');
+  });
   room.on(RoomEvent.Disconnected, onDisconnected);
   // mid-call kesilmelerin teşhisi: LiveKit reconnect döngüsünü kendi içinde
   // yönetir; burada yalnız gözlemliyoruz. "Sunucudaki odaya girince 3 kez
@@ -686,6 +702,16 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   },
 
   setPip: (v) => set({ pip: v }),
+
+  // izleyici sinyali: bulunduğun kanalın ses presence'ı üzerinden relay —
+  // oda yoksa/kanal bilinmiyorsa sinyal anlamızsız, sessizce atlanır (sunucu
+  // zaten presence dışını reddeder; burada gereksiz frame göndermemek için)
+  setWatching: (streamer, on) => {
+    const st = get();
+    const channelId = st.isDmCall ? st.callState?.channelId : st.joinedChannelId;
+    if (!channelId || !st.room) return;
+    wsSend({ type: 'stream_watch', channel_id: channelId, streamer, on });
+  },
   setPopoutOpen: (v) => set({ popoutOpen: v }),
   setPipPos: (p) => {
     try {
@@ -1245,6 +1271,15 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
         const channelId = e.channel_id as string;
         const participants = (e.participants as VoiceParticipant[]) ?? [];
         set((s) => ({ presence: { ...s.presence, [channelId]: participants } }));
+        // oda boşaldı — o kanalın yayın izleyici durumu da bitti (sunucu
+        // tarafında aynı anda temizlenir; burada istemci haritası da insin)
+        if (participants.length === 0 && useAppStore.getState().streamWatchers[channelId]) {
+          useAppStore.setState((s) => {
+            const streamWatchers = { ...s.streamWatchers };
+            delete streamWatchers[channelId];
+            return { streamWatchers };
+          });
+        }
       } else if (e.type === 'dm:voice') {
         // karşı taraf DM arama odasına girdi/çıktı — banner state'i
         const channelId = e.channel_id as string;
