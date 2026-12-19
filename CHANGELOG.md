@@ -6,6 +6,17 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.4] — 2026-12-19
+
+### Düzeltilen
+
+- **Gürültü engelleme açıkken mikrofon açılmıyordu** (yalnız
+  "önce mikrofon, sonra gürültü" sırası çalışıyordu): livekit-client'in
+  `audioCaptureDefaults.processor` yolu, track publish'ten önce
+  audioContext'süz processor takmaya çalışıp düşüyordu. Oda-options yolu
+  kaldırıldı; filtre artık tek noktadan, track yayına çıktıktan sonra
+  uygulanıyor (oda girişi, mikrofon düğmesi, cihaz değişimi dahil)
+
 ## [v1.2.3] — 2026-12-19
 
 ### Düzeltilen
