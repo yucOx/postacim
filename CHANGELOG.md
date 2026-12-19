@@ -6,6 +6,20 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.5] — 2026-12-19
+
+### Eklenen
+
+- **Yayın izleyici sayısı**: CANLI rozetinin yanında göz ikonu + kaç kişi
+  izliyor (StreamWindow başlığında da). Yeni `stream_watch` WS olayı —
+  voice-presence desenine ayna; sunucu yalnız metadata taşır, izleyici
+  odadan düşünce sayaç anında güncellenir (hard disconnect dahil).
+  Topluluk ses odalarında; DM aramalarında bilinçli olarak yok
+  (kitle doğrulaması voice-presence'a bağlı)
+- **Yayın başlangıç sesi**: odada olduğun biri ekran paylaşımını
+  başlatınca kısa jingle (kendi paylaşımın hariç; odada zaten canlı yayın
+  varsa çalmaz). Ayarlardan kapatılabilir + Dinle ile önizlenir
+
 ## [v1.2.4] — 2026-12-19
 
 ### Düzeltilen
