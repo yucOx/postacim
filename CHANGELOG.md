@@ -6,6 +6,16 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.3] — 2026-12-19
+
+### Düzeltilen
+
+- **Aramadayken gezinme**: köşe penceresi artık LiveKit bağlantısının
+  anlık düşüşlerinde de kalıyor (yalnız `room` değil `callState`'e de
+  bakıyor — arama 'kaybolmuş' görünmüyordu). Canlı DM araması sürerken
+  ses odasına tıklamak artık aramayı SESSİZCE öldürmüyor: 'aramayı
+  bitir?' onayı soruluyor, kabul edilince toast ile katılım bildiriliyor
+
 ## [v1.2.2] — 2026-12-19
 
 ### Düzeltilen
