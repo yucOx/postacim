@@ -504,7 +504,8 @@ docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
 The code lives in a separate repo: yucOx/postacim-cli — an Electron
 wrapper, a thin client (the web app is loaded from the server, the Discord
 model). Hide-to-tray, unread counter, secure-context exemption on http
-LAN, screen/window source picker, auto-update, launch at system startup.
+LAN, screen/window source picker, system audio on screen shares (Windows
+loopback, Linux virtual microphone), auto-update, launch at system startup.
 Releases are published from CI as AppImage + deb + exe + dmg under the
 `desktop-v*` tag.
 

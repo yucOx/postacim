@@ -408,7 +408,7 @@ docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
 
 ## Masaüstü Uygulaması
 
-Kod ayrı repoda: **[yucOx/postacim-cli](https://github.com/yucOx/postacim-cli)** — Electron sarmalayıcı, ince istemci (web uygulaması sunucudan yüklenir, Discord modeli). Tepsiye gizlenme, okunmamış sayacı, http LAN'da secure-context muafiyeti, ekran/pencere kaynak seçici, otomatik güncelleme, sistemle başlatma. Sürümler `desktop-v*` etiketinde AppImage + deb + exe + dmg olarak CI'dan yayınlanır.
+Kod ayrı repoda: **[yucOx/postacim-cli](https://github.com/yucOx/postacim-cli)** — Electron sarmalayıcı, ince istemci (web uygulaması sunucudan yüklenir, Discord modeli). Tepsiye gizlenme, okunmamış sayacı, http LAN'da secure-context muafiyeti, ekran/pencere kaynak seçici, yayın sesi (Windows loopback, Linux sanal mikrofon), otomatik güncelleme, sistemle başlatma. Sürümler `desktop-v*` etiketinde AppImage + deb + exe + dmg olarak CI'dan yayınlanır.
 
 ## Geliştirme (konteynersiz)
 
