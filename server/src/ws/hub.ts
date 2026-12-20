@@ -222,6 +222,9 @@ class Hub {
   /** mark a DM call as active between two users. notify the other side when one drops. */
   addDmCall(channelId: string, userA: string, userB: string): void {
     this.dmCalls.set(channelId, { channelId, userA, userB });
+    // yeni arama: önceki aramadan kalan yayın izleyici durumu kapanır —
+    // yoksa yayıncı yeni yayında hayalet izleyici görürdü
+    this.clearStreamWatch(channelId, [userA, userB]);
   }
 
   /** user is leaving the call (or just disconnected) — end it for the peer too. */
@@ -245,6 +248,11 @@ class Hub {
       this.dmVoice.delete(userId);
     }
     this.sendToUser(peerId, { type: 'dm:voice', channel_id: channelId, user_id: userId, in: on });
+    // DM aramasında yayın izleyicileri (stream_watch): (yeniden) katılan taraf
+    // aramanın anlık görüntüsünü alır, aramadan ayrılanın izleyici girişleri
+    // kapanır — topluluk odasındaki setVoice deseninin aynası
+    if (on) this.sendStreamWatchSnapshotTo(userId, channelId);
+    else this.dropStreamWatchers(userId, channelId, [peerId]);
   }
 
   /** soket düştü + grace doldu — presence'ı kaldır, peer'a haber ver */
@@ -253,6 +261,31 @@ class Hub {
     if (!cur) return;
     this.dmVoice.delete(userId);
     this.sendToUser(cur.peerId, { type: 'dm:voice', channel_id: cur.channelId, user_id: userId, in: false });
+    this.dropStreamWatchers(userId, cur.channelId, [cur.peerId]);
+  }
+
+  /** DM aramasına (yeniden) katılan tarafa o aramanın yayın izleyici anlık
+   *  görüntüsü. Artık aramada olmayan izleyici (bayat kayıt) burada elenir */
+  private sendStreamWatchSnapshotTo(userId: string, channelId: string): void {
+    const watch = this.streamWatch.get(channelId);
+    if (!watch) return;
+    for (const [streamer, watchers] of watch) {
+      for (const w of [...watchers]) {
+        if (this.dmVoice.get(w)?.channelId !== channelId) {
+          watchers.delete(w);
+          continue;
+        }
+        this.sendToUser(userId, {
+          type: 'stream_watch',
+          channel_id: channelId,
+          streamer,
+          watcher: w,
+          on: true,
+        });
+      }
+      if (watchers.size === 0) watch.delete(streamer);
+    }
+    if (watch.size === 0) this.streamWatch.delete(channelId);
   }
 
   /** register anlık görüntüsü: benim DM'lerimde hâlen aramada olan peers */
@@ -392,6 +425,38 @@ class Hub {
     this.broadcastVoice(communityId, channelId);
   }
 
+  /** yayın izleyici sinyalinin kitlesi: topluluk ses odasında kanalın ses
+   *  presence üyeleri (gönderen içinde — değilse null); DM aramasında aramanın
+   *  iki tarafı — gönderen o aramada olmalı (dmVoice duyurusu). DM'de presence
+   *  haritası yok, kimlik arama odasında olmaktan gelir. */
+  private streamWatchAudience(watcherId: string, channelId: string): string[] | null {
+    const members = this.voiceChannelMembers(channelId);
+    if (members) return members.includes(watcherId) ? members : null;
+    const dm = this.dmVoice.get(watcherId);
+    if (!dm || dm.channelId !== channelId) return null;
+    return [watcherId, dm.peerId];
+  }
+
+  /** kanalın yayın izleyici durumunun tamamını kapat; kitleye her giriş için
+   *  on:false duyurusu gider (istemci haritası bayat kalmasın) */
+  private clearStreamWatch(channelId: string, audience: string[]): void {
+    const byStreamer = this.streamWatch.get(channelId);
+    if (!byStreamer) return;
+    this.streamWatch.delete(channelId);
+    if (audience.length === 0) return;
+    for (const [streamer, watchers] of byStreamer) {
+      for (const watcher of watchers) {
+        this.sendToUsers(audience, {
+          type: 'stream_watch',
+          channel_id: channelId,
+          streamer,
+          watcher,
+          on: false,
+        });
+      }
+    }
+  }
+
   /** kanalın ses presence üyeleri (user_id listesi); kanal ses odası değilse
    *  null — DM aramaları presence haritasında yaşamaz (orada stream_watch yok) */
   private voiceChannelMembers(channelId: string): string[] | null {
@@ -407,8 +472,8 @@ class Hub {
    *  aynası). Sunucu metadata taşır: yayıncı identity'si opak, doğrulama ve
    *  sayaç UI'ı istemcide. Harita izleyici sayacı için tutulur. */
   setStreamWatch(watcherId: string, channelId: string, streamer: string, on: boolean): void {
-    const members = this.voiceChannelMembers(channelId);
-    if (!members || !members.includes(watcherId)) return; // presence dışı — reddet
+    const members = this.streamWatchAudience(watcherId, channelId);
+    if (!members) return; // odada değil — reddet
     let byStreamer = this.streamWatch.get(channelId);
     if (!byStreamer) {
       byStreamer = new Map();
@@ -437,10 +502,10 @@ class Hub {
   /** kullanıcı kanal ses presence'ından düştü (ayrılma / socket+grace bitti) —
    *  izleyici girişlerini kapat, kalan üyelere on:false duyurusu git ki
    *  yayıncının sayacı bayat kalmasın */
-  private dropStreamWatchers(userId: string, channelId: string): void {
+  private dropStreamWatchers(userId: string, channelId: string, audience?: string[]): void {
     const byStreamer = this.streamWatch.get(channelId);
     if (!byStreamer) return;
-    const members = this.voiceChannelMembers(channelId)?.filter((m) => m !== userId) ?? [];
+    const members = audience ?? this.voiceChannelMembers(channelId)?.filter((m) => m !== userId) ?? [];
     for (const [streamer, watchers] of byStreamer) {
       if (!watchers.delete(userId)) continue;
       if (watchers.size === 0) byStreamer.delete(streamer);

@@ -175,4 +175,103 @@ describe('stream_watch', () => {
       i.close();
     }
   });
+  // --- DM araması: presence haritası yok — kitle aramanın iki tarafı ---
+  describe('DM araması', () => {
+    let dmId: string;
+    beforeAll(async () => {
+      expect((await yayinci.call('POST', '/friends/requests', { nick: izleyici.nick })).status).toBe(204);
+      expect((await izleyici.call('POST', `/friends/requests/${yayinci.userId}/accept`, {})).status).toBe(204);
+      const open = await yayinci.call('POST', '/dms', {
+        user_id: izleyici.userId,
+        wrapped_keys: [
+          { user_id: yayinci.userId, wrapped_key: W('Y') },
+          { user_id: izleyici.userId, wrapped_key: W('I') },
+        ],
+      });
+      expect(open.status).toBe(201);
+      dmId = ((await open.json()) as { channel: { id: string } }).channel.id;
+    });
+
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+    it('sinyal aramanın iki tarafına gider', async () => {
+      const y = await wsCollect(yayinci.token);
+      const i = await wsCollect(izleyici.token);
+      try {
+        y.send({ type: 'dm:voice', channel_id: dmId, in: true });
+        i.send({ type: 'dm:voice', channel_id: dmId, in: true });
+        await wait(400);
+        i.send({ type: 'stream_watch', channel_id: dmId, streamer: yayinci.userId, on: true });
+        await wait(400);
+        expect(y.events.some((e) => e.type === 'stream_watch' && e.channel_id === dmId && e.watcher === izleyici.userId && e.on === true)).toBe(true);
+      } finally {
+        y.close();
+        i.close();
+      }
+    });
+
+    it('arama odasında olmayan gönderen reddedilir', async () => {
+      const y = await wsCollect(yayinci.token);
+      const m = await wsCollect(uye.token);
+      try {
+        // uye bu DM'nin tarafı bile değil; ayrıca arama odasında da yok
+        m.send({ type: 'stream_watch', channel_id: dmId, streamer: yayinci.userId, on: true });
+        await wait(400);
+        expect(m.events.some((e) => e.type === 'stream_watch')).toBe(false);
+        expect(y.events.some((e) => e.type === 'stream_watch' && e.watcher === uye.userId)).toBe(false);
+      } finally {
+        y.close();
+        m.close();
+      }
+    });
+
+    it('yeniden katılan taraf anlık görüntüyü alır; aramadan ayrılan izleyici düşer', async () => {
+      // izleyici hâlâ aramada ve izliyor (önceki test) — yayıncı yeni soketle
+      // aramaya "yeniden katılıyor" (ws yeniden bağlanması dm:voice yeniden duyurur)
+      const y = await wsCollect(yayinci.token);
+      try {
+        y.send({ type: 'dm:voice', channel_id: dmId, in: true });
+        await wait(400);
+        expect(y.events.some((e) => e.type === 'stream_watch' && e.channel_id === dmId && e.watcher === izleyici.userId && e.on === true)).toBe(true);
+      } finally {
+        y.close();
+      }
+      const y2 = await wsCollect(yayinci.token);
+      const i = await wsCollect(izleyici.token);
+      try {
+        i.send({ type: 'dm:voice', channel_id: dmId, in: true });
+        await wait(400);
+        const before = y2.events.length;
+        i.send({ type: 'dm:voice', channel_id: dmId, in: false }); // aramadan ayrıldı
+        await wait(400);
+        expect(
+          y2.events.slice(before).some((e) => e.type === 'stream_watch' && e.channel_id === dmId && e.watcher === izleyici.userId && e.on === false),
+        ).toBe(true);
+      } finally {
+        y2.close();
+        i.close();
+      }
+    });
+
+    it('yeni arama (call:ring) bayat izleyici durumunu kapatır', async () => {
+      const y = await wsCollect(yayinci.token);
+      const i = await wsCollect(izleyici.token);
+      try {
+        y.send({ type: 'dm:voice', channel_id: dmId, in: true });
+        i.send({ type: 'dm:voice', channel_id: dmId, in: true });
+        await wait(400);
+        i.send({ type: 'stream_watch', channel_id: dmId, streamer: yayinci.userId, on: true });
+        await wait(400);
+        const before = y.events.length;
+        y.send({ type: 'call:ring', channel_id: dmId }); // yeni arama
+        await wait(400);
+        expect(
+          y.events.slice(before).some((e) => e.type === 'stream_watch' && e.channel_id === dmId && e.watcher === izleyici.userId && e.on === false),
+        ).toBe(true);
+      } finally {
+        y.close();
+        i.close();
+      }
+    });
+  });
 });
