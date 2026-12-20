@@ -290,6 +290,14 @@ const cleanup = (room: Room | null): void => {
   }
 };
 
+/** Chromium "Could not start video source": Linux'ta çoğunlukla aygıt başka
+ *  bir programda açık — v4l2loopback sanal kamerası (OBS vb.) aynı anda tek
+ *  okuyucuya izin verir. Genel "cihaz bağlı mı" mesajı yanıltıyordu. */
+function isCameraBusy(err: unknown): boolean {
+  const name = (err as { name?: unknown } | null)?.name;
+  return name === 'NotReadableError' || name === 'TrackStartError';
+}
+
 // seçili cihazı capture constraint'ine yazar; '' = sistem varsayılanı
 // (constraint hiç yazılmaz). Kalite preset'inin üstüne bindirilir.
 function withMicDevice(opts?: AudioCaptureOptions): AudioCaptureOptions | undefined {
@@ -394,6 +402,33 @@ async function sframeKey(raw: Uint8Array, scope: 'ch' | 'dm', peerId?: string): 
   return dhVoiceKeyAnchor(raw);
 }
 
+/** `except` dışında canlı uzak ekran paylaşımı var mı */
+function otherRemoteShareLive(room: Room, exceptIdentity: string): boolean {
+  for (const p of room.remoteParticipants.values()) {
+    if (p.identity === exceptIdentity) continue;
+    if (p.getTrackPublication(Track.Source.ScreenShare)) return true;
+  }
+  return false;
+}
+
+/** başkasının yayını başlayınca/bitime ses (Discord stream_started/ended).
+ *  Yalnız başka canlı uzak yayın YOKken: ikinci yayın üst üste bip çaldırmaz,
+ *  biri bitip diğeri sürüyorsa "bitti" denmez. Kendi paylaşımın hariç (onu
+ *  streamOn/streamOff geri bildirimi çalar). Topluluk odası ile DM araması
+ *  aynı connectRoom'dan bağlanır — ikisinde de çalar. */
+export function attachStreamSounds(room: Room): void {
+  room.on(RoomEvent.TrackPublished, (pub, participant) => {
+    if (participant.isLocal || pub.source !== Track.Source.ScreenShare) return;
+    if (otherRemoteShareLive(room, participant.identity)) return; // zaten canlı yayın var
+    playSound('stream');
+  });
+  room.on(RoomEvent.TrackUnpublished, (pub, participant) => {
+    if (participant.isLocal || pub.source !== Track.Source.ScreenShare) return;
+    if (otherRemoteShareLive(room, participant.identity)) return; // izlenen başka yayın var
+    playSound('streamEnd');
+  });
+}
+
 // shared LiveKit+E2EE room builder for community channels and DM calls
 async function connectRoom(
   key: Uint8Array,
@@ -437,18 +472,7 @@ async function connectRoom(
     else if (src === Track.Source.Camera) useVoiceStore.setState({ camOn: false, camPausedByHide: false });
     else if (src === Track.Source.ScreenShare) useVoiceStore.setState({ screenOn: false });
   });
-  // biri yayın başlattı — kısa yükselen jingle. Yalnız kanalda canlı UZAK
-  // yayın YOKken (ikinci yayın başlarken tekrar çalmaz); kendi paylaşımın
-  // hariç (onu zaten streamOn geri bildirimi çalar). Topluluk odası ile DM
-  // araması aynı connectRoom'dan bağlanır — ikisinde de çalar.
-  room.on(RoomEvent.TrackPublished, (pub, participant) => {
-    if (participant.isLocal || pub.source !== Track.Source.ScreenShare) return;
-    for (const p of room.remoteParticipants.values()) {
-      if (p.identity === participant.identity) continue;
-      if (p.getTrackPublication(Track.Source.ScreenShare)) return; // zaten canlı yayın var
-    }
-    playSound('stream');
-  });
+  attachStreamSounds(room);
   room.on(RoomEvent.Disconnected, onDisconnected);
   // mid-call kesilmelerin teşhisi: LiveKit reconnect döngüsünü kendi içinde
   // yönetir; burada yalnız gözlemliyoruz. "Sunucudaki odaya girince 3 kez
@@ -1009,6 +1033,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(active, active ? withMicDevice() : undefined);
       if (active) await applyNoiseFilter(room, get().noiseFilter);
       set({ micOn: active });
+      // Discord ptt_start/ptt_stop: tuş basılı → tiz tık, bırakıldı → pes tık
+      playSound(active ? 'pttStart' : 'pttStop');
     } catch {
       // mikrofon açılamadı (izin/cihaz yok) — durumu geri al
       set({ pttActive: !active, micOn: false });
@@ -1027,8 +1053,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
         next ? withCamDevice(q.camCapture) : undefined,
         next ? q.camPublish : undefined,
       );
-    } catch {
-      toast.error(t('call.toggleFail'));
+    } catch (err) {
+      toast.error(t(isCameraBusy(err) ? 'call.camInUse' : 'call.toggleFail'));
       return;
     }
     if (next) hintTrack(Track.Source.Camera);

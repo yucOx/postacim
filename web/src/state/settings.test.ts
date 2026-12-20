@@ -15,3 +15,15 @@ describe('stream ses anahtarı', () => {
     expect(useSettingsStore.getState().soundKeys.stream).toBe(true);
   });
 });
+
+// Discord envanterinden yeni sesler: yayın bitişi + PTT başlangıç/bitiş —
+// varsayılan açık, her biri ayrı kapatılabilir (PTT her tuş basışında çalar)
+describe('yeni ses anahtarları', () => {
+  it.each(['streamEnd', 'pttStart', 'pttStop'] as const)('%s varsayılan açık ve kapatılabilir', (key) => {
+    expect(useSettingsStore.getState().soundKeys[key]).toBe(true);
+    useSettingsStore.getState().toggleSoundKey(key);
+    expect(useSettingsStore.getState().soundKeys[key]).toBe(false);
+    useSettingsStore.getState().toggleSoundKey(key);
+    expect(useSettingsStore.getState().soundKeys[key]).toBe(true);
+  });
+});

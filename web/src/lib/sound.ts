@@ -79,6 +79,12 @@ const FALLBACK: Partial<Record<SoundKey, { freqs: number[]; step: number; dur: n
   // başkası yayın başlattı — kısa iki notalık yükselen jingle; dosyasız
   // (streamOn/Off ile karışmasın: bu, KARŞI tarafın yayın habercisi)
   stream: { freqs: [392, 523.25], step: 0.09, dur: 0.18, peak: 0.12 },
+  // başkası yayını bitirdi — stream sesinin inen aynası (Discord stream_ended)
+  streamEnd: { freqs: [523.25, 392], step: 0.09, dur: 0.18, peak: 0.12 },
+  // PTT: tuşa basınca kısa tiz, bırakınca kısa pes tık (Discord ptt_start/stop);
+  // mute/unmute'tan ayrı — her tuş basışında çaldığı için ayrı kapatılabilir
+  pttStart: { freqs: [880], step: 0.04, dur: 0.06, peak: 0.1 },
+  pttStop: { freqs: [587.33], step: 0.04, dur: 0.06, peak: 0.1 },
   camOn: { freqs: [698.46], step: 0.05, dur: 0.12, peak: 0.12 },
   camOff: { freqs: [466.16], step: 0.05, dur: 0.12, peak: 0.12 },
   deafen: { freqs: [261.63, 196], step: 0.09, dur: 0.18, peak: 0.14 },

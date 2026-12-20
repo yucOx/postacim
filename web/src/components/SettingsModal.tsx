@@ -1086,7 +1086,7 @@ function RevokeConfirm({
 
 // ---------- Ses anahtarları ----------
 
-const SOUND_ROWS: { key: SoundKey; label: 'settings.sndMessage' | 'settings.sndMention' | 'settings.sndCall' | 'settings.sndInvite' | 'settings.sndFriend' | 'settings.sndJoin' | 'settings.sndLeave' | 'settings.sndMute' | 'settings.sndUnmute' | 'settings.sndStreamOn' | 'settings.sndStreamOff' | 'settings.sndStream' | 'settings.sndCamOn' | 'settings.sndCamOff' | 'settings.sndDeafen' | 'settings.sndUndeafen' }[] = [
+const SOUND_ROWS: { key: SoundKey; label: 'settings.sndPttStart' | 'settings.sndPttStop' | 'settings.sndStreamEnd' | 'settings.sndMessage' | 'settings.sndMention' | 'settings.sndCall' | 'settings.sndInvite' | 'settings.sndFriend' | 'settings.sndJoin' | 'settings.sndLeave' | 'settings.sndMute' | 'settings.sndUnmute' | 'settings.sndStreamOn' | 'settings.sndStreamOff' | 'settings.sndStream' | 'settings.sndCamOn' | 'settings.sndCamOff' | 'settings.sndDeafen' | 'settings.sndUndeafen' }[] = [
   { key: 'message', label: 'settings.sndMessage' },
   { key: 'mention', label: 'settings.sndMention' },
   { key: 'call', label: 'settings.sndCall' },
@@ -1099,6 +1099,9 @@ const SOUND_ROWS: { key: SoundKey; label: 'settings.sndMessage' | 'settings.sndM
   { key: 'streamOn', label: 'settings.sndStreamOn' },
   { key: 'streamOff', label: 'settings.sndStreamOff' },
   { key: 'stream', label: 'settings.sndStream' },
+  { key: 'streamEnd', label: 'settings.sndStreamEnd' },
+  { key: 'pttStart', label: 'settings.sndPttStart' },
+  { key: 'pttStop', label: 'settings.sndPttStop' },
   { key: 'camOn', label: 'settings.sndCamOn' },
   { key: 'camOff', label: 'settings.sndCamOff' },
   { key: 'deafen', label: 'settings.sndDeafen' },
