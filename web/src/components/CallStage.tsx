@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ParticipantTile, useParticipants, useTracks, useIsMuted, VideoTrack } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
@@ -16,6 +16,7 @@ import ParticipantMenu from './ParticipantMenu';
 import StreamWatchers from './StreamWatchers';
 import { hasOpenModal } from './Modal';
 import { audibleShareIds } from '../lib/callAudio';
+import { GRID_GAP, tileGrid } from '../lib/tileGrid';
 
 function MuteBadgeInner({ participant }: { participant: Participant }): React.ReactNode {
   const { t } = useT();
@@ -427,6 +428,33 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
   );
 }
 
+/** ızgara ölçümü —, dizilimi saf tileGrid hesaplar
+ *  (web/src/lib/tileGrid.ts: N döşemeyi alana olabildiğince büyük yerleştirir).
+ *  Ölçüm ResizeObserver ile: alan değişince (pencere, sohbet paneli, katılımcı
+ *  sayısı) dizilim kendiliğinden yeniden hesaplanır. */
+function useTileGrid(count: number, aspect: number) {
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [el, setEl] = useState<HTMLDivElement | null>(null);
+  // callback ref: sahne boş/odak dalındayken ızgara elementi sonra mount olur;
+  // bu yüzden gözlemci mount anına bağlı (boş deps'li effect değil)
+  const ref = useCallback((node: HTMLDivElement | null) => setEl(node), []);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const measure = (): void => {
+      const cs = getComputedStyle(el);
+      setSize({
+        w: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+        h: el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return { ref, ...tileGrid(count, aspect, size.w, size.h) };
+}
+
 /** Shared call stage for 1:1 calls and community voice rooms.
  *  Built from PARTICIPANTS, not tracks — a camera-off peer still owns their
  *  slot (avatar placeholder) and their video lands exactly there when they
@@ -788,18 +816,17 @@ export default function CallStage({
       setShareLayout('focus');
     }
   }, [screens, spotlight]);
-  // odaklanılan KAMERA kapanırsa da spotlight'ı bırak — yoksa odak boş
-  // avatar'a kilitlenir ve odaktan çıkamazsın (büyük alanda tıklama
-  // releaseSpot'ı çağırır ama odak hiç değişmiyordu)
+  // odaklanan KİŞİ odadan ayrıldıysa spotlight'ı bırak. Kameranın kapalı
+  // olması artık bıraktırmıyor: odak büyük alanda o kişinin avatarını gösterir
+  // (Discord davranışı; tekrar tıklayınca veya Esc ile çıkılır). Önceden
+  // "kamera track yok" da sayılıyordu — kamerası kapalı birinin döşemesine
+  // tıklamak anında geri sekiyordu, odak hiç değişmiyordu
   useEffect(() => {
-    if (spotlight?.startsWith('cam:')) {
-      const id = spotlight.split(':')[1];
-      if (!camByIdentity.has(id)) {
-        setSpotlight(null);
-        setShareLayout('focus');
-      }
+    if (spotlight?.startsWith('cam:') && !participants.some((p) => `cam:${p.identity}` === spotlight)) {
+      setSpotlight(null);
+      setShareLayout('focus');
     }
-  }, [spotlight, camByIdentity]);
+  }, [spotlight, participants]);
 
   // Esc = odaktan çık (Discord tam ekran mantığı) — modal açıkken karışmasın
   useEffect(() => {
@@ -839,6 +866,10 @@ export default function CallStage({
     />
   );
 
+  // odaksız düzenin ızgara ölçümü — hook kuralları gereği erken dönüşlerden
+  // ÖNCE çağrılır; ref yalnız son dalda takılır, oraya gelince ölçer
+  const grid = useTileGrid(participants.length, AVATAR_ASPECT);
+
   if (participants.length === 0) {
     return (
       <>
@@ -854,46 +885,43 @@ export default function CallStage({
   }
 
   const slotKey = (identity: string): string => identity;
-  const stripTile = (p: Participant): React.ReactNode => {
+  // katılımcı döşemesi — kamera canlıysa görüntü, kapalıysa avatar. 1:1 arama
+  // ve 3+ kişilik oda aynı çiziciyi kullanır; yalnız avatar boyutu döşemeye
+  // göre küçülür
+  const personTile = (p: Participant, avatarSize: number): React.ReactNode => {
     const cam = camByIdentity.get(p.identity);
     const focused = spotlight === `cam:${p.identity}`;
-    const aspect = cam ? trackAspect(cam) : null;
-    return cam ? (
+    const aspect = cam ? trackAspect(cam) : AVATAR_ASPECT;
+    return (
       <SpeakingTile
-        key={slotKey(p.identity)}
+        key={p.identity}
         participant={p}
         active={focused}
         aspect={aspect}
         onContextMenu={openCtx(p.identity, nickFor(p.identity), shareByIdentity.has(p.identity))}
         title={personTileTitle(p.identity, focused)}
-        className={`relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md ${TILE_HIDE}`}
+        className={`relative overflow-hidden rounded-md ${TILE_HIDE}`}
       >
-        <ParticipantTile
-          trackRef={cam}
-          className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
-        />
-        <VideoFit aspect={aspect} onClick={() => focusPersonTile(p.identity)}>
-          <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
-          <MuteBadge participant={p} isScreen={false} />
-        </VideoFit>
-      </SpeakingTile>
-    ) : (
-      <SpeakingTile
-        key={slotKey(p.identity)}
-        participant={p}
-        active={focused}
-        aspect={AVATAR_ASPECT}
-        onContextMenu={openCtx(p.identity, nickFor(p.identity), shareByIdentity.has(p.identity))}
-        title={personTileTitle(p.identity, focused)}
-        className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden rounded-md"
-      >
-        <VideoFit aspect={AVATAR_ASPECT} onClick={() => focusPersonTile(p.identity)}>
-          <div className="flex h-full w-full items-center justify-center rounded-md bg-night-850">
-            <Avatar userId={p.identity} label={nickFor(p.identity)} size={56} srcOverride={null} />
-          </div>
-          <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
-          <MuteBadge participant={p} isScreen={false} />
-        </VideoFit>
+        {cam ? (
+          <>
+            <ParticipantTile
+              trackRef={cam}
+              className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
+            />
+            <VideoFit aspect={aspect} onClick={() => focusPersonTile(p.identity)}>
+              <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
+              <MuteBadge participant={p} isScreen={false} />
+            </VideoFit>
+          </>
+        ) : (
+          <VideoFit aspect={AVATAR_ASPECT} onClick={() => focusPersonTile(p.identity)}>
+            <div className="flex h-full w-full items-center justify-center rounded-md bg-night-850">
+              <Avatar userId={p.identity} label={nickFor(p.identity)} size={avatarSize} srcOverride={null} />
+            </div>
+            <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
+            <MuteBadge participant={p} isScreen={false} />
+          </VideoFit>
+        )}
       </SpeakingTile>
     );
   };
@@ -1253,79 +1281,29 @@ export default function CallStage({
   }
 
   const count = participants.length;
-
-  // 1-2 kişide Discord gibi: bölmeler sahnenin tüm yüksekliğini doldurur,
-  // video contain (kırpma yok) — baştan beri büyük durur
-  if (count <= 2) {
-    return (
-      <>
-        {ctxMenu}
-      {streamWindow}
-      {livePreviewPane()}
-        {/* Dış çerçeve tüm alanı kaplar (koyu). 1-2 video YAN YANA eşit
-            kutular halinde alanı DOLDURUR (flex-1, ortak yükseklik);
-            video object-contain ile kendi oranında kalır, kırpılmaz.
-            Ortada minik kalmalar diye items-stretch + w-full. */}
-        <div className="flex min-h-0 w-full flex-1 items-stretch justify-center gap-3 p-1.5" style={{ paddingBottom: dockH + 6 }}>
-          {participants.map((p) => {
-            const cam = camByIdentity.get(p.identity);
-            const focused = spotlight === `cam:${p.identity}`;
-            const aspect = cam ? trackAspect(cam) : AVATAR_ASPECT;
-            // Kutu alanı DOLDURUR (flex-1 + h-full, ortak yükseklik, 1:1
-            // paylaşım). Video object-contain: kendi oranında, kırpılmaz.
-            // Kameranın oranı kutuya göre farklıysa koyu bant kalır —
-            // iki video arasında biri büyük biri küçük olmaz.
-            return (
-              <SpeakingTile
-                key={slotKey(p.identity)}
-                participant={p}
-                active={focused}
-                aspect={aspect}
-                onContextMenu={openCtx(p.identity, nickFor(p.identity), shareByIdentity.has(p.identity))}
-                title={personTileTitle(p.identity, focused)}
-                className={`relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md ${TILE_HIDE}`}
-              >
-                {cam ? (
-                  <>
-                    <ParticipantTile
-                      trackRef={cam}
-                      className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain"
-                    />
-                    <VideoFit aspect={aspect} onClick={() => focusPersonTile(p.identity)}>
-                      <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
-                      <MuteBadge participant={p} isScreen={false} />
-                    </VideoFit>
-                  </>
-                ) : (
-                  <VideoFit aspect={AVATAR_ASPECT} onClick={() => focusPersonTile(p.identity)}>
-                    <div className="flex h-full w-full items-center justify-center rounded-md bg-night-850">
-                      <Avatar userId={p.identity} label={nickFor(p.identity)} size={104} srcOverride={null} />
-                    </div>
-                    <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
-                    <MuteBadge participant={p} isScreen={false} />
-                  </VideoFit>
-                )}
-              </SpeakingTile>
-            );
-          })}
-        </div>
-      </>
-    );
-  }
-
+  // son dal: odaksız düzen — kimse büyütülmemiş. Döşemeler alanı dolduracak
+  // biçimde yerleştirilir (useTileGrid, yukarıda çağrılıyor — hook'lar erken
+  // dönüşlerden önce olmalı); alt kontrol panelinin yüksekliği alt dolgu
   return (
     <>
       {ctxMenu}
       {streamWindow}
       {livePreviewPane()}
       <div
-        className="grid flex-1 auto-rows-fr content-center gap-3 overflow-y-auto p-1.5"
-        style={{
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-          paddingBottom: dockH + 6,
-        }}
+        ref={grid.ref}
+        className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden p-1.5"
+        style={{ paddingBottom: dockH + 6 }}
       >
-        {participants.map((p) => stripTile(p))}
+        <div
+          className="grid"
+          style={{
+            gridTemplateColumns: `repeat(${grid.cols}, ${grid.tileW}px)`,
+            gridAutoRows: `${grid.tileH}px`,
+            gap: GRID_GAP,
+          }}
+        >
+          {participants.map((p) => personTile(p, grid.tileH < 120 ? 40 : grid.tileH < 220 ? 64 : 104))}
+        </div>
       </div>
     </>
   );

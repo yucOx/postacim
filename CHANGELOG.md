@@ -22,8 +22,21 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
   aramasında da `stream_watch` sinyalini aramanın iki tarafına iletiyor; yeni
   aramada bayat izleyici durumu kapanır)
 
+### Değişen
+
+- **Oda düzeni ekranı dolduruyor**: odaklanılmamış görünümde döşemeler artık
+  eldeki alana olabildiğince büyük yerleştiriliyor — 3 kişi tek sıra minik
+  kutular yerine 2×2, 5–6 kişi 2×3, pencere/sohbet paneli değişince kendiliğinden
+  yeniden diziliyor. Önceden geniş ekranda ekranın çoğu boş kalıyordu ve büyük
+  görmek için bir döşemeye tıklamak gerekiyordu. İki kişide geniş sahnede yan
+  yana, orta genişlikte (ses odası) üst/alt bantları dolduran alt alta dizilim
+
 ### Düzeltilen
 
+- **Kamerası kapalı birinin döşemesine tıklamak odaklanmıyordu**: odak bir
+  anlığına kurulup hemen geri dönüyordu (hareket yok). Artık büyük alanda o
+  kişinin avatarı büyüyor; tekrar tıklayınca ya da Esc ile çıkılıyor. Tek
+  başınayken kendi döşenesine tıklamak da aynı sebepten çalışmıyordu
 - **Yayıncı kendi büyük yayınında "paylaşımı durdur" düğmesini göremiyordu**:
   düğme odak şeridinin dışına taşıp ekran kenarında kırpılıyordu. Artık
   yayın sol üst köşesinde duruyor
