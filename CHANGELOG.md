@@ -6,6 +6,50 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.7] — 2026-12-20
+
+### Eklenen
+
+- **Discord sesleri**: biri yayınını bitirince inen kısa bir ses;
+  bas-konuş (PTT) tuşuna basınca ve bırakınca kısa bir tık — Discord'daki
+  stream_ended / ptt_start / ptt_stop karşılığı. Her biri Ayarlar'dan ayrı
+  kapatılabilir. Başkasının mikrofonunu açıp kapatmasına ses bilinçli olarak
+  eklenmedi (Discord'da yok; PTT kullanan biri her tuş basışında herkese bip
+  dinletirdi)
+- **Odadan ayrılma ekranı**: ses odasından ayrılınca "odaya bağlanılıyor…"
+  yerine "ayrıldın" + tek tıkla geri katılma düğmesi. Eski yazı aramanın
+  yeniden başladığı izlenimini veriyordu
+
+### Düzeltilen
+
+- **Yayın sesi kapatılmıyor ve kısılamıyordu**: uzak sesi iki ayrı oynatıcı
+  çalıyordu ve biri yayın ses düğmesini/kaydırıcını yok sayıp abone olunan her
+  yayını ana ses seviyesinde çalıyordu. Ses tek oynatıcıya alındı: sessize
+  alma ve seviye çalışır, izlenmeyen yayın sessizdir, "izlemeyi bırak" sesi
+  keser. Mikrofon da iki kez çalınıp kişi bazlı ses seviyesi bozuluyordu; o
+  da düzeldi
+- **Yan yana yayın düzeninde "izlemeyi bırak" ve ses kaydırıcısı yoktu** —
+  odak düzenindekiyle aynı kontrol şeridi eklendi
+- **Yankı**: ekran paylaşımında karşı taraf yayından kendi sesini geri
+  duyuyordu. Linux'ta yayın sesi, varsayılan çıkışı izleyen sanal
+  mikrofondan geliyor ve bu kaynak uygulamanın kendi çaldığı arama sesini de
+  alıyordu. Çekimde yankı engelleme açıldı: uygulamanın kendi sesi çıkarılır,
+  oyun/müzik gibi diğer programların sesi geçer, stereo korunur. (Windows'taki
+  Electron loopback yolu denenmedi.) Go Live diyaloğundaki "katılımcıların
+  sesi de geri gider" uyarısı buna göre güncellendi
+- **Arama ve ses odası geçişleri**:
+  - ses kanalı sayfası açıkken gelen aramayı kabul edince oda otomatik geri
+    bağlanıp aramayı öldürüyordu (arayan boş odada kalıyordu)
+  - DM araması sırasında ses kanalına tıklamak "vazgeç"e basılsa bile aramayı
+    düşürüyordu — onay artık sayfaya geçmeden önce soruluyor
+  - "aramayı bitir ve katıl" deyince karşı taraf "görüşme sürüyor" ekranında
+    asılı kalıyordu
+  - aramayı kabul edince doğrudan arama ekranına geçiliyor
+- **Kamera meşgul mesajı**: kamera başka bir programda açıkken (sanal
+  kameralar aynı anda tek programda açılır) artık neden söyleniyor
+- **Etiket**: kontrol çubuğundaki hoparlör düğmesi "yayın sesini kapat" değil
+  "tüm gelen sesi kapat" yazıyor
+
 ## [v1.2.6] — 2026-12-19
 
 ### Düzeltilen
