@@ -112,6 +112,7 @@ export default {
     join: 'unirse',
     decline: 'cancelar',
     badgeWatch: 'en vivo — ver',
+    previewWatch: 'ver',
     badgeTitle: 'unirse a la transmisión',
     silent: 'sin sonido',
     silentHint: 'la transmisión no tiene sonido — el navegador del emisor no produjo pista de audio (ventana / pantalla en Linux)',

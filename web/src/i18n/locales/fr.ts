@@ -112,6 +112,7 @@ export default {
     join: 'rejoindre',
     decline: 'annuler',
     badgeWatch: 'en direct — regarder',
+    previewWatch: 'regarder',
     badgeTitle: 'rejoindre le stream',
     silent: 'sans son',
     silentHint: "le stream n'a pas de son — le navigateur du partageur n'a pas produit de piste audio (partage de fenêtre / d'écran sous Linux)",

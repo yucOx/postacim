@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ParticipantTile, useParticipants, useTracks, useIsMuted } from '@livekit/components-react';
+import { ParticipantTile, useParticipants, useTracks, useIsMuted, VideoTrack } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
 import type { TrackReference } from '@livekit/components-react';
@@ -675,87 +675,80 @@ export default function CallStage({
     },
     [setWatching],
   );
-  // canlı yayın rozeti — tıklayınca doğrudan spotlight almak yerine küçük
-  // bir onay penceresi açılır: "katıl" / "vazgeç" (Discord Go Live mantığı;
-  // istemeden spot alıp çağrı akışını bozmamak için)
-  const [joinPrompt, setJoinPrompt] = useState<string | null>(null);
-  const liveBadgeBtn = (identity: string): React.ReactNode => {
-    const open = joinPrompt === identity;
-    // Discord modeli: CANLI İZLE → yayın SAHNEDE büyür (spotlight + odak
-    // düzeni, altta herkes). Ayrı pencere odaklı yayın üzerine küçük
-    // düğmeyle açılır (izlerken sohbet gezmek için).
-    const watching = spotlight === `screen:${identity}`;
-    return (
+  // İZLENMEYEN canlı yayın — Discord mantığı: yayıncının döşemesinin üstüne
+  // rozet basmak yerine sahnenin sağ üstünde ayrı bir küçük pencere açılır.
+  // Üstünde "İZLE", altında yayın görüntüsünün BULANIK canlı önizlemesi
+  // (içerik seçilmeden verilmemiş olur, kimin yayında olduğu görünür).
+  // Tık: yayın sahneye büyür (watchScreen). Odak/yan yana düzeninde izlenmeyen
+  // yayın zaten şeritte küçük döşeme olarak duruyor — orada pencere açılmaz.
+  const livePreviews = screens.filter(
+    (ref) =>
+      !ref.participant.isLocal &&
+      spotlight !== `screen:${ref.participant.identity}` &&
+      streamWindowId !== ref.participant.identity,
+  );
+  const livePreviewPane = (): React.ReactNode =>
+    livePreviews.length === 0 ? null : (
       <div
         onClick={(e) => e.stopPropagation()}
-        className="absolute right-2 top-2 z-10"
+        // z-30: döşemelerin kendi z-10 kaplamaları (VideoFit) DOM'da sonra
+        // geldiği için pencerenin altını örtüyordu; yayın penceresi (z-40)
+        // ve menüler (z-50) yine üstte kalır
+        className="absolute right-3 top-3 z-30 flex w-44 flex-col gap-2 sm:w-60"
       >
-        {open ? (
-          <div className="flex flex-col gap-1.5 rounded-md border border-brass-600/70 bg-night-950/95 p-2 shadow-[0_8px_24px_-6px_rgba(0,0,0,0.7)]">
-            <span className="font-display text-[10px] font-semibold uppercase tracking-[0.1em] text-stamp-400">
-              {t('call.liveNow', { name: nickFor(identity) })}
-            </span>
-            <span className="text-[11px] text-paper-300">{t('stream.joinPrompt')}</span>
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setJoinPrompt(null);
-                  watchScreen(identity);
-                }}
-                className="flex-1 rounded border border-lamp-500/70 bg-lamp-100/60 px-2 py-1 text-[11px] font-semibold text-lamp-300 transition-colors hover:bg-lamp-500 hover:text-night-950"
-                title={t('stream.badgeTitle')}
-              >
-                {t('stream.join')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setJoinPrompt(null)}
-                className="flex-1 rounded border border-night-700 px-2 py-1 text-[11px] text-paper-300 transition-colors hover:text-paper-100"
-                title={t('stream.decline')}
-              >
-                {t('stream.decline')}
-              </button>
-            </div>
-          </div>
-        ) : (
-          // BELİRGİN buton: kameranın üstünde "CANLI — İZLE" — Discord'daki
-          // Go Live rozeti gibi. Tık: sahneye al (zaten sahnedeyse bırak).
-          // Yanında (1+ izleyici varsa) göz ikonu + izleyici sayısı.
-          <div className="flex items-center gap-1.5">
+        {livePreviews.map((ref) => {
+          const identity = ref.participant.identity;
+          const silent = streamSilent(identity);
+          const watchers = watcherCountFor(identity);
+          const title = silent ? `${t('stream.badgeTitle')} — ${t('stream.silent')}` : t('stream.badgeTitle');
+          return (
             <button
+              key={identity}
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                if (watching) unwatch();
-                else watchScreen(identity);
+                watchScreen(identity);
               }}
-              aria-pressed={watching}
-              className={`flex items-center gap-1.5 rounded-md border px-2 py-1 font-display text-[10px] font-semibold uppercase tracking-[0.12em] shadow-[0_4px_14px_-4px_rgba(0,0,0,0.75)] transition-colors ${
-                watching
-                  ? 'border-lamp-500 bg-lamp-500 text-night-950'
-                  : 'border-lamp-500/80 bg-night-950/85 text-lamp-300 hover:bg-night-800'
-              }`}
-              title={streamSilent(identity) ? `${t('stream.badgeTitle')} — ${t('stream.silent')}` : t('stream.badgeTitle')}
+              aria-label={`${t('stream.previewWatch')} — ${nickFor(identity)}`}
+              title={title}
+              className="group overflow-hidden rounded-lg border border-night-700 bg-night-900 text-left shadow-[0_14px_40px_-12px_rgba(0,0,0,0.85)] transition-colors hover:border-lamp-500/70"
             >
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden />
-              {t('stream.badgeWatch')}
-              {streamSilent(identity) && <VolumeX size={11} aria-label={t('stream.silent')} />}
-            </button>
-            {watcherCountFor(identity) > 0 && (
-              <span
-                className="flex items-center gap-1 rounded-md border border-lamp-500/60 bg-night-950/85 px-1.5 py-1 font-mono text-[10px] font-semibold text-lamp-300 shadow-[0_4px_14px_-4px_rgba(0,0,0,0.75)]"
-                title={t('call.watchers', { n: watcherCountFor(identity) })}
-              >
-                <Eye size={11} aria-hidden />
-                {watcherCountFor(identity)}
+              {/* üst şerit: İZLE */}
+              <span className="flex items-center gap-2 border-b border-night-700 px-2.5 py-1.5">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-stamp-500" aria-hidden />
+                <span className="font-display text-[11px] font-semibold uppercase tracking-[0.16em] text-paper-50">
+                  {t('stream.previewWatch')}
+                </span>
+                {silent && <VolumeX size={11} className="shrink-0 text-stamp-400" aria-label={t('stream.silent')} />}
+                {watchers > 0 && (
+                  <span
+                    className="ml-auto flex items-center gap-1 font-mono text-[10px] font-semibold text-lamp-300"
+                    title={t('call.watchers', { n: watchers })}
+                  >
+                    <Eye size={11} aria-hidden />
+                    {watchers}
+                  </span>
+                )}
               </span>
-            )}
-          </div>
-        )}
+              {/* blurlu canlı önizleme: bulanık kenarlar taşmasın diye görüntü
+                  çerçeveden taşıp dış kap tarafından kırpılıyor */}
+              <span className="relative block aspect-video w-full overflow-hidden bg-night-950">
+                <span className="absolute -inset-6 block blur-lg transition-[filter] duration-200 group-hover:blur-md [&_video]:h-full [&_video]:w-full [&_video]:object-cover">
+                  <VideoTrack trackRef={ref} />
+                </span>
+                <span className="absolute inset-0 bg-night-950/35 transition-colors duration-200 group-hover:bg-night-950/10" />
+                <span className="absolute bottom-1.5 left-1.5 flex max-w-[calc(100%-0.75rem)] items-center gap-1.5 rounded-sm border border-brass-700/60 bg-night-950/85 px-2 py-0.5">
+                  <span className="truncate font-display text-xs font-semibold uppercase tracking-[0.1em] text-paper-50">
+                    {nickFor(identity)}
+                  </span>
+                  <span className="shrink-0 font-mono text-[9px] text-lamp-400">{t('call.nameScreen')}</span>
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
     );
-  };
 
   // yan yana düzende bir kameraya/avatara tıklamak o akışa odaklanıp odak
   // görünümüne döner — spotlight'i set etmek yetmez, side dalı odak dalından
@@ -764,11 +757,6 @@ export default function CallStage({
     spotCam(identity);
     setShareLayout('focus');
   };
-
-  // prompt açıkken peer paylaşımı durdurursa havada kalmasın
-  useEffect(() => {
-    if (joinPrompt && !shareByIdentity.has(joinPrompt)) setJoinPrompt(null);
-  }, [joinPrompt, shareByIdentity]);
 
   // KENDİ yayınım başlayınca büyük alanı yayın alsın — bayat spotlight (mesela
   // kamerası kapalı birine tıklayıp büyütülmüş odak) yayını şeritte küçülterek
@@ -888,7 +876,6 @@ export default function CallStage({
           <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
           <MuteBadge participant={p} isScreen={false} />
         </VideoFit>
-        {shareByIdentity.has(p.identity) && liveBadgeBtn(p.identity)}
       </SpeakingTile>
     ) : (
       <SpeakingTile
@@ -907,7 +894,6 @@ export default function CallStage({
           <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
           <MuteBadge participant={p} isScreen={false} />
         </VideoFit>
-        {shareByIdentity.has(p.identity) && liveBadgeBtn(p.identity)}
       </SpeakingTile>
     );
   };
@@ -1267,6 +1253,7 @@ export default function CallStage({
       <>
         {ctxMenu}
       {streamWindow}
+      {livePreviewPane()}
         {/* Dış çerçeve tüm alanı kaplar (koyu). 1-2 video YAN YANA eşit
             kutular halinde alanı DOLDURUR (flex-1, ortak yükseklik);
             video object-contain ile kendi oranında kalır, kırpılmaz.
@@ -1310,7 +1297,6 @@ export default function CallStage({
                     <MuteBadge participant={p} isScreen={false} />
                   </VideoFit>
                 )}
-                {shareByIdentity.has(p.identity) && liveBadgeBtn(p.identity)}
               </SpeakingTile>
             );
           })}
@@ -1323,6 +1309,7 @@ export default function CallStage({
     <>
       {ctxMenu}
       {streamWindow}
+      {livePreviewPane()}
       <div
         className="grid flex-1 auto-rows-fr content-center gap-3 overflow-y-auto p-1.5"
         style={{

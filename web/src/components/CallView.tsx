@@ -129,7 +129,9 @@ export default function CallView({
         <RoomContext.Provider value={room}>
           {/* video tüm alanı kaplar; kontrol paneli mutlak olarak en alta
               dock edilir, videonun üstüne binmez (Discord) */}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {/* relative: sahnedeki sağ üst canlı-önizleme penceresi başlık
+              çubuğunun değil video alanının köşesine yaslansın */}
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <CallStage dockH={DOCK_H} />
           </div>
           {callState.phase === 'ended' ? (

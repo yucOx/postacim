@@ -112,6 +112,7 @@ export default {
     join: 'join',
     decline: 'cancel',
     badgeWatch: 'live — watch',
+    previewWatch: 'watch',
     badgeTitle: 'join the stream',
     silent: 'silent stream',
     silentHint: "the stream has no audio — the sharer's browser produced no sound track (window share / Linux screen share)",

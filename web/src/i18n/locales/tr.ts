@@ -118,6 +118,7 @@ export default {
     join: 'katıl',
     decline: 'vazgeç',
     badgeWatch: 'canlı — izle',
+    previewWatch: 'izle',
     badgeTitle: 'yayına katıl',
     silent: 'sessiz yayın',
     silentHint: 'yayın ses içermiyor — paylaşan tarafın tarayıcısı ses track vermedi (pencere/Linux ekran paylaşımı)',

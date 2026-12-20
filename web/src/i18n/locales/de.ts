@@ -112,6 +112,7 @@ export default {
     join: 'beitreten',
     decline: 'abbrechen',
     badgeWatch: 'live — ansehen',
+    previewWatch: 'ansehen',
     badgeTitle: 'stream beitreten',
     silent: 'ohne ton',
     silentHint: 'der stream enthält kein audio — der browser des teilenden hat keine tonspur geliefert (fenster-freigabe / linux-bildschirm-freigabe)',
