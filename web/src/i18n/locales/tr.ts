@@ -61,7 +61,7 @@ export default {
     noiseFilterOff: 'gürültü engelleyici kapalı',
     noiseFilterFail: 'gürültü engelleyici kurulamadı — mikrofon filtresiz yayınlanıyor',
     audioWindowHint: 'pencere paylaşımında tarayıcı ses vermez — ses için sekme veya ekran paylaş',
-    audioLinuxHint: 'sistem sesi otomatik paylaşılır — sistemdeki TÜM sesler gider (diğer katılımcıların sesi dahil), kulaklık önerilir',
+    audioLinuxHint: 'sistem sesi otomatik paylaşılır — uygulamanın kendi arama sesi yayına girmez; oyun, müzik gibi diğer tüm sesler gider',
     audioLinuxNoSource: 'Linux\'ta tarayıcılar ekran/pencere sesini vermez — yalnız sekme sesi paylaşılabilir: sekmeyi seç ve "sekme sesini de paylaş" kutusunu işaretle. Ekran sesi için postacim masaüstü uygulaması gerekli',
     audioDesktopFail: 'sistem sesi yakalanamadı — ses sunucusuna (PipeWire/PulseAudio) erişilemedi',
     cancel: 'vazgeç',

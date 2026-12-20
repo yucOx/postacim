@@ -57,7 +57,7 @@ export default {
     noiseFilterOff: 'supresión de ruido desactivada',
     noiseFilterFail: 'el filtro de ruido no arrancó — el micrófono se publica sin filtrar',
     audioWindowHint: 'compartir una ventana no lleva audio — para sonido comparte pestaña o pantalla',
-    audioLinuxHint: 'el audio del sistema se comparte automáticamente — sale TODO el sonido del sistema (incluidos otros participantes) — auriculares recomendados',
+    audioLinuxHint: 'el audio del sistema se comparte automáticamente — el audio de la llamada de la propia app queda fuera del stream; todo lo demás (juegos, música) sale',
     audioLinuxNoSource: 'en Linux los navegadores no comparten el audio de pantalla/ventana — solo el de pestaña: elige una pestaña y marca «compartir también el audio de la pestaña». para el sonido de pantalla usa la app de escritorio de postacim',
     audioDesktopFail: 'no se pudo capturar el audio del sistema — servidor de audio (PipeWire/PulseAudio) inaccesible',
     cancel: 'cancelar',

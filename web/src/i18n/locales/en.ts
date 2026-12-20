@@ -53,7 +53,7 @@ export default {
     noiseFilterOff: 'noise suppression off',
     noiseFilterFail: 'noise filter could not start — microphone is published unfiltered',
     audioWindowHint: 'window shares carry no audio — share a tab or screen for sound',
-    audioLinuxHint: 'system audio is shared automatically — ALL system sound goes out (including other participants) — headphones recommended',
+    audioLinuxHint: 'system audio is shared automatically — the app’s own call audio is kept out of the stream; all other sound (games, music) goes out',
     audioLinuxNoSource: "on Linux, browsers share no screen/window audio — only tab audio: pick a tab and tick 'also share tab audio'. For screen sound use the postacim desktop app",
     audioDesktopFail: 'system audio could not be captured — audio server (PipeWire/PulseAudio) not reachable',
     cancel: 'cancel',

@@ -57,7 +57,7 @@ export default {
     noiseFilterOff: 'geräuschunterdrückung aus',
     noiseFilterFail: 'geräuschfilter startete nicht — mikrofon wird ungefiltert gesendet',
     audioWindowHint: 'fenster-freigabe überträgt keinen ton — für ton tab oder bildschirm teilen',
-    audioLinuxHint: 'der systemton wird automatisch geteilt — ALLE systemgeräusche gehen raus (auch andere teilnehmer) — kopfhörer empfohlen',
+    audioLinuxHint: 'der systemton wird automatisch geteilt — die eigenen anrufgeräusche der app gelangen nicht in den stream; alle anderen sounds (spiele, musik) schon',
     audioLinuxNoSource: 'unter Linux übertragen browser keinen bildschirm-/fenster-ton — nur tab-audio: tab wählen und \'tab-audio ebenfalls teilen\' anhaken. für bildschirm-ton die postacim-desktop-app nutzen',
     audioDesktopFail: 'systemton nicht erfassbar — audioserver (PipeWire/PulseAudio) nicht erreichbar',
     cancel: 'abbrechen',

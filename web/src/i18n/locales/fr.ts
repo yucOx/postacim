@@ -57,7 +57,7 @@ export default {
     noiseFilterOff: 'suppression du bruit désactivée',
     noiseFilterFail: 'le filtre de bruit n a pas démarré — le micro est publié sans filtre',
     audioWindowHint: 'le partage de fenêtre ne transporte pas de son — pour du son, partage un onglet ou l écran',
-    audioLinuxHint: "le son système est partagé automatiquement — TOUT l'audio système part (y compris les autres participants) — casque recommandé",
+    audioLinuxHint: "le son système est partagé automatiquement — l'audio de l'appel de l'app est exclu du stream ; tout le reste (jeux, musique) part",
     audioLinuxNoSource: 'sous Linux les navigateurs ne partagent pas le son écran/fenêtre — seul l audio d onglet : choisis un onglet et coche « partager aussi l audio de l onglet ». pour le son de l écran utilise l\'app bureau postacim',
     audioDesktopFail: 'son système non capturé — serveur audio (PipeWire/PulseAudio) injoignable',
     cancel: 'annuler',
