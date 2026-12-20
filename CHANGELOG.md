@@ -6,6 +6,8 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.8] — 2026-12-21
+
 ### Eklenen
 
 - **Canlı yayın önizlemesi**: izlenmeyen yayın artık yayıncının döşemesinin
