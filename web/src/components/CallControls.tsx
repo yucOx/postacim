@@ -209,8 +209,8 @@ export default function CallControls({
           type="button"
           onClick={toggleDeafen}
           className={round(!deafened, deafened)}
-          title={deafened ? t('stream.unmute') : t('stream.mute')}
-          aria-label={deafened ? t('stream.unmute') : t('stream.mute')}
+          title={deafened ? t('call.undeafen') : t('call.deafen')}
+          aria-label={deafened ? t('call.undeafen') : t('call.deafen')}
           aria-pressed={!deafened}
         >
           {deafened || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}

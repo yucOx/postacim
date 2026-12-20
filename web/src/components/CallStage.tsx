@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ParticipantTile, useParticipants, useTracks, AudioTrack, useIsMuted } from '@livekit/components-react';
+import { ParticipantTile, useParticipants, useTracks, useIsMuted } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
 import type { TrackReference } from '@livekit/components-react';
@@ -14,122 +14,7 @@ import Avatar from './Avatar';
 import StreamWindow from './StreamWindow';
 import ParticipantMenu from './ParticipantMenu';
 import { hasOpenModal } from './Modal';
-
-/** Remote mic audio — invisible <audio> elements. Without this nothing in the
- *  app attaches RemoteAudioTracks (stage tiles are video-only), so peers would
- *  publish fine but nobody would hear them. Local mic is never attached (echo). */
-function RemoteAudio(): React.ReactNode {
-  const tracks = useTracks([Track.Source.Microphone], { onlySubscribed: true });
-  const volume = useVoiceStore((s) => s.volume);
-  const deafened = useVoiceStore((s) => s.deafened);
-  // kişi bazlı kısma/susturma (sağ tık menüsünden ayarlanır); kayıt yoksa
-  // ana seviye uygulanır
-  const userVolumes = useVoiceStore((s) => s.userVolumes);
-  const userMuted = useVoiceStore((s) => s.userMuted);
-  return (
-    <>
-      {tracks
-        .filter((t) => !t.participant.isLocal)
-        .map((t) => {
-          const id = t.participant.identity;
-          const level = userVolumes[id] ?? volume;
-          const muted = deafened || !!userMuted[id];
-          return (
-            <AudioTrack
-              key={id}
-              trackRef={t}
-              volume={muted ? 0 : level}
-              muted={muted}
-              className="hidden"
-            />
-          );
-        })}
-    </>
-  );
-}
-
-/** Remote screen-share audio — attached invisibly; the viewer's volume/mute
- *  controls drive the gain. Only shares the viewer is actually WATCHING are
- *  attached (unwatched live tiles stay silent). Local share audio is never
- *  attached (echo). */
-function ShareAudio({ volume, muted, activeIds }: { volume: number; muted: boolean; activeIds: string[] }): React.ReactNode {
-  // onlySubscribed: true — izlenmeyen yayınların sesi subscribe edilmez
-  // (bandwidth/CPU israfı). Pencere açıldığında ParticipantTile yayın
-  // videosunu render eder → LiveKit o kaynağa abone olur; ScreenShareAudio
-  // da aynı yayıncının track'i olduğu için aynı anda abone olur.
-  const tracks = useTracks([Track.Source.ScreenShareAudio], { onlySubscribed: true });
-  const masterVol = useVoiceStore((s) => s.volume);
-  const deafened = useVoiceStore((s) => s.deafened);
-  const vol = deafened || muted ? 0 : masterVol * volume;
-
-  // teşhis: yayın sesinin gelip gelmediğini konsola doğrudur (gelen mesaj
-  // yoksa sorun gönderimde, kayıt varsa alıcı tarafta)
-  useEffect(() => {
-    console.debug(
-      '[share-audio] track sayısı:',
-      tracks.length,
-      '| izlenen:',
-      activeIds,
-      '| muted:',
-      muted,
-      '| ses:',
-      vol,
-    );
-  }, [tracks, activeIds, muted, deafened, vol]);
-
-  return (
-    <>
-      {tracks
-        .filter((t) => !t.participant.isLocal && activeIds.includes(t.participant.identity))
-        .map((t) => (
-          <StreamAudioEl
-            key={t.participant.identity}
-            trackRef={t}
-            volume={Math.max(0, Math.min(1, vol))}
-            muted={deafened || muted}
-          />
-        ))}
-    </>
-  );
-}
-
-/** yayın ses elementi — LiveKit'in AudioTrack/gain zincirini BYPASS eder:
- *  track'i doğrudan gizli bir <audio>'ya bağlar, sesi element.volume ile
- *  verir. LiveKit setVolume'ü WebAudio gain düğümü üzerinden dolambaçlı ve
- *  bazı kurulumlarda etkisizdi; element.volume DOM garantili çalışır. */
-function StreamAudioEl({
-  trackRef,
-  volume,
-  muted,
-}: {
-  trackRef: TrackReference;
-  volume: number;
-  muted: boolean;
-}): React.ReactNode {
-  const ref = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const track =
-      trackRef.publication?.track ??
-      trackRef.participant.getTrackPublication(Track.Source.ScreenShareAudio)?.audioTrack;
-    if (!track) return;
-    el.srcObject = new MediaStream([track.mediaStreamTrack]);
-    void el.play().catch(() => {
-      // autoplay — izleme bir tıkla başlar, gesture vardır; olmazsa toast/hint var
-    });
-    return () => {
-      el.srcObject = null;
-    };
-  }, [trackRef]);
-  useEffect(() => {
-    if (ref.current) ref.current.volume = volume;
-  }, [volume]);
-  useEffect(() => {
-    if (ref.current) ref.current.muted = muted;
-  }, [muted]);
-  return <audio ref={ref} autoPlay className="hidden" />;
-}
+import { audibleShareIds } from '../lib/callAudio';
 
 function MuteBadgeInner({ participant }: { participant: Participant }): React.ReactNode {
   const { t } = useT();
@@ -741,10 +626,18 @@ export default function CallStage({
     stageMemory.streamWindowId = v;
     setStreamWindowIdRaw(v);
   };
-  const attachedShareAudioIds = useMemo(() => {
-    const id = streamWindowId ?? watchedScreenId;
-    return id ? [id] : [];
-  }, [watchedScreenId, streamWindowId]);
+  const attachedShareAudioIds = useMemo(
+    () => audibleShareIds(streamWindowId, watchedScreenId),
+    [watchedScreenId, streamWindowId],
+  );
+  // Sahnenin kendi ses oynatıcısı YOK — uzak sesi Shell'deki tek oynatıcı
+  // (GlobalCallAudio) çalar; hangi yayın dinleniyor buradan bildirilir.
+  // Temizlikte sıfırlanmaz: sahne sökülünce (aramayı küçültme) son değer
+  // kalır, PiP'de izlenen yayının sesi kesilmez. Oda kapanınca store sıfırlar.
+  const setActiveShareIds = useVoiceStore((s) => s.setActiveShareIds);
+  useEffect(() => {
+    setActiveShareIds(attachedShareAudioIds);
+  }, [attachedShareAudioIds, setActiveShareIds]);
   // Yayıncı yayınını durdurursa açık pencere havada kalmasın
   useEffect(() => {
     if (streamWindowId && !screens.some((t) => t.participant.identity === streamWindowId)) {
@@ -963,7 +856,6 @@ export default function CallStage({
       <>
         {ctxMenu}
       {streamWindow}
-        <RemoteAudio />
         {emptyLabel ? (
           <div className="flex flex-1 items-center justify-center text-sm text-paper-500">{emptyLabel}</div>
         ) : (
@@ -1057,6 +949,79 @@ export default function CallStage({
     </button>
   );
 
+  // uzak yayın kontrol şeridi — odak modundaki büyük yayınla YAN YANA moddaki
+  // izlenen yayında aynı: (1) pencerede aç + izlemeyi bırak, (2) ses kapsülü.
+  // Yan yana düzende bunlar yoktu: yayın dinleniyordu ama sesi kısılamıyor,
+  // izleme bırakılamıyordu.
+  const popoutAndLeave = (identity: string): React.ReactNode => (
+    <>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          // Discord "popout": sahne kalır, yayın üstte ayrı pencerede de açılır
+          setStreamWindowId(identity);
+        }}
+        className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-xs text-paper-300 transition-colors hover:text-paper-100"
+        title={t('stream.popoutTitle')}
+        aria-label={t('stream.popoutTitle')}
+      >
+        <PictureInPicture2 size={12} />
+      </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          unwatch();
+        }}
+        className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-xs font-semibold text-paper-300 transition-colors hover:text-paper-100"
+        title={t('stream.leaveStream')}
+      >
+        {t('stream.leaveStreamBtn')}
+      </button>
+    </>
+  );
+  const volumeCapsule = (): React.ReactNode => (
+    // Discord tarzı ses kapsülü: yuvarlak sessize-al düğmesi +
+    // ince özel kaydırıcı (accent-lamp yerine .vol-range)
+    <div className="flex items-center gap-1.5 rounded-full border border-night-700/70 bg-night-950/80 py-1 pl-1.5 pr-2.5 backdrop-blur-sm">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleShareMuted();
+        }}
+        className={`rounded-full p-1 transition-colors ${
+          shareMuted || shareVolume === 0
+            ? 'bg-stamp-100 text-stamp-400 hover:text-stamp-400'
+            : 'text-paper-300 hover:bg-night-800 hover:text-lamp-400'
+        }`}
+        title={shareMuted ? t('stream.unmute') : t('stream.mute')}
+        aria-label={shareMuted ? t('stream.unmute') : t('stream.mute')}
+        aria-pressed={shareMuted}
+      >
+        {shareMuted || shareVolume === 0 ? <VolumeX size={13} /> : <Volume2 size={13} />}
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        value={shareMuted ? 0 : Math.round(shareVolume * 100)}
+        onClick={(e) => e.stopPropagation()}
+        onChange={(e) => {
+          setShareVolume(Number(e.target.value) / 100);
+          if (shareMuted) toggleShareMuted();
+        }}
+        // dolu kısım lamba, kalan kısım koyu — Discord slider görünümü
+        style={{
+          background: `linear-gradient(to right, var(--color-lamp-400) ${shareMuted ? 0 : Math.round(shareVolume * 100)}%, var(--color-night-700) ${shareMuted ? 0 : Math.round(shareVolume * 100)}%)`,
+        }}
+        className="vol-range w-24"
+        aria-label={t('stream.volLabel')}
+      />
+    </div>
+  );
+
   // varsayılan odak: yalnız kendi yayınım — başkasının yayını izleyiciye
   // dayatılmaz, canlı döşemesi olarak izlemesi için bekler (Discord akışı).
   // Kullanıcı odaktan açıkça çıktıysa (suppressAutoFocus) kendi yayını bile
@@ -1114,17 +1079,22 @@ export default function CallStage({
       );
     };
     const videoIds = new Set(allVideos.map((v) => v.identity));
+    // yan yana düzende İZLENEN uzak yayın (spotlight'taki) — sesi de o çıkar
+    const watchedSide =
+      allVideos.find((v) => v.isScreen && !v.trackRef.participant.isLocal && v.key === spotlight) ?? null;
     return (
       <>
         {ctxMenu}
       {streamWindow}
-        <RemoteAudio />
-        <ShareAudio
-          volume={shareVolume}
-          muted={shareMuted}
-          activeIds={attachedShareAudioIds}
-        />
-        <div className="flex min-h-0 flex-1 gap-2 p-1.5" style={{ paddingBottom: dockH + 6 }}>
+        <div className="relative flex min-h-0 flex-1 gap-2 p-1.5" style={{ paddingBottom: dockH + 6 }}>
+          {/* şerit bölmenin İÇİNDE değil: dar bölmede (telefonda 3+ yan yana)
+              taşıp kırpılıyordu — sahne köşesine, yayının sütunun üstüne */}
+          {watchedSide && (
+            <div className="absolute left-3.5 top-3.5 z-10 flex items-center gap-1.5">
+              {popoutAndLeave(watchedSide.identity)}
+              {volumeCapsule()}
+            </div>
+          )}
           {allVideos.map(paneFor)}
           {participants
             .filter((p) => !videoIds.has(p.identity))
@@ -1231,15 +1201,6 @@ export default function CallStage({
       <>
         {ctxMenu}
       {streamWindow}
-        <RemoteAudio />
-        <ShareAudio
-          volume={shareVolume}
-          muted={shareMuted}
-          // odak kamerada olsa bile YAYIN sesi duyulur (Discord): ses kaynağı
-          // ayrı bir track, hangi kutuya baktığımızla ilgisi yok. Her zaman
-          // EN FAZLA bir yayın (pencere > izlenen) — Discord kuralı.
-          activeIds={attachedShareAudioIds}
-        />
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-1.5" style={{ paddingBottom: dockH + 6 }}>
           <div className="flex min-h-0 min-w-0 flex-1">
             {focusedVideo ? (
@@ -1261,74 +1222,8 @@ export default function CallStage({
                 overlay={
                   <div className="absolute left-2 top-2 z-10 flex items-center gap-1.5">
                     {focusedVideo.isScreen && focusedVideo.trackRef.participant.isLocal && stopBtn(false)}
-                    {focusedVideo.isScreen && !focusedVideo.trackRef.participant.isLocal && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            // Discord "popout": sahne kalır, yayın üstte ayrı pencerede de açılır
-                            setStreamWindowId(focusedVideo.identity);
-                          }}
-                          className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-xs text-paper-300 transition-colors hover:text-paper-100"
-                          title={t('stream.popoutTitle')}
-                          aria-label={t('stream.popoutTitle')}
-                        >
-                          <PictureInPicture2 size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            unwatch();
-                          }}
-                          className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-xs font-semibold text-paper-300 transition-colors hover:text-paper-100"
-                          title={t('stream.leaveStream')}
-                        >
-                          {t('stream.leaveStreamBtn')}
-                        </button>
-                      </>
-                    )}
-                    {!focusedVideo.trackRef.participant.isLocal && (
-                      // Discord tarzı ses kapsülü: yuvarlak sessize-al düğmesi +
-                      // ince özel kaydırıcı (accent-lamp yerine .vol-range)
-                      <div className="flex items-center gap-1.5 rounded-full border border-night-700/70 bg-night-950/80 py-1 pl-1.5 pr-2.5 backdrop-blur-sm">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleShareMuted();
-                          }}
-                          className={`rounded-full p-1 transition-colors ${
-                            shareMuted || shareVolume === 0
-                              ? 'bg-stamp-100 text-stamp-400 hover:text-stamp-400'
-                              : 'text-paper-300 hover:bg-night-800 hover:text-lamp-400'
-                          }`}
-                          title={shareMuted ? t('stream.unmute') : t('stream.mute')}
-                          aria-label={shareMuted ? t('stream.unmute') : t('stream.mute')}
-                          aria-pressed={shareMuted}
-                        >
-                          {shareMuted || shareVolume === 0 ? <VolumeX size={13} /> : <Volume2 size={13} />}
-                        </button>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          value={shareMuted ? 0 : Math.round(shareVolume * 100)}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={(e) => {
-                            setShareVolume(Number(e.target.value) / 100);
-                            if (shareMuted) toggleShareMuted();
-                          }}
-                          // dolu kısım lamba, kalan kısım koyu — Discord slider görünümü
-                          style={{
-                            background: `linear-gradient(to right, var(--color-lamp-400) ${shareMuted ? 0 : Math.round(shareVolume * 100)}%, var(--color-night-700) ${shareMuted ? 0 : Math.round(shareVolume * 100)}%)`,
-                          }}
-                          className="vol-range w-24"
-                          aria-label={t('stream.volLabel')}
-                        />
-                      </div>
-                    )}
+                    {focusedVideo.isScreen && !focusedVideo.trackRef.participant.isLocal && popoutAndLeave(focusedVideo.identity)}
+                    {!focusedVideo.trackRef.participant.isLocal && volumeCapsule()}
                   </div>
                 }
               />
@@ -1372,7 +1267,6 @@ export default function CallStage({
       <>
         {ctxMenu}
       {streamWindow}
-        <RemoteAudio />
         {/* Dış çerçeve tüm alanı kaplar (koyu). 1-2 video YAN YANA eşit
             kutular halinde alanı DOLDURUR (flex-1, ortak yükseklik);
             video object-contain ile kendi oranında kalır, kırpılmaz.
@@ -1429,7 +1323,6 @@ export default function CallStage({
     <>
       {ctxMenu}
       {streamWindow}
-      <RemoteAudio />
       <div
         className="grid flex-1 auto-rows-fr content-center gap-3 overflow-y-auto p-1.5"
         style={{

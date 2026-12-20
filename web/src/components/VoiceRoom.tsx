@@ -19,6 +19,8 @@ export default function VoiceRoom({ channelId, channelName }: { channelId: strin
   const join = useVoiceStore((s) => s.join);
   // görüntülenen video oranı — kutu buna göre boyutlanır
   const leave = useVoiceStore((s) => s.leave);
+  // DM araması sürüyor mu (zil çalıyor / kabul ediliyor / konuşuyor)
+  const dmBusy = useVoiceStore((s) => s.isDmCall || s.callState?.phase === 'incoming');
   const needsRekey = useAppStore(
     (s) =>
       !!s.communities
@@ -29,11 +31,19 @@ export default function VoiceRoom({ channelId, channelName }: { channelId: strin
   // auto-join covers landing on the room (sidebar click already joins
   // explicitly; this catches F5/route-restore) — but never the room the user
   // just manually left; the sidebar's explicit join clears leftChannelId.
+  //
+  // DM araması sürerken de OTOMATİK katılMA: ses kanalı sayfası açıkken
+  // gelen aramayı kabul edince acceptIncoming mevcut odayı söküyor, bu etki
+  // de odayı hemen geri bağlıyordu — aramayı kabul eden taraf yine ses
+  // odasında bitiyor, arayan karşıda boş odada kalıyordu.
   useEffect(() => {
-    if (!needsRekey && joined !== channelId && leftChannelId !== channelId) {
+    if (!dmBusy && !needsRekey && joined !== channelId && leftChannelId !== channelId) {
       void join(channelId).catch(() => {});
     }
-  }, [channelId, joined, leftChannelId, join, needsRekey]);
+  }, [channelId, joined, leftChannelId, join, needsRekey, dmBusy]);
+
+  const inRoom = joined === channelId;
+  const left = !inRoom && leftChannelId === channelId;
 
   return (
     // Oda başlığı + sabit kutu. DM aramasıyla aynı mantık: kutu ortalanır,
@@ -54,8 +64,19 @@ export default function VoiceRoom({ channelId, channelName }: { channelId: strin
         </div>
       )}
       {error && <div className="border-b border-stamp-500/50 bg-stamp-100 px-4 py-2 text-sm text-stamp-400">{error}</div>}
-      {!room ? (
-        <div className="flex flex-1 items-center justify-center text-sm text-paper-500">{t('call.roomConnecting')}</div>
+      {!room || !inRoom ? (
+        // elle çıkıldı: "bağlanılıyor" DEĞİL — o yazı aramanın yeniden
+        // başladığını gösteriyordu. Geri dönüş tek tıkla, ama isteğe bağlı
+        left ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-paper-500">
+            <span>{t('call.roomLeft')}</span>
+            <button type="button" onClick={() => void join(channelId).catch(() => {})} className="btn-lamp">
+              {t('call.roomJoin')}
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-1 items-center justify-center text-sm text-paper-500">{t('call.roomConnecting')}</div>
+        )
       ) : (
         // video tüm alanı kaplar, kontrol paneli mutlak olarak en alta
         // dock edilir (DM aramasıyla aynı)

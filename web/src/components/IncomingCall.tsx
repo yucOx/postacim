@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Phone, X } from 'lucide-react';
 import { useVoiceStore } from '../state/voiceStore';
+import { useAppStore } from '../state/appStore';
 import { useT } from '../i18n/I18nProvider';
 import { toast } from './Toast';
 import { PigeonMark } from './Brand';
@@ -80,11 +81,15 @@ export default function IncomingCall(): React.ReactNode {
           </button>
           <button
             data-accept
-            onClick={() =>
+            onClick={() => {
+              // kabul edilen aramanın ekranına geç: ses kanalı sayfası açıkken
+              // kabul edilirse o sayfa yerinde kalıyordu (ayrıca VoiceRoom'un
+              // otomatik katılış yarışına kapı açıyordu)
+              useAppStore.getState().openDmChat(callState.channelId);
               // hata yutulmasın: kabul başarısızsa zil durur, ekranda ipucu yok
               // — kullanıcıya toast ile haber ver
               void acceptIncoming().catch(() => toast.error(t('incoming.acceptFailed')))
-            }
+            }}
             className="flex h-12 w-12 items-center justify-center rounded-full bg-lamp-500 text-night-950 transition-colors hover:bg-lamp-400"
             title={t('incoming.accept')}
             aria-label={t('incoming.acceptAria')}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RoomContext, AudioTrack, useTracks } from '@livekit/components-react';
+import type { TrackReference } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import { Bell, LogOut, Menu, Settings as SettingsIcon } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
@@ -36,25 +37,99 @@ import { hasOpenModal } from './Modal';
 import { useVoiceStore } from '../state/voiceStore';
 import { useSecurityStore } from '../state/securityStore';
 import { readRoute } from '../router';
+import { shareGain } from '../lib/callAudio';
 
+/** Uzak sesin TEK oynatıcısı — Shell seviyesinde yaşar: CallStage arama
+ *  küçültülünce sökülür, ses kesilmesin diye. CallStage'in içinde ikinci bir
+ *  oynatıcı AÇILMAZ: aynı track iki elemandan çalınca yayın sesi düğmesi/
+ *  kaydırıcısı yalnız birini kısıyordu, diğeri ana seviyede çalmaya devam
+ *  ediyordu ("yayın sesi kapatılmıyor", izlenmeyen yayının sesi geliyordu).
+ *  Remote mic audio — invisible <audio> elements. Without this nothing in the
+ *  app attaches RemoteAudioTracks (stage tiles are video-only). Local tracks
+ *  are never attached (echo). */
 function GlobalCallAudio(): React.ReactNode {
-  const tracks = useTracks([Track.Source.Microphone, Track.Source.ScreenShareAudio], { onlySubscribed: true });
+  const micTracks = useTracks([Track.Source.Microphone], { onlySubscribed: true });
+  const shareTracks = useTracks([Track.Source.ScreenShareAudio], { onlySubscribed: true });
   const volume = useVoiceStore((s) => s.volume);
   const deafened = useVoiceStore((s) => s.deafened);
+  // kişi bazlı kısma/susturma (sağ tık menüsünden ayarlanır); kayıt yoksa
+  // ana seviye uygulanır
+  const userVolumes = useVoiceStore((s) => s.userVolumes);
+  const userMuted = useVoiceStore((s) => s.userMuted);
+  const shareVolume = useVoiceStore((s) => s.shareVolume);
+  const shareMuted = useVoiceStore((s) => s.shareMuted);
+  // yalnız İZLENEN yayınların sesi bağlanır — izlenmeyen yayın sessiz
+  // (CallStage bildirir: ayrı yayın penceresi > spotlight'taki yayın)
+  const activeShareIds = useVoiceStore((s) => s.activeShareIds);
+  const shareVol = shareGain({ deafened, muted: shareMuted, master: volume, level: shareVolume });
   return (
     <div style={{ display: 'none' }}>
-      {tracks
+      {micTracks
         .filter((t) => !t.participant.isLocal)
+        .map((t) => {
+          const id = t.participant.identity;
+          const muted = deafened || !!userMuted[id];
+          return (
+            <AudioTrack
+              key={id}
+              trackRef={t}
+              volume={muted ? 0 : (userVolumes[id] ?? volume)}
+              muted={muted}
+            />
+          );
+        })}
+      {shareTracks
+        .filter((t) => !t.participant.isLocal && activeShareIds.includes(t.participant.identity))
         .map((t) => (
-          <AudioTrack
-            key={t.participant.identity + '-' + t.source}
+          <StreamAudioEl
+            key={t.participant.identity}
             trackRef={t}
-            volume={deafened ? 0 : volume}
-            muted={deafened}
+            volume={shareVol}
+            muted={deafened || shareMuted}
           />
         ))}
     </div>
   );
+}
+
+/** yayın ses elementi — LiveKit'in AudioTrack/gain zincirini BYPASS eder:
+ *  track'i doğrudan gizli bir <audio>'ya bağlar, sesi element.volume ile
+ *  verir. LiveKit setVolume'ü WebAudio gain düğümü üzerinden dolambaçlı ve
+ *  bazı kurulumlarda etkisizdi; element.volume DOM garantili çalışır. */
+function StreamAudioEl({
+  trackRef,
+  volume,
+  muted,
+}: {
+  trackRef: TrackReference;
+  volume: number;
+  muted: boolean;
+}): React.ReactNode {
+  const ref = useRef<HTMLAudioElement>(null);
+  // bağımlılık trackRef NESNESİ değil track'in kendisi: useTracks her odada
+  // track olayında yeni referans nesneleri üretir — nesneye bağlı etki tek
+  // yayın sesi yoluyken sesi her seferinde koparıp yeniden bağlıyordu
+  const track =
+    trackRef.publication?.track ??
+    trackRef.participant.getTrackPublication(Track.Source.ScreenShareAudio)?.audioTrack;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !track) return;
+    el.srcObject = new MediaStream([track.mediaStreamTrack]);
+    void el.play().catch(() => {
+      // autoplay — izleme bir tıkla başlar, gesture vardır; olmazsa toast/hint var
+    });
+    return () => {
+      el.srcObject = null;
+    };
+  }, [track]);
+  useEffect(() => {
+    if (ref.current) ref.current.volume = volume;
+  }, [volume]);
+  useEffect(() => {
+    if (ref.current) ref.current.muted = muted;
+  }, [muted]);
+  return <audio ref={ref} autoPlay className="hidden" />;
 }
 
 export default function Shell() {

@@ -235,16 +235,23 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
                   >
                     <button
                       onClick={() => {
+                        const v = useVoiceStore.getState();
+                        // canlı DM aramasını sessizce öldürme — tek oda modeli
+                        // gereği join teardownAll yapar; kullanıcıya sor.
+                        // Önce SOR, onaylanınca git: odaya LANDING bile VoiceRoom'un
+                        // otomatik katılışını tetikliyor, "vazgeç"e basılsa bile
+                        // arama çoktan düşmüştü
+                        if (
+                          joinedVoice !== c.id &&
+                          v.isDmCall &&
+                          (!!v.room || v.callState?.phase === 'active' || v.callState?.phase === 'ringing')
+                        ) {
+                          setJoinConfirm(c.id);
+                          return;
+                        }
                         pick(c.id);
                         if (joinedVoice !== c.id) {
-                          // canlı DM aramasını sessizce öldürme — tek oda modeli
-                          // gereği join teardownAll yapar; kullanıcıya sor
-                          const v = useVoiceStore.getState();
-                          if (v.isDmCall && (!!v.room || v.callState?.phase === 'active' || v.callState?.phase === 'ringing')) {
-                            setJoinConfirm(c.id);
-                          } else {
-                            void useVoiceStore.getState().join(c.id).catch(() => {});
-                          }
+                          void useVoiceStore.getState().join(c.id).catch(() => {});
                         }
                       }}
                       className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
@@ -342,6 +349,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           onConfirm={() => {
             const id = joinConfirm;
             setJoinConfirm(null);
+            pick(id);
             toast.info(t('nav.callEndedByJoin'));
             void useVoiceStore.getState().join(id).catch(() => {});
           }}

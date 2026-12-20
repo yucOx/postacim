@@ -241,8 +241,17 @@ export function PiPStage({ expanded, className }: { expanded?: boolean; classNam
   const joinedVoiceChannel = useVoiceStore((s) => s.joinedChannelId);
   const peerId = (isDmCall ? callState?.channelId : joinedVoiceChannel) ?? '';
 
+  // izlenmeyen yayın PiP'de gösterilmez: ana sahne de göstermez ve sesi
+  // bağlanmaz (uzak sesi tek oynatıcı çalar, yalnız izlenen yayına) —
+  // sessiz bir yayın önizlemesi kalmasın
+  const activeShareIds = useVoiceStore((s) => s.activeShareIds);
   // 1. Ana görünüm: Konuşan katılımcı varsa onun kamerası, yoksa ekran paylaşımı -> kamera -> avatar
-  const remoteTracks = tracks.filter((t) => !t.participant.isLocal && !(t.publication?.isMuted ?? false));
+  const remoteTracks = tracks.filter(
+    (t) =>
+      !t.participant.isLocal &&
+      !(t.publication?.isMuted ?? false) &&
+      (t.source !== Track.Source.ScreenShare || activeShareIds.includes(t.participant.identity)),
+  );
   const activeRemoteSpeaker = speaking.find((p) => !p.isLocal);
   const speakerTrack = activeRemoteSpeaker
     ? remoteTracks.find((t) => t.participant.identity === activeRemoteSpeaker.identity)
@@ -345,8 +354,8 @@ export function PiPControls({ onEnd }: { onEnd: () => void }): React.ReactNode {
         type="button"
         onClick={toggleDeafen}
         className={btnClass(!deafened, deafened)}
-        title={deafened ? t('stream.unmute') : t('stream.mute')}
-        aria-label={deafened ? t('stream.unmute') : t('stream.mute')}
+        title={deafened ? t('call.undeafen') : t('call.deafen')}
+        aria-label={deafened ? t('call.undeafen') : t('call.deafen')}
       >
         {deafened || volume === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
       </button>

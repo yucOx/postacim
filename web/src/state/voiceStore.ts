@@ -114,6 +114,12 @@ interface VoiceState {
    *  spotlight'ı VEYA StreamWindow açılınca/kapanınca çağrılır; yayıncının
    *  CANLI rozetindeki izleyici sayacını besler */
   setWatching: (streamer: string, on: boolean) => void;
+  /** dinlenen yayınlar (LiveKit identity) — CallStage yazar (ayrı yayın
+   *  penceresi > spotlight'taki yayın), Shell'deki tek ses oynatıcı okur:
+   *  yayın sesi yalnız bu yayınlara bağlanır. Sahne sökülünce (küçültme)
+   *  son değer kalır — PiP'de izlenen yayın dinlenmeye devam eder. */
+  activeShareIds: string[];
+  setActiveShareIds: (ids: string[]) => void;
   join: (channelId: string) => Promise<void>;
   leave: () => Promise<void>;
   toggleMic: () => Promise<void>;
@@ -662,6 +668,14 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     if (st.joinedChannelId && !st.isDmCall) {
       wsSend({ type: 'voice_state', channel_id: st.joinedChannelId, state: 'left' });
     }
+    // canlı DM araması da bitiyor (başka odaya geçiş, Shell'den çıkış):
+    // karşı tarafa bildir — yoksa "aramayı bitir ve katıl" onayında yalnız
+    // bizim oda kapanıyor, karşı taraf tek başına "görüşme sürüyor"
+    // ekranında asılı kalıyordu. 'incoming' hariç: bu sökülme onu kabul etme
+    // yoludur, kabul edilen aramayı iptal etmez
+    if (st.isDmCall && st.callState && st.callState.phase !== 'incoming') {
+      wsSend({ type: 'call:cancel', channel_id: st.callState.channelId });
+    }
     cleanup(st.room);
     set({
       room: null,
@@ -721,6 +735,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   pipPos: loadPipPos(),
   pipPinned: loadPipPinned(),
   popoutOpen: false,
+  activeShareIds: [],
 
   setQuality: (q) => {
     try {
@@ -742,6 +757,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     if (!channelId || !st.room) return;
     wsSend({ type: 'stream_watch', channel_id: channelId, streamer, on });
   },
+  setActiveShareIds: (ids) => set({ activeShareIds: ids }),
   setPopoutOpen: (v) => set({ popoutOpen: v }),
   setPipPos: (p) => {
     try {
@@ -1600,7 +1616,7 @@ if (typeof document !== 'undefined') {
       applyPttJoinDefault(s.room);
     } else if (!s.room && prev.room) {
       stopKeepalive();
-      useVoiceStore.setState({ camPausedByHide: false, attested: {}, pttActive: false });
+      useVoiceStore.setState({ camPausedByHide: false, attested: {}, pttActive: false, activeShareIds: [] });
     }
   });
   // DM arama presence ("X aramada"): oda canlıyken duyuru tek noktadan —
