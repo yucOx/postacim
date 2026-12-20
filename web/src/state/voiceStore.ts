@@ -603,7 +603,13 @@ async function captureSystemAudioFallback(room: Room): Promise<boolean> {
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         deviceId: { exact: input.deviceId },
-        echoCancellation: false,
+        // YANKI ENGELLEME: monitör kaynağı uygulamanın KENDİ çaldığı arama
+        // sesini de taşıyor — izleyici, yayından kendi sesini geri duyuyordu.
+        // Tarayıcının yankı engelleyicisi referans olarak "bu tarayıcının
+        // çaldığını" alır: uygulamanın sesini çıkarır, başka programların
+        // sesini (oyun/müzik) olduğu gibi geçirir. Gürültü engelleme ve otomatik
+        // kazanç kapalı kalır — yayın sesine dokunmasınlar
+        echoCancellation: true,
         noiseSuppression: false,
         autoGainControl: false,
         channelCount: { ideal: 2 },
