@@ -129,6 +129,8 @@ export default {
     windowTitle: 'stream — {name}',
     windowClose: 'stream-fenster schließen',
     windowWatchers: '{n} schauen zu',
+    watchersTitle: 'Zuschauer ({n})',
+    watchersEmpty: 'noch schaut niemand zu',
   },
   // Mikrofon / Kamera / Lautsprecher
   devices: {

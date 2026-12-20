@@ -6,6 +6,28 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+### Eklenen
+
+- **Canlı yayın önizlemesi**: izlenmeyen yayın artık yayıncının döşemesinin
+  üstüne "CANLI — İZLE" rozeti basmıyor; ekranın sağ üstünde ayrı bir küçük
+  pencere açılıyor — üstünde "İZLE", altında yayın görüntüsünün bulanık canlı
+  önizlemesi ve yayıncının adı. Tık: yayın büyür; "izlemeyi bırak" ile pencere
+  geri gelir. (Odak / yan yana düzende izlenmeyen yayın zaten altta küçük
+  göründüğünden orada ayrı pencere açılmaz.) Bulanık önizleme gerçek canlı
+  görüntü: izlenmeyen yayın için artık düşük çözünürlüklü video akışı geliyor
+- **Yayın izleyicileri**: yayın üstünde göz ikonu + kaç kişi izliyor; tıklayınca
+  kimlerin izlediği listesi (kendin "sen" olarak işaretli). Yayıncı kendi
+  yayınında, izleyiciler izledikleri yayında ve ayrı yayın penceresinde görür.
+  Sayı izleyen herkesi içerir. DM aramalarında da çalışır (sunucu artık DM
+  aramasında da `stream_watch` sinyalini aramanın iki tarafına iletiyor; yeni
+  aramada bayat izleyici durumu kapanır)
+
+### Düzeltilen
+
+- **Yayıncı kendi büyük yayınında "paylaşımı durdur" düğmesini göremiyordu**:
+  düğme odak şeridinin dışına taşıp ekran kenarında kırpılıyordu. Artık
+  yayın sol üst köşesinde duruyor
+
 ## [v1.2.7] — 2026-12-20
 
 ### Eklenen

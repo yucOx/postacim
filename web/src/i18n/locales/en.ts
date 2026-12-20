@@ -129,6 +129,8 @@ export default {
     windowTitle: 'stream — {name}',
     windowClose: 'close stream window',
     windowWatchers: '{n} watching',
+    watchersTitle: 'viewers ({n})',
+    watchersEmpty: 'nobody is watching yet',
   },
   // microphone / camera / speaker selection
   devices: {

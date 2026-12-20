@@ -129,6 +129,8 @@ export default {
     windowTitle: 'transmisión — {name}',
     windowClose: 'cerrar ventana de transmisión',
     windowWatchers: '{n} mirando',
+    watchersTitle: 'espectadores ({n})',
+    watchersEmpty: 'nadie está mirando todavía',
   },
   // micrófono / cámara / altavoz
   devices: {

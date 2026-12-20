@@ -135,6 +135,8 @@ export default {
     windowTitle: 'yayın — {name}',
     windowClose: 'yayın penceresini kapat',
     windowWatchers: '{n} izliyor',
+    watchersTitle: 'izleyenler ({n})',
+    watchersEmpty: 'henüz kimse izlemiyor',
   },
   // PiP pencere
   // mikrofon / kamera / hoparlör seçimi

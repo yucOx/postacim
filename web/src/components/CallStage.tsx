@@ -13,6 +13,7 @@ import { useSafeIsSpeaking } from '../lib/speaking';
 import Avatar from './Avatar';
 import StreamWindow from './StreamWindow';
 import ParticipantMenu from './ParticipantMenu';
+import StreamWatchers from './StreamWatchers';
 import { hasOpenModal } from './Modal';
 import { audibleShareIds } from '../lib/callAudio';
 
@@ -519,10 +520,9 @@ export default function CallStage({
   const callChannelId = useVoiceStore((s) => (s.isDmCall ? s.callState?.channelId : s.joinedChannelId));
   const streamWatchers = useAppStore((s) => s.streamWatchers);
   const meId = useAuthStore((s) => s.user?.id);
-  const watcherCountFor = (identity: string): number => {
-    const list = streamWatchers[callChannelId ?? '']?.[identity];
-    return list ? list.filter((w) => w !== meId).length : 0;
-  };
+  // izleyen herkes sayılır (burada ben yokum: önizleme yalnız İZLENMEYEN
+  // yayın için açılıyor); kapsülün kendisi StreamWatchers
+  const watcherCountFor = (identity: string): number => streamWatchers[callChannelId ?? '']?.[identity]?.length ?? 0;
 
   const toggleSpotlight = (kind: 'screen' | 'cam', identity: string): void => {
     const key = `${kind}:${identity}`;
@@ -920,14 +920,19 @@ export default function CallStage({
   // dikey şerit) ve 'side' (tüm akışlar normal aramadaki gibi yan yana eşit
   // bölmeler). Yayına tıklamak ikisi arasında geçer. Paylaşan kişi kendi
   // yayınında 'paylaşımı durdur' butonunu görür.
-  const stopBtn = (small = false): React.ReactNode => (
+  // floating=true: döşemenin sağ üst köşesinde tek başına durur (şerit / yan
+  // yana bölmesi). false: odak şeridinde sıradan esnek öğe — `absolute
+  // right-2` şeridin içinde kalınca sıfır genişlikli çubuğun SOLUNA taşmış,
+  // döşeme kenarında kırpılıyordu: yayıncı kendi büyük yayınının üstünde
+  // "paylaşımı durdur" düğmesini göremiyordu
+  const stopBtn = (small = false, floating = true): React.ReactNode => (
     <button
       type="button"
       onClick={(e) => {
         e.stopPropagation();
         void toggleScreen();
       }}
-      className={`absolute right-2 top-2 z-10 rounded-md border border-stamp-500/70 bg-night-950/85 font-semibold text-stamp-400 transition-colors hover:bg-stamp-500 hover:text-white ${
+      className={`${floating ? 'absolute right-2 top-2 z-10 ' : ''}rounded-md border border-stamp-500/70 bg-night-950/85 font-semibold text-stamp-400 transition-colors hover:bg-stamp-500 hover:text-white ${
         small ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-xs'
       }`}
     >
@@ -1078,6 +1083,7 @@ export default function CallStage({
           {watchedSide && (
             <div className="absolute left-3.5 top-3.5 z-10 flex items-center gap-1.5">
               {popoutAndLeave(watchedSide.identity)}
+              <StreamWatchers streamer={watchedSide.identity} />
               {volumeCapsule()}
             </div>
           )}
@@ -1207,8 +1213,10 @@ export default function CallStage({
                 )}
                 overlay={
                   <div className="absolute left-2 top-2 z-10 flex items-center gap-1.5">
-                    {focusedVideo.isScreen && focusedVideo.trackRef.participant.isLocal && stopBtn(false)}
+                    {focusedVideo.isScreen && focusedVideo.trackRef.participant.isLocal && stopBtn(false, false)}
                     {focusedVideo.isScreen && !focusedVideo.trackRef.participant.isLocal && popoutAndLeave(focusedVideo.identity)}
+                    {/* kimler izliyor: kendi yayınımda da, izlediğim yayında da */}
+                    {focusedVideo.isScreen && <StreamWatchers streamer={focusedVideo.identity} />}
                     {!focusedVideo.trackRef.participant.isLocal && volumeCapsule()}
                   </div>
                 }

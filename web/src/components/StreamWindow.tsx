@@ -7,16 +7,15 @@
 // "izle" durumunda yayın sesi de duyulur.
 
 import { useEffect, useRef } from 'react';
-import { Eye, X, Volume2, VolumeX } from 'lucide-react';
+import { X, Volume2, VolumeX } from 'lucide-react';
 import { ParticipantTile, AudioTrack, useIsMuted } from '@livekit/components-react';
 import type { TrackReference } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import { useT } from '../i18n/I18nProvider';
 import { useVoiceStore } from '../state/voiceStore';
-import { useAppStore } from '../state/appStore';
-import { useAuthStore } from '../state/authStore';
 import { hasOpenModal } from './Modal';
 import { nickFor } from '../lib/nick';
+import StreamWatchers from './StreamWatchers';
 
 export default function StreamWindow({
   trackRef,
@@ -53,13 +52,6 @@ export default function StreamWindow({
   // ses bağlanmaz)
   const isLocal = trackRef.participant.isLocal;
 
-  // izleyici sayacı (sunucu stream_watch): başlıkta "N izliyor" — kendi
-  // user_id'imiz sayılmaz; DM aramasında sunucu relay yapmadığından gizli kalır
-  const channelId = useVoiceStore((s) => (s.isDmCall ? s.callState?.channelId : s.joinedChannelId));
-  const watchersById = useAppStore((s) => s.streamWatchers[channelId ?? '']);
-  const meId = useAuthStore((s) => s.user?.id);
-  const watcherCount = (watchersById?.[trackRef.participant.identity] ?? []).filter((w) => w !== meId).length;
-
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-night-950/85 p-4"
@@ -90,15 +82,8 @@ export default function StreamWindow({
             <span className="font-display text-xs font-semibold uppercase tracking-[0.18em] text-paper-100">
               {t('stream.windowTitle', { name: nickFor(trackRef.participant.identity) })}
             </span>
-            {watcherCount > 0 && (
-              <span
-                className="flex items-center gap-1 font-mono text-[10px] text-lamp-300"
-                title={t('stream.windowWatchers', { n: watcherCount })}
-              >
-                <Eye size={12} aria-hidden />
-                {t('stream.windowWatchers', { n: watcherCount })}
-              </span>
-            )}
+            {/* kaç kişi izliyor + tıklayınca kimler (StreamWatchers kapsülü) */}
+            <StreamWatchers streamer={trackRef.participant.identity} />
           </div>
           <button
             type="button"
