@@ -36,6 +36,7 @@ export default function ParticipantMenu({
   const setShareVolume = useVoiceStore((s) => s.setShareVolume);
   const micOn = useVoiceStore((s) => s.micOn);
   const camOn = useVoiceStore((s) => s.camOn);
+  const micLocked = useVoiceStore((s) => s.deafened || s.pushToTalk);
   const toggleMic = useVoiceStore((s) => s.toggleMic);
   const toggleCam = useVoiceStore((s) => s.toggleCam);
   const ref = useRef<HTMLDivElement>(null);
@@ -129,8 +130,9 @@ export default function ParticipantMenu({
           <div className="my-1 h-px bg-night-700" aria-hidden />
           <button
             type="button"
+            disabled={micLocked}
             onClick={() => void toggleMic()}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-paper-100 transition-colors hover:bg-night-800"
+            className="disabled:opacity-50 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-paper-100 transition-colors hover:bg-night-800"
           >
             {micOn ? <Mic size={13} className="text-lamp-500" /> : <MicOff size={13} className="text-stamp-400" />}
             <span className="flex-1">{micOn ? t('call.micOn') : t('call.micOff')}</span>

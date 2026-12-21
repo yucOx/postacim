@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Mic, MonitorSpeaker, Settings2, Video } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Camera, Check, Mic, MonitorSpeaker, Video } from 'lucide-react';
 import { useMediaStore, speakerSupported, type DeviceKind } from '../state/mediaStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { useT } from '../i18n/I18nProvider';
@@ -17,16 +17,7 @@ const TITLES: Record<DeviceKind, 'devices.mic' | 'devices.cam' | 'devices.speake
   audiooutput: 'devices.speaker',
 };
 
-/** Cihaz seçim listesi. `variant="bar"` çağrı kontrol çubuğundaki
- *  Discord tarzı düğmeye açılan popover, `variant="modal"` ayarlardaki
- *  tam ekran liste. Aynı veriyi iki yerden gösterir. */
-export default function DeviceMenu({
-  variant = 'bar',
-  onClose,
-}: {
-  variant?: 'bar' | 'modal';
-  onClose?: () => void;
-}): React.ReactNode {
+export default function DeviceMenu(): React.ReactNode {
   const { t } = useT();
   const devices = useMediaStore((s) => s.devices);
   const selected = useMediaStore((s) => s.selected);
@@ -35,7 +26,6 @@ export default function DeviceMenu({
   const switchDevice = useVoiceStore((s) => s.switchDevice);
   const inCall = useVoiceStore((s) => s.room !== null);
   const [busy, setBusy] = useState<string | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void loadDevices();
@@ -45,37 +35,17 @@ export default function DeviceMenu({
     return () => navigator.mediaDevices?.removeEventListener('devicechange', onChange);
   }, [loadDevices]);
 
-  // bar varyantı: dışarı tıklayınca kapansın (tetikleyici chevron hariç —
-  // mousedown menüyü kapatır, click yeniden açardı; chevron asla kapanamazdı)
-  useEffect(() => {
-    if (variant !== 'bar' || !onClose) return;
-    const onDoc = (e: MouseEvent): void => {
-      if (e.target instanceof Element && e.target.closest('[data-device-trigger]')) return;
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [variant, onClose]);
-
   const pick = async (k: DeviceKind, deviceId: string): Promise<void> => {
     if (busy) return;
     setBusy(k);
     try {
       await switchDevice(k, deviceId);
-      if (variant === 'bar') onClose?.();
     } finally {
       setBusy(null);
     }
   };
 
-  const body = (
+  return (
     <div className="flex flex-col gap-2.5">
       {(['audioinput', 'videoinput', ...(speakerSupported() ? (['audiooutput'] as const) : [])] as DeviceKind[]).map(
         (k) => {
@@ -128,27 +98,6 @@ export default function DeviceMenu({
       {inCall && <p className="text-[11px] text-paper-700">{t('devices.liveHint')}</p>}
     </div>
   );
-
-  if (variant === 'modal') return <>{body}</>;
-
-  return (
-    <div
-      ref={rootRef}
-      role="menu"
-      aria-label={t('devices.title')}
-      className="absolute bottom-full left-1/2 z-30 mb-2 w-72 -translate-x-1/2 rounded-md border border-night-700 bg-night-950/95 p-2.5 shadow-lg"
-    >
-      {body}
-      <button
-        type="button"
-        onClick={() => onClose?.()}
-        className="mt-2 flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs text-paper-500 transition-colors hover:bg-night-800 hover:text-paper-100"
-      >
-        <Settings2 size={13} aria-hidden />
-        {t('devices.moreInSettings')}
-      </button>
-    </div>
-  );
 }
 
 /** Ayarların "Ses ve Video" sekmesindeki cihaz bloğu — başlıklı, kendi
@@ -170,7 +119,7 @@ export function DeviceSettingsBlock(): React.ReactNode {
       </div>
       {open && (
         <Modal title={t('devices.title')} onClose={() => setOpen(false)}>
-          <DeviceMenu variant="modal" />
+          <DeviceMenu />
         </Modal>
       )}
     </>

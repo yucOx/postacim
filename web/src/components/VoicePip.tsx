@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Mic, MicOff, PhoneOff, PictureInPicture2, Pin, PinOff, Users, Video, VideoOff } from 'lucide-react';
+import { Headphones, HeadphoneOff, Mic, MicOff, PhoneOff, PictureInPicture2, Pin, PinOff, Users, Video, VideoOff } from 'lucide-react';
 import { ParticipantTile, RoomContext, useTracks } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import type { TrackReference } from '@livekit/components-react';
@@ -103,6 +103,9 @@ export default function VoicePip(): React.ReactNode {
   const channelId = useVoiceStore((s) => s.joinedChannelId);
   const micOn = useVoiceStore((s) => s.micOn);
   const camOn = useVoiceStore((s) => s.camOn);
+  const deafened = useVoiceStore((s) => s.deafened);
+  const toggleDeafen = useVoiceStore((s) => s.toggleDeafen);
+  const pushToTalk = useVoiceStore((s) => s.pushToTalk);
   const toggleMic = useVoiceStore((s) => s.toggleMic);
   const toggleCam = useVoiceStore((s) => s.toggleCam);
   const leave = useVoiceStore((s) => s.leave);
@@ -176,6 +179,7 @@ export default function VoicePip(): React.ReactNode {
       <div className="flex items-center gap-2 px-3 py-2">
         <button
           type="button"
+          disabled={deafened || pushToTalk}
           onClick={() => void toggleMic()}
           className={round(
             micOn
@@ -187,6 +191,16 @@ export default function VoicePip(): React.ReactNode {
           aria-pressed={micOn}
         >
           {micOn ? <Mic size={14} /> : <MicOff size={14} />}
+        </button>
+        <button
+          type="button"
+          className={round(deafened ? 'border-stamp-500 bg-stamp-500 text-white' : 'border-night-600 bg-night-700 text-paper-50')}
+          aria-pressed={deafened}
+          title={t(deafened ? 'call.undeafen' : 'call.deafen')}
+          aria-label={t(deafened ? 'call.undeafen' : 'call.deafen')}
+          onClick={toggleDeafen}
+        >
+          {deafened ? <HeadphoneOff size={15} /> : <Headphones size={15} />}
         </button>
         <button
           type="button"

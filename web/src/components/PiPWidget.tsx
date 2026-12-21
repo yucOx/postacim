@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { RoomContext, useTracks, useSpeakingParticipants, ParticipantTile } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
-import { ChevronDown, ChevronUp, Maximize2, Mic, MicOff, PhoneOff, PictureInPicture2, Pin, PinOff, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { ChevronDown, ChevronUp, Maximize2, Mic, MicOff, PhoneOff, PictureInPicture2, Pin, PinOff, Video, VideoOff, Headphones, HeadphoneOff } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
@@ -316,7 +316,7 @@ export function PiPControls({ onEnd }: { onEnd: () => void }): React.ReactNode {
   const micOn = useVoiceStore((s) => s.micOn);
   const camOn = useVoiceStore((s) => s.camOn);
   const deafened = useVoiceStore((s) => s.deafened);
-  const volume = useVoiceStore((s) => s.volume);
+  const pushToTalk = useVoiceStore((s) => s.pushToTalk);
   const toggleMic = useVoiceStore((s) => s.toggleMic);
   const toggleCam = useVoiceStore((s) => s.toggleCam);
   const toggleDeafen = useVoiceStore((s) => s.toggleDeafen);
@@ -334,6 +334,7 @@ export function PiPControls({ onEnd }: { onEnd: () => void }): React.ReactNode {
     <div className="flex items-center justify-center gap-3 border-t border-night-700 bg-night-900 px-3 py-2">
       <button
         type="button"
+        disabled={deafened || pushToTalk}
         onClick={() => void toggleMic()}
         className={btnClass(micOn)}
         title={micOn ? t('call.micOn') : t('call.micOff')}
@@ -352,12 +353,13 @@ export function PiPControls({ onEnd }: { onEnd: () => void }): React.ReactNode {
       </button>
       <button
         type="button"
+        aria-pressed={deafened}
         onClick={toggleDeafen}
         className={btnClass(!deafened, deafened)}
         title={deafened ? t('call.undeafen') : t('call.deafen')}
         aria-label={deafened ? t('call.undeafen') : t('call.deafen')}
       >
-        {deafened || volume === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
+        {deafened ? <HeadphoneOff size={16} /> : <Headphones size={16} />}
       </button>
       <button
         type="button"

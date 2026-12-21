@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { AudioWaveform, ChevronUp, Maximize, Mic, MicOff, Minimize, MonitorUp, PhoneOff, PictureInPicture2, Radio, Signal, Video, VideoOff, Volume2, VolumeX } from 'lucide-react';
-import { useLocalParticipant } from '@livekit/components-react';
+import { useEffect, useRef, useState } from 'react';
+import { AudioWaveform, HeadphoneOff, Headphones, LockKeyhole, SlidersHorizontal, Settings2, Maximize, Mic, MicOff, Minimize, MonitorUp, PhoneOff, PictureInPicture2, Radio, Signal, Video, VideoOff, Volume2 } from 'lucide-react';
+import CallQualityPicker from './CallQualityPicker';
 import { useVoiceStore, type CallQuality, type ShareOpts } from '../state/voiceStore';
 import { useSettingsStore, pttKeyLabel } from '../state/settingsStore';
 import DeviceMenu from './DeviceMenu';
@@ -62,7 +62,6 @@ export default function CallControls({
   const deafened = useVoiceStore((s) => s.deafened);
   const setVolume = useVoiceStore((s) => s.setVolume);
   const toggleDeafen = useVoiceStore((s) => s.toggleDeafen);
-  const local = useLocalParticipant();
   const { t } = useT();
 
   // Discord benzeri gecikme göstergesi: LiveKit signal RTT'si (pongResp'ten,
@@ -100,181 +99,132 @@ export default function CallControls({
   // ekran paylaşımı öncesi detaylı yayın diyaloğu (Discord Go Live akışı):
   // kaynak ipucu + çözünürlük + fps + ses, sonra tarayıcıdan kaynak seçimi
   const [screenPrompt, setScreenPrompt] = useState(false);
-  const [showVolumeSlider, setShowVolumeSlider] = useState(false);
-  const [deviceMenu, setDeviceMenu] = useState<'mic' | 'cam' | null>(null);
+  const [options, setOptions] = useState(false);
+  const [devices, setDevices] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!options) return;
+    const doc = trigger.current?.ownerDocument ?? document;
+    const dismiss = (e: Event) => {
+      const target = e.target as Node;
+      if (!panel.current?.contains(target) && !trigger.current?.contains(target)) setOptions(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOptions(false);
+        trigger.current?.focus();
+      }
+    };
+    doc.addEventListener('pointerdown', dismiss);
+    doc.addEventListener('focusin', dismiss);
+    doc.addEventListener('keydown', escape);
+    return () => {
+      doc.removeEventListener('pointerdown', dismiss);
+      doc.removeEventListener('focusin', dismiss);
+      doc.removeEventListener('keydown', escape);
+    };
+  }, [options]);
   const [resH, setResH] = useState(() => QUALITY_TO_RES[quality]);
   const [fps, setFps] = useState<ShareOpts['fps']>(30); // 15 fps akıcılık için düşük kalıyor — varsayılan 30
   const [shareAudio, setShareAudio] = useState(true);
   const [surface, setSurface] = useState<ShareOpts['surface']>('monitor');
 
-  const round = (on: boolean, danger = false): string =>
-    `flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
-      danger
-        ? 'border-stamp-500/70 bg-stamp-100 text-stamp-400 hover:bg-stamp-500 hover:text-white'
-        : on
-          ? 'border-brass-600/60 bg-night-700 text-paper-50 hover:border-brass-500'
-          : 'border-stamp-500/70 bg-stamp-500 text-white hover:bg-stamp-400'
-    }`;
+  const micLabel = deafened ? t('call.undeafen') : pushToTalk ? t('call.pttMicLocked') : t(micOn ? 'call.micOn' : 'call.micOff');
+  const audioLabel = t(deafened ? 'call.undeafen' : 'call.deafen');
+  const cameraLabel = t(camOn ? 'call.camOn' : 'call.camOff');
+  const screenLabel = t(screenOn ? 'call.shareStop' : 'call.shareStart');
+  const fullscreenLabel = t(isFullscreen ? 'call.fullscreenExit' : 'call.fullscreenEnter');
+  const FullscreenIcon = isFullscreen ? Minimize : Maximize;
+  const canMinimize = variant === 'call' && onMinimize;
+  const action = 'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm hover:bg-night-700 aria-pressed:bg-lamp-100 aria-pressed:text-lamp-300';
 
   return (
-    <div className="flex shrink-0 items-center justify-center gap-2.5 border-t border-night-700 bg-night-900/80 px-4 py-2">
-      <div className="relative flex items-center">
-        <button
-          onClick={() => void toggleMic()}
-          disabled={pushToTalk}
-          className={`${round(micOn)} !rounded-r-none`}
-          title={pushToTalk ? t('call.pttMicLocked') : micOn ? t('call.micOn') : t('call.micOff')}
-          aria-label={pushToTalk ? t('call.pttMicLocked') : micOn ? t('call.micOn') : t('call.micOff')}
-          aria-pressed={micOn}
-        >
-          {micOn ? <Mic size={18} /> : <MicOff size={18} />}
-        </button>
-        <button
-          type="button"
-          data-device-trigger
-          onClick={() => setDeviceMenu((m) => (m === 'mic' ? null : 'mic'))}
-          className={`${round(micOn)} !-ml-px !w-7 !rounded-l-none`}
-          title={t('devices.mic')}
-          aria-label={t('devices.mic')}
-          aria-haspopup="menu"
-          aria-expanded={deviceMenu === 'mic'}
-        >
-          <ChevronUp size={13} />
-        </button>
-        {deviceMenu === 'mic' && <DeviceMenu onClose={() => setDeviceMenu(null)} />}
-      </div>
-      {/* PTT modu — mikrofonu tuş yönetir; açıkken brass halka */}
-      <button
-        type="button"
-        onClick={() => setPushToTalk(!pushToTalk)}
-        className={round(pushToTalk)}
-        title={
-          pushToTalk
-            ? t('call.pttOn', { key: pttKeyLabel(pttKey) })
-            : t('call.pttOff')
-        }
-        aria-label={
-          pushToTalk
-            ? t('call.pttOn', { key: pttKeyLabel(pttKey) })
-            : t('call.pttOff')
-        }
-        aria-pressed={pushToTalk}
-      >
-        <Radio size={18} />
-      </button>
-      <div className="relative flex items-center">
-        <button
-          onClick={() => void toggleCam()}
-          className={`${round(camOn)} !rounded-r-none`}
-          title={camOn ? t('call.camOn') : t('call.camOff')}
-          aria-label={camOn ? t('call.camOn') : t('call.camOff')}
-          aria-pressed={camOn}
-        >
-          {camOn ? <Video size={18} /> : <VideoOff size={18} />}
-        </button>
-        <button
-          type="button"
-          data-device-trigger
-          onClick={() => setDeviceMenu((m) => (m === 'cam' ? null : 'cam'))}
-          className={`${round(camOn)} !-ml-px !w-7 !rounded-l-none`}
-          title={t('devices.cam')}
-          aria-label={t('devices.cam')}
-          aria-haspopup="menu"
-          aria-expanded={deviceMenu === 'cam'}
-        >
-          <ChevronUp size={13} />
-        </button>
-        {deviceMenu === 'cam' && <DeviceMenu onClose={() => setDeviceMenu(null)} />}
-      </div>
-      <button
-        onClick={() => (screenOn ? void toggleScreen() : setScreenPrompt(true))}
-        className={round(screenOn)}
-        title={screenOn ? t('call.shareStop') : t('call.shareStart')}
-        aria-label={screenOn ? t('call.shareStop') : t('call.shareStart')}
-        aria-pressed={screenOn}
-      >
-        <MonitorUp size={18} />
-      </button>
-      <div
-        className="relative flex items-center"
-        onMouseEnter={() => setShowVolumeSlider(true)}
-        onMouseLeave={() => setShowVolumeSlider(false)}
-        onFocusCapture={() => setShowVolumeSlider(true)}
-        onBlurCapture={(e) => {
-          // odak blok dışına çıkarsa kaydırıcıyı kapat — klavyeyle de açılır
-          if (!e.currentTarget.contains(e.relatedTarget)) setShowVolumeSlider(false);
-        }}
-      >
-        <button
-          type="button"
-          onClick={toggleDeafen}
-          className={round(!deafened, deafened)}
-          title={deafened ? t('call.undeafen') : t('call.deafen')}
-          aria-label={deafened ? t('call.undeafen') : t('call.deafen')}
-          aria-pressed={!deafened}
-        >
-          {deafened || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
-        </button>
-        {showVolumeSlider && (
-          <div className="absolute bottom-full left-1/2 mb-2 -translate-x-1/2 rounded-md border border-night-700 bg-night-950/95 px-3 py-2 shadow-lg flex items-center gap-2 z-20">
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={deafened ? 0 : Math.round(volume * 100)}
-              onChange={(e) => setVolume(Number(e.target.value) / 100)}
-              className="w-24 accent-lamp-500 cursor-pointer"
-              aria-label={t('stream.volLabel')}
-            />
-            <span className="font-mono text-[10px] text-paper-300 w-7 text-right">
-              {deafened ? '0%' : `${Math.round(volume * 100)}%`}
-            </span>
+    <>
+      <div className="call-dock">
+        <div className="call-strip">
+          <span className="call-security" title={t('call.roomE2EE')}>
+            <LockKeyhole size={13} /> SFrame
+          </span>
+          <button type="button" className="call-key" data-muted={!micOn} disabled={pushToTalk || deafened}
+            aria-label={micLabel} title={micLabel} aria-pressed={micOn} onClick={() => void toggleMic()}>
+            {micOn ? <Mic /> : <MicOff />}
+            {pushToTalk && <Radio className="absolute -right-1 -top-1 rounded-full bg-night-900 p-0.5 text-lamp-400" size={16} />}
+          </button>
+          <button type="button" className="call-key" data-muted={deafened} aria-pressed={deafened}
+            aria-label={audioLabel} title={audioLabel} onClick={() => void toggleDeafen()}>
+            {deafened ? <HeadphoneOff /> : <Headphones />}
+          </button>
+          <span className="call-divider" />
+          <button type="button" className="call-key" data-on={camOn} aria-pressed={camOn}
+            title={cameraLabel} aria-label={cameraLabel} onClick={() => void toggleCam()}>
+            {camOn ? <Video /> : <VideoOff />}
+          </button>
+          <button type="button" className="call-key" data-on={screenOn} aria-pressed={screenOn}
+            title={screenLabel} aria-label={screenLabel}
+            onClick={() => screenOn ? void toggleScreen() : setScreenPrompt(true)}>
+            <MonitorUp />
+          </button>
+          <button ref={trigger} type="button" className="call-key" data-on={options} aria-expanded={options}
+            title={t('call.controls')} aria-label={t('call.controls')} onClick={() => setOptions(!options)}>
+            <SlidersHorizontal />
+          </button>
+          {options && (
+            <div ref={panel} className="call-options" role="group" aria-label={t('call.controls')}>
+              <label className="flex items-center gap-2 px-3 py-3 text-xs">
+                <Volume2 size={17} />
+                <input type="range" min={0} max={100} value={Math.round(volume * 100)}
+                  onChange={(e) => setVolume(Number(e.target.value) / 100)}
+                  className="min-w-0 flex-1 accent-lamp-500" aria-label={t('call.volume')} />
+                <span className="w-10 text-right font-mono">{Math.round(volume * 100)}%</span>
+              </label>
+              <button type="button" className={action} onClick={() => { setOptions(false); setDevices(true); }}>
+                <Settings2 size={17} />{t('devices.title')}
+              </button>
+              <button type="button" className={action} aria-pressed={pushToTalk} onClick={() => setPushToTalk(!pushToTalk)}>
+                <Radio size={17} className="shrink-0" />
+                {pushToTalk ? t('call.pttOn', { key: pttKeyLabel(pttKey) }) : t('call.pttOff')}
+              </button>
+              <button type="button" className={action} aria-pressed={noiseFilter} onClick={() => void toggleNoiseFilter()}>
+                <AudioWaveform size={17} className="shrink-0" />{t(noiseFilter ? 'call.noiseFilterOn' : 'call.noiseFilterOff')}
+              </button>
+              <div className="call-compact">
+                <button type="button" className={action} onClick={() => { setOptions(false); void toggleFullscreen(); }}>
+                  <FullscreenIcon size={17} />{fullscreenLabel}
+                </button>
+                {canMinimize && <button type="button" className={action} onClick={onMinimize}>
+                  <PictureInPicture2 size={17} />{t('call.pipTitle')}
+                </button>}
+              </div>
+              <div className="mt-1 border-t border-night-600 px-3 py-2">
+                <CallQualityPicker align="start" />
+              </div>
+            </div>
+          )}
+          <div className="call-wide">
+            <button type="button" className="call-key" onClick={() => void toggleFullscreen()} title={fullscreenLabel} aria-label={fullscreenLabel}>
+              <FullscreenIcon />
+            </button>
+            {canMinimize && <button type="button" className="call-key" onClick={onMinimize} title={t('call.pipTitle')} aria-label={t('call.pipTitle')}>
+              <PictureInPicture2 />
+            </button>}
           </div>
-        )}
+          <span className="call-divider" />
+          <button type="button" onClick={onEnd} className="call-key call-end" title={endLabel} aria-label={endLabel}>
+            <PhoneOff /> <span>{endLabel}</span>
+          </button>
+          {ping !== null && (
+            <span className={`call-ping ${ping < 80 ? 'text-verify-400' : ping < 200 ? 'text-lamp-400' : 'text-stamp-400'}`} title={t('call.lagHint')}>
+              <Signal size={14} /> {ping} ms
+            </span>
+          )}
+        </div>
       </div>
-      <button
-        type="button"
-        onClick={() => void toggleNoiseFilter()}
-        className={`${round(true)} ${noiseFilter ? '!border-lamp-500/70 !bg-lamp-100/60 !text-lamp-300' : ''}`}
-        title={noiseFilter ? t('call.noiseFilterOn') : t('call.noiseFilterOff')}
-        aria-label={noiseFilter ? t('call.noiseFilterOn') : t('call.noiseFilterOff')}
-        aria-pressed={noiseFilter}
-      >
-        <AudioWaveform size={18} />
-      </button>
-      <button
-        type="button"
-        onClick={() => void toggleFullscreen()}
-        className={round(true)}
-        title={isFullscreen ? t('call.fullscreenExit') : t('call.fullscreenEnter')}
-        aria-label={isFullscreen ? t('call.fullscreenExit') : t('call.fullscreenEnter')}
-      >
-        {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
-      </button>
-      {variant === 'call' && onMinimize && (
-        <button onClick={onMinimize} className={round(true)} title={t('call.pipTitle')} aria-label={t('call.pipTitle')}>
-          <PictureInPicture2 size={17} />
-        </button>
+      {devices && (
+        <Modal title={t('devices.title')} onClose={() => setDevices(false)}>
+          <DeviceMenu />
+        </Modal>
       )}
-      <span className="sealed-band mx-1 hidden sm:inline-flex">
-        {local.isMicrophoneEnabled ? 'uçtan uca · sframe' : t('call.micOff')}
-      </span>
-      {ping !== null && (
-        <span
-          className={`hidden items-center gap-1 font-mono text-[11px] sm:flex ${
-            ping < 80 ? 'text-verify-400' : ping < 200 ? 'text-lamp-400' : 'text-stamp-400'
-          }`}
-          title={t('call.lagHint')}
-          aria-label={`gecikme ${ping} milisaniye`}
-        >
-          <Signal size={13} aria-hidden />
-          {ping} ms
-        </span>
-      )}
-      <button onClick={onEnd} className="btn-stamp ml-1 !rounded-full" title={endLabel}>
-        <PhoneOff size={16} />
-        {endLabel}
-      </button>
 
       {screenPrompt && (
         <Modal title={t('call.screenPromptTitle')} onClose={() => setScreenPrompt(false)}>
@@ -382,6 +332,6 @@ export default function CallControls({
           </div>
         </Modal>
       )}
-    </div>
+    </>
   );
 }

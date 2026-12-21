@@ -49,7 +49,7 @@ interface VoiceState {
   screenOn: boolean;
   /** master output volume 0..1 */
   volume: number;
-  /** deafened / muted incoming audio */
+  /** Mute incoming audio and the microphone together */
   deafened: boolean;
   /** per-participant mic gain 0..1 (Discord "user volume"); identity -> level.
    *  Kayıtlı değil = ana seviye (volume) kullanılır. */
@@ -65,7 +65,7 @@ interface VoiceState {
   shareVolume: number;
   setShareVolume: (v: number) => void;
   setVolume: (v: number) => void;
-  toggleDeafen: () => void;
+  toggleDeafen: () => Promise<void>;
   /** selected publish quality (kalite seçici); persisted in localStorage */
   quality: CallQuality;
   setQuality: (q: CallQuality) => void;
@@ -721,6 +721,28 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     });
   };
 
+  // Serialize LiveKit writes so a pending unmute cannot finish after deafen.
+  let pendingMic = Promise.resolve();
+  let restoreMic = false;
+  function changeMic(action: (room: Room) => Promise<void>) {
+    const room = get().room;
+    const task = pendingMic.then(() => {
+      const current = get();
+      if (current.isDmCall && current.callState?.phase === 'ended') return;
+      if (room && current.room === room) return action(room);
+    });
+    pendingMic = task.catch(() => {});
+    return task;
+  }
+
+  function restoreDefaultMic() {
+    return changeMic(async (room) => {
+      if (get().deafened) return;
+      const micOn = await micOpenDefault(room);
+      if (get().room === room) set({ micOn });
+    });
+  }
+
   return {
     teardownAll,
   joinedChannelId: null,
@@ -743,13 +765,33 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     set((s) => ({ userMuted: { ...s.userMuted, [identity]: !s.userMuted[identity] } })),
   toggleShareMuted: () => set((s) => ({ shareMuted: !s.shareMuted })),
   setShareVolume: (v) => set({ shareVolume: Math.max(0, Math.min(1, v)) }),
-  setVolume: (v) => set({ volume: Math.max(0, Math.min(1, v)), deafened: false }),
-  toggleDeafen: () => {
-    const next = !get().deafened;
-    set({ deafened: next });
-    // yerel geri bildirim (Discord): tüm sesi kısınca pes, açınca yükselen çift
-    playSound(next ? 'deafen' : 'undeafen');
-  },
+  setVolume: (v) => set({ volume: Math.max(0, Math.min(1, v)) }),
+  toggleDeafen: () => changeMic(async (room) => {
+    const { deafened, micOn, pushToTalk } = get();
+    const enable = deafened && restoreMic && !pushToTalk;
+    try {
+      if (micOn || enable || room.localParticipant.isMicrophoneEnabled) {
+        await room.localParticipant.setMicrophoneEnabled(enable, enable ? withMicDevice() : undefined);
+      }
+    } catch {
+      if (get().room !== room) return;
+      toast.error(t('call.toggleFail'));
+      // Never show a successful mute if LiveKit refused it. On restore
+      // failure the user can still listen and retry the mic manually.
+      if (!deafened) return;
+      set({ deafened: false, micOn: false });
+      return;
+    }
+    if (get().room !== room) return;
+    if (get().isDmCall && get().callState?.phase === 'ended') {
+      if (enable) await room.localParticipant.setMicrophoneEnabled(false);
+      return;
+    }
+    restoreMic = !deafened && micOn && !pushToTalk;
+    set({ deafened: !deafened, micOn: enable, pttActive: false });
+    playSound(deafened ? 'undeafen' : 'deafen');
+    if (enable) await applyNoiseFilter(room, get().noiseFilter);
+  }),
   quality: loadQuality(),
   screenQuality: null,
   error: null,
@@ -949,11 +991,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     });
   },
 
-  toggleMic: async () => {
-    // PTT açıkken mikrofonu tuş yönetir — manuel aç/kapa pasif
-    if (get().pushToTalk) return;
-    const room = get().room;
-    if (!room) return;
+  toggleMic: () => changeMic(async (room) => {
+    if (get().pushToTalk || get().deafened) return;
     const next = !get().micOn;
     try {
       await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(next, next ? withMicDevice() : undefined);
@@ -975,10 +1014,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     }
     // mikrofon yeniden yakalandı (unmute) → filtreyi (yeniden) uygula
     if (next) await applyNoiseFilter(room, get().noiseFilter);
+    if (get().room !== room) return;
     set({ micOn: next });
     // yerel geri bildirim (Discord): kapatınca alçak, açınca tiz tık
     playSound(next ? 'unmute' : 'mute');
-  },
+  }),
 
   toggleNoiseFilter: async () => {
     const next = !get().noiseFilter;
@@ -999,47 +1039,51 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     // kalıcı tercih settingsStore'da; voiceStore kopyası odaya uygular
     useSettingsStore.getState().setPushToTalk(v);
     set({ pushToTalk: v, pttActive: false });
-    const room = get().room;
-    if (!room) return;
     // canlı odada anında geç: açılınca mikrofon susturulur (PTT varsayılan
     // kapalı), kapanınca normale döner (açık). Yayında track varsa bu yalnız
     // mute/unmute — cihaz kapanmaz, anlıktır.
-    void (async () => {
+    void changeMic(async (room) => {
+      if (get().deafened) {
+        restoreMic = false;
+        return;
+      }
       try {
-        await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(!v);
+        await room.localParticipant.setMicrophoneEnabled(!v);
         if (!v) await applyNoiseFilter(room, get().noiseFilter);
-        set({ micOn: !v });
+        if (get().room === room) set({ micOn: !v });
       } catch {
         // izin/cihaz hatası — micOn değişmez, kullanıcı düğmeden görür
       }
-    })();
+    });
   },
 
   setPttActive: async (active) => {
     const s = get();
-    if (!s.pushToTalk || s.pttActive === active) return;
+    if (s.deafened || !s.pushToTalk || s.pttActive === active) return;
     // oda yoksa yalnız durumu temizle (key/blur oda kapandıktan sonra geldi) —
     // yoksa pttActive takılı kalır ve sonraki katılışta tuş ölü olur
     if (!s.room) {
       set({ pttActive: active });
       return;
     }
-    const room = s.room;
     set({ pttActive: active });
-    try {
-      // mute mekanizması: yayında track varsa setMicrophoneEnabled yalnız
-      // mute/unmute yapar (MediaStreamTrack.enabled + sinyal) — cihaz açık
-      // kalır, RNNoise processor yerinde kalır, ilk basış anlıktır.
-      await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(active, active ? withMicDevice() : undefined);
-      if (active) await applyNoiseFilter(room, get().noiseFilter);
-      set({ micOn: active });
-      // Discord ptt_start/ptt_stop: tuş basılı → tiz tık, bırakıldı → pes tık
-      playSound(active ? 'pttStart' : 'pttStop');
-    } catch {
-      // mikrofon açılamadı (izin/cihaz yok) — durumu geri al
-      set({ pttActive: !active, micOn: false });
-      toast.error(t('call.toggleFail'));
-    }
+    return changeMic(async (room) => {
+      if (get().deafened || !get().pushToTalk || get().pttActive !== active) return;
+      try {
+        // mute mekanizması: yayında track varsa setMicrophoneEnabled yalnız
+        // mute/unmute yapar (MediaStreamTrack.enabled + sinyal) — cihaz açık
+        // kalır, RNNoise processor yerinde kalır, ilk basış anlıktır.
+        await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(active, active ? withMicDevice() : undefined);
+        if (active) await applyNoiseFilter(room, get().noiseFilter);
+        if (get().room === room) set({ micOn: active });
+        // Discord ptt_start/ptt_stop: tuş basılı → tiz tık, bırakıldı → pes tık
+        playSound(active ? 'pttStart' : 'pttStop');
+      } catch {
+        // mikrofon açılamadı (izin/cihaz yok) — durumu geri al
+        if (get().room === room) set({ pttActive: !active, micOn: false });
+        toast.error(t('call.toggleFail'));
+      }
+    });
   },
 
   toggleCam: async () => {
@@ -1251,7 +1295,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       wsSend({ type: 'call:accept', channel_id: call.channelId });
       set({ callState: { phase: 'active', channelId: call.channelId } });
       try {
-        set({ micOn: await micOpenDefault(existing) });
+        await restoreDefaultMic();
       } catch {
         // mic yok/izin yok — görüntülü arama olarak sürebilir
       }
@@ -1321,7 +1365,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     if (!callState || callState.phase !== 'ended' || !room) return;
     set({ callState: { ...callState, phase: 'ringing', note: undefined } });
     try {
-      set({ micOn: await micOpenDefault(room) });
+      await restoreDefaultMic();
     } catch {
       // mic yok/izin yok — yine de zil çalsın, kabul eden taraf görecek
     }
@@ -1577,7 +1621,7 @@ function pttEventMatches(e: { key: string; code: string }): boolean {
 
 export function handlePttKeyDown(e: { key: string; code: string; repeat: boolean; preventDefault: () => void }): void {
   const s = useVoiceStore.getState();
-  if (!s.pushToTalk || !s.room || s.pttActive) return;
+  if (s.deafened || !s.pushToTalk || !s.room || s.pttActive) return;
   if (e.repeat) return;
   if (!pttEventMatches(e)) return;
   if (isTextEntryTarget(typeof document !== 'undefined' ? document.activeElement : null)) return;
@@ -1648,7 +1692,7 @@ if (typeof document !== 'undefined') {
       applyPttJoinDefault(s.room);
     } else if (!s.room && prev.room) {
       stopKeepalive();
-      useVoiceStore.setState({ camPausedByHide: false, attested: {}, pttActive: false, activeShareIds: [] });
+      useVoiceStore.setState({ deafened: false, camPausedByHide: false, attested: {}, pttActive: false, activeShareIds: [] });
     }
   });
   // DM arama presence ("X aramada"): oda canlıyken duyuru tek noktadan —

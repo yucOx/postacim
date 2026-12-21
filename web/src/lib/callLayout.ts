@@ -1,6 +1,6 @@
 // Arama kutusunun ortak yerleşim sabitleri.
 
-/** Kontrol çubuğu + kalite seçici kutunun dikey payı (px). Kutunun oranı
+/** Kontrol çubuğu ve başlığın dikey payı (px). Kutunun oranı
  *  video oranına ek bu kadar yükseklik eklenerek hesaplanır — sabit
  *  çarpan (1.06 gibi) kaba bir tahmindi, ekran yüksekliğine göre
  *  değişmiyordu. */
@@ -22,4 +22,4 @@ export function boxAspectFor(
 
 /** Altta mutlak duran kontrol panelinin yüksekliği (px). CallStage bu
  *  kadar alt boşluk bırakır, yoksa video panelin arkasında kalır. */
-export const CALL_DOCK_H = 100; // kalite seçici (~32) + kontrol çubuğu (~68)
+export const CALL_DOCK_H = 100; // kontrol çubuğu ve mobil güvenli alan

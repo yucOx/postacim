@@ -8,7 +8,6 @@ import { CALL_DOCK_H } from '../lib/callLayout';
 import { PigeonMark } from './Brand';
 import CallControls from './CallControls';
 import CallStage from './CallStage';
-import CallQualityPicker from './CallQualityPicker';
 import PttLamp from './PttLamp';
 
 /** 1:1 DM call surface — sabit kutu, kalan alanı kaplar (Discord). Sohbet
@@ -162,7 +161,6 @@ export default function CallView({
             // örtmesin (z-20 yarı saydam örtü tıklamayı yutuyordu). Mobilde
             // sohbet katmanı açıkken dock gizli (Discord mobile mantığı).
             <div className={`absolute inset-x-0 bottom-0 z-20 ${showChat ? 'max-md:hidden' : ''}`}>
-              <CallQualityPicker />
               <CallControls variant="call" onEnd={() => void cancelCall()} endLabel={t('call.end')} onMinimize={() => setPip(true)} />
             </div>
           )}

@@ -187,3 +187,57 @@ describe('pttKeyLabel', () => {
     expect(pttKeyLabel('Digit3')).toBe('3');
   });
 });
+
+describe('kulaklık ve mikrofon', () => {
+  beforeEach(() => {
+    resetStores();
+    useVoiceStore.setState({ room: fakeRoom(), deafened: false, volume: 0.6 });
+  });
+
+  it('mikrofon açıksa susturur, tekrar açınca geri getirir', async () => {
+    useVoiceStore.setState({ micOn: true });
+    const { toggleDeafen, room } = useVoiceStore.getState();
+    await toggleDeafen();
+    expect(useVoiceStore.getState()).toMatchObject({ deafened: true, micOn: false });
+    await toggleDeafen();
+    expect(useVoiceStore.getState()).toMatchObject({ deafened: false, micOn: true, volume: 0.6 });
+    expect(vi.mocked(room!.localParticipant.setMicrophoneEnabled).mock.calls.map(([on]) => on)).toEqual([false, true]);
+  });
+
+  it('önceden kapalı mikrofonu açmaz, ses ayarı kilidi kaldırmaz', async () => {
+    const { toggleDeafen, toggleMic, setVolume, room } = useVoiceStore.getState();
+    await toggleDeafen();
+    setVolume(0.3);
+    await toggleMic();
+    expect(useVoiceStore.getState()).toMatchObject({ deafened: true, micOn: false });
+    await toggleDeafen();
+    expect(useVoiceStore.getState()).toMatchObject({ deafened: false, micOn: false, volume: 0.3 });
+    expect(room!.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalled();
+  });
+
+  it('bas-konuş tuşu yeniden basılmadan yayın başlamaz', async () => {
+    useVoiceStore.setState({ pushToTalk: true, pttActive: true, micOn: true });
+    const { toggleDeafen, setPttActive, room } = useVoiceStore.getState();
+    await toggleDeafen();
+    await setPttActive(true);
+    await toggleDeafen();
+    expect(useVoiceStore.getState()).toMatchObject({ pttActive: false, micOn: false });
+    expect(room!.localParticipant.setMicrophoneEnabled).toHaveBeenCalledTimes(1);
+    await setPttActive(true);
+    expect(useVoiceStore.getState().micOn).toBe(true);
+  });
+
+  it('hızlı mikrofon açma ve kulaklık kapatma işlemlerini sırayla uygular', async () => {
+    const { toggleMic, toggleDeafen, room } = useVoiceStore.getState();
+    await Promise.all([toggleMic(), toggleDeafen()]);
+    expect(useVoiceStore.getState()).toMatchObject({ micOn: false, deafened: true });
+    expect(vi.mocked(room!.localParticipant.setMicrophoneEnabled).mock.calls.map(([on]) => on)).toEqual([true, false]);
+  });
+
+  it('önceki odada bekleyen işlem yeni odayı etkilemez', async () => {
+    const pending = useVoiceStore.getState().toggleDeafen();
+    useVoiceStore.setState({ room: fakeRoom() });
+    await pending;
+    expect(useVoiceStore.getState().deafened).toBe(false);
+  });
+});

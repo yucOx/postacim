@@ -7,7 +7,6 @@ import { useVoiceStore } from '../state/voiceStore';
 import { CALL_DOCK_H } from '../lib/callLayout';
 import CallControls from './CallControls';
 import CallStage from './CallStage';
-import CallQualityPicker from './CallQualityPicker';
 import PttLamp from './PttLamp';
 
 export default function VoiceRoom({ channelId, channelName }: { channelId: string; channelName: string }) {
@@ -86,7 +85,6 @@ export default function VoiceRoom({ channelId, channelName }: { channelId: strin
               <CallStage emptyLabel={t('call.roomEmpty')} dockH={CALL_DOCK_H} />
             </div>
             <div className="absolute inset-x-0 bottom-0 z-20">
-              <CallQualityPicker />
               <CallControls variant="room" onEnd={() => void leave()} endLabel={t('call.leave')} />
             </div>
             <PttLamp />
