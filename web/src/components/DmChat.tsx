@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, ChevronLeft, Fingerprint, KeyRound, LogOut, Phone, Search, UserPlus, Users, Video } from 'lucide-react';
+import { Ban, ChevronLeft, Fingerprint, KeyRound, LogOut, Phone, Search, UserPlus, Users, Video, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useDmChatStore, type DmDisplayMessage } from '../state/dmChatStore';
 import { amSender } from '../state/chatStore';
@@ -70,7 +70,7 @@ function AddMemberModal({ gdmId, onClose }: { gdmId: string; onClose: () => void
   );
 }
 
-export default function DmChat({ dmId }: { dmId: string }) {
+export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePanel?: () => void }) {
   const { t } = useT();
   const dm = useAppStore((s) => s.dms.find((d) => d.id === dmId));
   const blocks = useAppStore((s) => s.blocks);
@@ -166,6 +166,16 @@ export default function DmChat({ dmId }: { dmId: string }) {
     if (stickToBottom.current) bottomRef.current?.scrollIntoView();
   }, [visible.length]);
 
+  useEffect(() => {
+    const list = scrollRef.current;
+    if (!list) return;
+    const observer = new ResizeObserver(() => {
+      if (stickToBottom.current) list.scrollTop = list.scrollHeight;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [dmId]);
+
   // unread divider anchor — read marker frozen at entry (like the community chat)
   const [entryRead, setEntryRead] = useState(() => useUnreadStore.getState().readMap[dmId] ?? 0);
   useEffect(() => {
@@ -228,12 +238,12 @@ export default function DmChat({ dmId }: { dmId: string }) {
       <div className="chat-bar justify-between">
         <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
           <button
-            onClick={showDmHome}
+            onClick={onClosePanel ?? showDmHome}
             className="ui-tool"
-            title={t('dm.back')}
-            aria-label={t('dm.back')}
+            title={t(onClosePanel ? 'call.chatHide' : 'dm.back')}
+            aria-label={t(onClosePanel ? 'call.chatHide' : 'dm.back')}
           >
-            <ChevronLeft size={17} />
+            {onClosePanel ? <X size={18} /> : <ChevronLeft size={17} />}
           </button>
           <h1 className="truncate font-semibold text-paper-50" title={sub ?? undefined}>
             {dm ? `@ ${title}` : <span className="inline-flex items-center gap-1.5"><Users size={15} className="shrink-0 text-brass-500" />{title}</span>}
@@ -244,7 +254,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
               <ShieldCheck size={18} className="text-brass-400" aria-label={t('dm.verifiedBadge')} />
             </span>
           )}
-          <span className="sealed-band hidden sm:inline-flex shrink-0">
+          <span className="sealed-band shrink-0">
             <ShieldCheck size={11} />
             {t('dm.sealed')}
           </span>
@@ -377,7 +387,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
           </div>
         )}
         {visible.length === 0 && (
-          <div className="flex h-full items-center justify-center text-sm text-paper-500">
+          <div className="flex h-full items-center justify-center px-5 text-center text-sm text-paper-500 [overflow-wrap:anywhere]">
             {dm ? t('dm.emptyDm', { name: dm.peer.nick }) : t('dm.emptyGdm')}
           </div>
         )}
@@ -511,7 +521,7 @@ export default function DmChat({ dmId }: { dmId: string }) {
             ? t('dm.lockedPlaceholder')
             : reply
               ? t('dm.placeholderReply', { name: reply.nick })
-              : dm
+              : onClosePanel ? t('composer.placeholder') : dm
                 ? t('dm.placeholderDm', { name: dm.peer.nick })
                 : t('dm.placeholderGdm', { name: gdm!.name })
         }

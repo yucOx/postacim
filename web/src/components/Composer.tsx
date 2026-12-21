@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react';
 import { Check, File as FileIcon, Paperclip, Pencil, SendHorizontal, Smile, Timer, X } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
@@ -105,8 +105,24 @@ export default function Composer({
     const el = areaRef.current;
     if (!el) return;
     el.style.height = 'auto';
+    if (!el.value) return;
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   };
+
+  // Reflow after a panel resize, including when a draft becomes one line again.
+  useLayoutEffect(resize, [text]);
+  useLayoutEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === el.clientWidth) return;
+      width = el.clientWidth;
+      resize();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // edit modu: hedef değişince mevcut gövde preload edilir, odak + imleç sona
   const editId = editing?.id ?? 0;
@@ -119,7 +135,6 @@ export default function Composer({
       if (!el) return;
       el.focus();
       el.setSelectionRange(editing.body.length, editing.body.length);
-      resize();
     });
     // yalnızca hedef id görebiliriz — body'si aynı id içinde değişmez
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -127,7 +142,6 @@ export default function Composer({
 
   const cancelEdit = (): void => {
     setText('');
-    requestAnimationFrame(resize);
     onCancelEdit?.();
   };
 
@@ -158,7 +172,6 @@ export default function Composer({
       const c = pos + emoji.length;
       el?.focus();
       el?.setSelectionRange(c, c);
-      resize();
     });
   };
 
@@ -197,7 +210,6 @@ export default function Composer({
       const c = hit.start + nick.length + 2;
       el?.focus();
       el?.setSelectionRange(c, c);
-      resize();
     });
   };
 
@@ -219,7 +231,6 @@ export default function Composer({
     }
     try {
       setText('');
-      requestAnimationFrame(resize);
       if (editing) await edit?.(body);
       else await send(body);
     } catch (err) {
@@ -347,7 +358,6 @@ export default function Composer({
             value={text}
             onChange={(e) => {
               setText(e.target.value);
-              resize();
               if (onTyping && e.target.value.trim() && Date.now() - lastTyping.current > 2500) {
                 lastTyping.current = Date.now();
                 onTyping();

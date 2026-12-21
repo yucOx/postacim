@@ -206,8 +206,9 @@ export default function Shell() {
   // aramasını 'kaybolmuş' sanır (room-null köşesinde UI tamamen siliniyordu)
   const callAlive = isDmCall && (!!room || callState?.phase === 'active' || callState?.phase === 'ringing');
   const isCallMinimized = callAlive && (pip || view !== 'dm' || activeDm?.id !== callDmId);
-  // arama sırasında sohbet paneli — varsayılan kapalı (Discord: video önce)
-  const [showCallChat, setShowCallChat] = useState(false);
+  // Yeni görüşmede yerleşimi ekran boyutuna göre başlat.
+  const [showCallChat, setShowCallChat] = useState<boolean>();
+  useEffect(() => setShowCallChat(undefined), [callDmId]);
   const isCommunityVoiceMinimized =
     !isDmCall &&
     !!joinedVoiceChannel &&
@@ -470,14 +471,10 @@ export default function Shell() {
               <>
                 <CallView
                   showChat={showCallChat}
-                  onToggleChat={() => setShowCallChat((v) => !v)}
+                  onToggleChat={setShowCallChat}
                   chat={
                     activeDm ? (
-                      // mobilde tam ekran katman (Discord mobile gibi), masaüstünde yan panel
-                      <div className="absolute inset-x-0 top-14 bottom-0 z-30 flex min-w-0 w-full flex-col bg-night-950 md:static md:z-auto md:w-80 md:shrink-0 md:border-l md:border-night-700">
-                        {/* key: DM değişince taslak/reply/scroll state'i taşımasın */}
-                        <DmChat key={activeDm.id} dmId={activeDm.id} />
-                      </div>
+                      <DmChat key={activeDm.id} dmId={activeDm.id} onClosePanel={() => setShowCallChat(false)} />
                     ) : null
                   }
                 />

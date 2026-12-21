@@ -466,11 +466,13 @@ function useTileGrid(count: number, aspect: number) {
 export default function CallStage({
   emptyLabel,
   dockH = 0,
+  onMediaChange,
 }: {
   emptyLabel?: string;
   /** altta mutlak duran kontrol panelinin yüksekliği (px) — video alanı
    *  onun altına girmesin diye alt boşluk bırakılır */
   dockH?: number;
+  onMediaChange?: (media: import('../lib/callSplit').CallMedia) => void;
 }): React.ReactNode {
   const { t } = useT();
   const participants = useParticipants();
@@ -497,6 +499,9 @@ export default function CallStage({
       camByIdentity.set(t.participant.identity, t);
     }
   }
+  const media = screens.length ? 'screen' : camByIdentity.size ? 'video' : 'audio';
+  useLayoutEffect(() => { onMediaChange?.(media); }, [media, onMediaChange]);
+
   // manual spotlight — tracks the exact video clicked ("screen:<id>" /
   // "cam:<id>"), Discord-style: clicking a camera focuses the camera even if
   // that person also shares their screen
