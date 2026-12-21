@@ -1,3 +1,4 @@
+import ConfirmDialog from './ConfirmDialog';
 import { useEffect, useRef, useState } from 'react';
 import { RoomContext, AudioTrack, useTracks } from '@livekit/components-react';
 import type { TrackReference } from '@livekit/components-react';
@@ -136,6 +137,7 @@ export default function Shell() {
   const { t } = useT();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const [profileModal, setProfileModal] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
   const [deviceOffer, setDeviceOffer] = useState(false);
@@ -304,26 +306,27 @@ export default function Shell() {
   const closeNav = (): void => setNavOpen(false);
 
   return (
-    <div className="flex h-screen flex-col bg-night-950 text-paper-100">
+    <div className="flex h-dvh flex-col bg-night-950 text-paper-100">
       {/* rota plakası — the wagon header */}
-      <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-night-700 bg-night-900 px-3 sm:px-4">
+      <header className="app-bar flex h-14 shrink-0 items-center justify-between gap-2 border-b border-night-700 bg-night-900 px-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             onClick={() => setNavOpen(true)}
             aria-label={t('shell.menu')}
-            className="rounded p-1 text-paper-300 transition-colors hover:bg-night-800 hover:text-paper-100 lg:hidden"
+            className="ui-tool lg:hidden"
           >
             <Menu size={18} />
           </button>
           <PigeonMark size={19} className="shrink-0 text-lamp-500" />
-          <span className="plate !text-sm !tracking-[0.22em] text-paper-100">{t('shell.brand')}</span>
+          <span className="app-wordmark plate truncate !text-sm !tracking-[0.2em] text-paper-100">{t('shell.brand')}</span>
           {wsStat !== 'open' && (
             <span
-              className={`ml-1 rounded-sm border px-1.5 py-px font-display text-[10px] font-semibold uppercase tracking-[0.16em] ${
+              className={`network-badge ml-1 rounded-sm border px-1.5 py-px font-display text-[10px] font-semibold uppercase tracking-[0.16em] ${
                 wsStat === 'connecting'
                   ? 'border-lamp-600/70 bg-lamp-100 text-lamp-300'
                   : 'border-stamp-500/70 bg-stamp-100 text-stamp-400'
               }`}
+              role="status"
               // kopma teşhisi: hata kodu + kısa açıklama — "ara ara atıyor"
               // şikayetinde 1006 (ağ/suspend/sunucu terminate) ile 4003 (oturum)
               // ayırt edilir
@@ -337,29 +340,27 @@ export default function Shell() {
             </span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 text-sm">
+        <div className="flex shrink-0 items-center gap-0.5 text-sm sm:gap-1">
           <button
             onClick={() => setProfileModal(true)}
-            className="flex items-center gap-1.5 rounded-sm px-1 py-0.5 text-paper-300 transition-colors hover:bg-night-800 hover:text-paper-100"
+            className="ui-tool sm:mr-1 sm:px-2"
             title={t('shell.profile')}
             aria-label={t('shell.profile')}
           >
-            {user && <Avatar userId={user.id} label={user.nick} size={22} srcOverride={user.avatar_updated_at ? undefined : null} />}
-            <span className="hidden sm:inline">{user?.nick}</span>
+            {user && <Avatar userId={user.id} label={user.nick} size={28} srcOverride={user.avatar_updated_at ? undefined : null} />}
+            <span className="hidden max-w-36 truncate sm:inline">{user?.nick}</span>
           </button>
           <button
             onClick={() => setSettingsModal(true)}
-            className="btn-ghost !px-2 !py-1 !text-xs"
+            className="ui-tool"
             title={t('settings.title')}
             aria-label={t('settings.title')}
           >
-            <SettingsIcon size={13} />
-            <span className="hidden md:inline">{t('settings.title')}</span>
+            <SettingsIcon size={18} />
           </button>
           <LocalePicker variant="icon" />
-          <button onClick={() => void logout()} className="btn-ghost !px-2 !py-1 !text-xs" title={t('shell.logoutTitle')}>
-            <LogOut size={13} />
-            <span className="hidden md:inline">{t('shell.logout')}</span>
+          <button onClick={() => setConfirmLogout(true)} aria-label={t('shell.logoutTitle')} className="ui-tool ui-danger" title={t('shell.logoutTitle')}>
+            <LogOut size={18} />
           </button>
         </div>
       </header>
@@ -506,7 +507,7 @@ export default function Shell() {
             aria-modal="true"
             aria-label={t('shell.drawerLabel')}
             tabIndex={-1}
-            className="absolute inset-y-0 left-0 flex animate-seal-in border-r border-brass-700/70 bg-night-900 shadow-[0_0_60px_rgba(0,0,0,0.7)] outline-none"
+            className="absolute inset-y-0 left-0 flex max-w-[calc(100vw-12px)] animate-seal-in border-r border-brass-700/70 bg-night-900 shadow-[0_0_60px_rgba(0,0,0,0.7)] outline-none"
           >
             <ServerRail onNavigate={closeNav} onOpenSettings={() => { closeNav(); setSettingsModal(true); }} />
             {view === 'community' && <ChannelSidebar onNavigate={closeNav} />}
@@ -516,6 +517,16 @@ export default function Shell() {
       )}
 
       {profileModal && <ProfileModal onClose={() => setProfileModal(false)} />}
+      {confirmLogout && (
+        <ConfirmDialog
+          title={t('shell.logoutTitle')}
+          message={t('shell.logoutConfirm')}
+          danger
+          confirmLabel={t('shell.logout')}
+          onCancel={() => setConfirmLogout(false)}
+          onConfirm={() => { setConfirmLogout(false); void logout(); }}
+        />
+      )}
       {settingsModal && <SettingsModal onClose={() => setSettingsModal(false)} />}
       {deviceOffer && <DeviceLockModal onClose={() => setDeviceOffer(false)} />}
       <InvitePrompt />

@@ -290,7 +290,7 @@ export default function Composer({
   );
 
   return (
-    <div className="px-4 pb-4">
+    <div className="compose-wrap">
       {error && <p role="alert" className="mb-1 text-xs text-stamp-400">{error}</p>}
       {editing && (
         // ReplyBar deseninde üst çubuk: ne düzenlendiğini söyler + tek tuş iptal
@@ -325,7 +325,7 @@ export default function Composer({
           </button>
         </div>
       )}
-      <div className="flex items-end gap-2">
+      <div className="compose-box">
         {sendFile && !editing && (
           <>
             <input ref={fileInputRef} type="file" className="hidden" onChange={onPick} aria-hidden tabIndex={-1} />
@@ -335,63 +335,13 @@ export default function Composer({
               disabled={disabled}
               title={t('composer.attach')}
               aria-label={t('composer.attach')}
-              className={`shrink-0 rounded border p-2 transition-colors ${
-                staged
-                  ? 'border-brass-500/70 bg-night-800 text-lamp-400'
-                  : 'border-night-700 bg-night-900 text-paper-500 hover:border-stamp-500/70 hover:text-stamp-400'
-              }`}
+              className="ui-tool" data-active={!!staged}
             >
-              <Paperclip size={15} />
+              <Paperclip size={18} />
             </button>
           </>
         )}
-        {/* emoji seçici — edit modunda da yazılabilir (ataç/TTL gibi kapanmaz) */}
-        <div ref={emojiRef} className="relative shrink-0">
-          <button
-            type="button"
-            onClick={() => setEmojiOpen((v) => !v)}
-            disabled={disabled}
-            title={t('composer.emojiBtn')}
-            aria-label={t('composer.emojiBtn')}
-            aria-expanded={emojiOpen}
-            className={`rounded border p-2 transition-colors ${
-              emojiOpen
-                ? 'border-brass-500/70 bg-night-800 text-lamp-400'
-                : 'border-night-700 bg-night-900 text-paper-500 hover:border-stamp-500/70 hover:text-stamp-400'
-            }`}
-          >
-            <Smile size={15} />
-          </button>
-          {emojiOpen && (
-            <EmojiPicker onPick={insertEmoji} className="animate-seal-in absolute bottom-full left-0 z-20 mb-1" />
-          )}
-        </div>
-        {channelId && !editing && (
-          <div ref={ttlRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setTtlOpen((v) => !v)}
-              disabled={disabled}
-              title={t('ttl.menu')}
-              aria-label={t('ttl.menu')}
-              aria-expanded={ttlOpen}
-              className={`rounded border p-2 transition-colors ${
-                ttl > TTL_OFF
-                  ? 'border-brass-500/70 bg-night-800 text-lamp-400'
-                  : 'border-night-700 bg-night-900 text-paper-500 hover:border-stamp-500/70 hover:text-stamp-400'
-              }`}
-            >
-              <Timer size={15} />
-            </button>
-            {ttlOpen && (
-              <div className="animate-seal-in absolute bottom-full left-0 z-20 mb-1 w-36 rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]">
-                {ttlOption(TTL_OFF, 'ttl.off')}
-                {TTL_OPTIONS.map((o) => ttlOption(o.seconds, o.key))}
-              </div>
-            )}
-          </div>
-        )}
-        <div className="relative min-w-0 flex-1">
+        <div className="min-w-0 flex-1">
           <textarea
             ref={areaRef}
             value={text}
@@ -419,18 +369,18 @@ export default function Composer({
             onKeyDown={onKey}
             rows={1}
             // kanal/DM değişince Composer yeniden monte edilir (key) — odak buraya döner
-            autoFocus
+            autoFocus={window.matchMedia('(pointer: fine)').matches}
             placeholder={placeholder}
             disabled={disabled}
             aria-label={t('composer.ariaWrite')}
-            className="input max-h-40 w-full resize-none py-2.5 leading-relaxed"
+            className="compose-text"
           />
           {mentionList.length > 0 && (
             // @ öneri listesi — yazma alanının üstünde, seçici/plate ailesi
             <div
               role="listbox"
               aria-label={t('composer.mentionAria')}
-              className="animate-seal-in absolute bottom-full left-0 z-20 mb-1 w-64 rounded-md border border-night-700 bg-night-950/95 p-1 shadow-lg"
+              className="animate-seal-in absolute bottom-full left-0 z-20 mb-1 w-64 max-w-full rounded-md border border-night-700 bg-night-950/95 p-1 shadow-lg"
             >
               {mentionList.map((m, i) => (
                 <button
@@ -458,14 +408,52 @@ export default function Composer({
             </div>
           )}
         </div>
+        {/* emoji seçici — edit modunda da yazılabilir (ataç/TTL gibi kapanmaz) */}
+        <div ref={emojiRef} className="shrink-0">
+          <button
+            type="button"
+            onClick={() => setEmojiOpen((v) => !v)}
+            disabled={disabled}
+            title={t('composer.emojiBtn')}
+            aria-label={t('composer.emojiBtn')}
+            aria-expanded={emojiOpen}
+            className="ui-tool" data-active={emojiOpen}
+          >
+            <Smile size={18} />
+          </button>
+          {emojiOpen && (
+            <EmojiPicker onPick={insertEmoji} className="animate-seal-in absolute bottom-full left-0 z-20 mb-2 max-w-full" />
+          )}
+        </div>
+        {channelId && !editing && (
+          <div ref={ttlRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setTtlOpen((v) => !v)}
+              disabled={disabled}
+              title={t('ttl.menu')}
+              aria-label={t('ttl.menu')}
+              aria-expanded={ttlOpen}
+              className="ui-tool" data-active={ttl > TTL_OFF}
+            >
+              <Timer size={18} />
+            </button>
+            {ttlOpen && (
+              <div className="animate-seal-in absolute bottom-full left-0 z-20 mb-1 w-36 rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]">
+                {ttlOption(TTL_OFF, 'ttl.off')}
+                {TTL_OPTIONS.map((o) => ttlOption(o.seconds, o.key))}
+              </div>
+            )}
+          </div>
+        )}
         <button
           onClick={() => void submit()}
           disabled={disabled || sending || (!text.trim() && !staged)}
           aria-label={editing ? t('message.edit') : t('composer.send')}
           title={editing ? t('message.edit') : t('composer.sendTitle')}
-          className="btn-lamp !h-10 !w-10 shrink-0 !p-0"
+          className="btn-lamp compose-send"
         >
-          <SendHorizontal size={17} />
+          <SendHorizontal size={19} />
         </button>
       </div>
     </div>

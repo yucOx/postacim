@@ -6,7 +6,7 @@ import { useHiddenStore, NO_HIDDEN } from '../state/hiddenStore';
 import { useUnreadStore } from '../state/unreadStore';
 import { formatDay, sameDay } from '../lib/format';
 import { wsSend } from '../ws/socket';
-import { AlertTriangle, KeyRound, Lock, Search, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Hash, KeyRound, Lock, Search, ShieldCheck } from 'lucide-react';
 import { ensurePinned, isVerified, setVerified } from '../lib/keypins';
 import KeyFingerprintModal from './KeyFingerprintModal';
 import MessageRow from './MessageRow';
@@ -146,8 +146,9 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* rota plakası — channel header */}
-      <div className="flex items-center gap-3 border-b border-night-700 bg-night-900/40 px-4 py-2.5">
-        <span className="font-display text-lg font-semibold uppercase tracking-[0.08em] text-paper-50">
+      <div className="chat-bar">
+        <Hash size={18} className="shrink-0 text-brass-400" aria-hidden />
+        <span className="truncate font-semibold text-paper-50">
           {channelName}
         </span>
         <span className="sealed-band">
@@ -158,11 +159,11 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           type="button"
           onClick={() => setSearchOpen((v) => !v)}
           aria-expanded={searchOpen}
-          className="ml-auto rounded p-1 text-paper-500 transition-colors hover:bg-night-800 hover:text-paper-100"
+          className="ui-tool ml-auto"
           title={t('chat.searchLabel')}
           aria-label={t('chat.searchLabel')}
         >
-          <Search size={15} />
+          <Search size={18} />
         </button>
       </div>
       {searchOpen && (

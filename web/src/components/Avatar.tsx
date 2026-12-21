@@ -37,17 +37,18 @@ export default function Avatar({ userId, label, size = 32, className = '', srcOv
     return (
       <img
         src={src}
+        onError={() => setSrc(null)}
         alt={t('avatar.avatar')}
         width={size}
         height={size}
-        className={`shrink-0 rounded-sm border border-brass-700/40 object-cover ${className}`}
+        className={`shrink-0 rounded-[30%] border border-night-600 object-cover ${className}`}
         style={{ width: dim, height: dim }}
       />
     );
   }
   return (
     <div
-      className={`flex shrink-0 items-center justify-center rounded-sm border border-brass-700/40 bg-night-800 font-display font-bold ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-[30%] border border-night-600 bg-night-800 font-display font-bold ${className}`}
       style={{ width: dim, height: dim, color: nickColor(label), fontSize: Math.round(size * 0.45) }}
       aria-label={t('avatar.avatar')}
     >

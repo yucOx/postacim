@@ -51,7 +51,8 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
           openDmChat(id);
           onNavigate?.();
         }}
-        className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
+        aria-current={active ? 'page' : undefined}
+        className={`flex w-full min-h-10 items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-sm transition-colors ${
           active ? 'bg-night-700 text-paper-50' : 'text-paper-500 hover:bg-night-800/70 hover:text-paper-100'
         }`}
       >
@@ -86,11 +87,11 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   };
 
   return (
-    <div className="flex w-60 shrink-0 flex-col border-r border-night-700 bg-night-900/50">
-      <div className="flex items-center justify-between border-b border-night-700 px-3 py-3">
+    <div className="flex w-[min(15rem,calc(100vw-76px))] shrink-0 flex-col border-r border-night-700 bg-night-900/50">
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-night-700 px-3">
         <span className="plate !text-sm !tracking-[0.18em] text-paper-100">{t('nav.letters')}</span>
       </div>
-      <div className="border-b border-night-700 px-2 pb-2">
+      <div className="border-b border-night-700 p-2">
         <div className="relative">
           <Search
             size={12}
@@ -102,7 +103,7 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('nav.filterDms')}
             aria-label={t('nav.filterDms')}
-            className="input !py-1 !pl-6 !text-xs"
+            className="input !pl-7 !text-sm"
           />
         </div>
       </div>

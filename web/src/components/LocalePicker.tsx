@@ -35,12 +35,11 @@ export default function LocalePicker({ variant = 'icon' }: { variant?: 'icon' | 
         aria-haspopup="listbox"
         aria-expanded={open}
         title={t('settings.language')}
-        className={`flex items-center gap-1.5 rounded-sm border border-night-700 text-paper-300 transition-colors hover:border-brass-600 hover:text-paper-100 ${
-          variant === 'full' ? 'px-2 py-1 text-xs' : '!px-2 !py-1 !text-xs btn-ghost border-night-700'
-        }`}
+        aria-label={t('settings.language')}
+        className={variant === 'full' ? 'btn-ghost px-2 py-1 text-xs' : 'ui-tool'}
       >
-        <Globe size={13} />
-        <span aria-hidden>{LOCALE_FLAG[locale]}</span>
+        <Globe size={variant === 'full' ? 14 : 18} />
+        {variant === 'full' && <span aria-hidden>{LOCALE_FLAG[locale]}</span>}
         {variant === 'full' && <span>{LOCALE_LABEL[locale]}</span>}
       </button>
       {open && (

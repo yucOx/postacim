@@ -22,10 +22,12 @@ export default function Modal({
   title,
   onClose,
   children,
+  wide = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  wide?: boolean;
 }) {
   const { t } = useT();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -109,15 +111,15 @@ export default function Modal({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="animate-seal-in max-h-[calc(100dvh-2rem)] w-full max-w-96 overflow-y-auto overscroll-contain rounded-lg border border-brass-700/70 bg-night-900 p-5 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)] outline-none"
+        className={`animate-seal-in max-h-[calc(100dvh-2rem)] w-full ${wide ? 'max-w-3xl' : 'max-w-96'} overflow-y-auto overscroll-contain rounded-2xl border border-night-600 bg-night-900 p-5 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)] outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky -mx-5 -mt-5 z-10 mb-4 flex items-center justify-between border-b border-night-700 bg-night-900 px-5 pb-3 pt-5">
+        <div className="sticky -top-5 -mx-5 -mt-5 z-10 mb-4 flex items-center justify-between border-b border-night-700 bg-night-900 px-5 py-3">
           <h2 className="plate !text-sm !tracking-[0.2em] text-paper-100">{title}</h2>
           <button
             onClick={onClose}
             aria-label={t('modal.close')}
-            className="rounded p-1 text-paper-500 transition-colors hover:bg-night-800 hover:text-paper-100"
+            className="ui-tool"
           >
             <X size={16} />
           </button>

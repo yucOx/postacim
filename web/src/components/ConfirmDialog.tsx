@@ -57,11 +57,11 @@ export default function ConfirmDialog({
       <div ref={wrapRef}>
         <p className="mb-4 text-sm text-paper-300">{message}</p>
         <div className="flex justify-end gap-2">
-          <button onClick={onCancel} className="btn-ghost">
+          <button ref={danger ? ref : undefined} onClick={onCancel} className="btn-ghost">
             {t('confirm.cancel')}
           </button>
           <button
-            ref={ref}
+            ref={danger ? undefined : ref}
             onClick={confirm}
             className={danger ? 'btn-stamp' : 'btn-lamp'}
           >

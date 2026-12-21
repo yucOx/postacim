@@ -77,12 +77,12 @@ export default function MessageSearch({
           onChange={(e) => setQ(e.target.value)}
           placeholder={t('chat.searchPlaceholder')}
           aria-label={t('chat.searchLabel')}
-          className="input !py-1 !text-xs"
+          className="input min-w-0 !text-sm"
         />
         <button
           type="button"
           onClick={onClose}
-          className="shrink-0 rounded p-1 text-paper-500 transition-colors hover:bg-night-800 hover:text-paper-100"
+          className="ui-tool"
           title={t('modal.close')}
           aria-label={t('modal.close')}
         >

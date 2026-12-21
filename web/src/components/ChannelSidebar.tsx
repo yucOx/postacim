@@ -42,7 +42,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
   const [confirmChannel, setConfirmChannel] = useState<{ id: string; name: string } | null>(null);
 
   if (!community) {
-    return <div className="w-60 shrink-0 border-r border-night-700 bg-night-900/50" />;
+    return <div className="w-[min(15rem,calc(100vw-76px))] shrink-0 border-r border-night-700 bg-night-900/50" />;
   }
 
   const isOwner = community.role === 'owner';
@@ -144,11 +144,12 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
     const body = (
       <button
         onClick={() => pick(id)}
-        className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
-          active ? 'text-paper-50' : 'text-paper-500 hover:text-paper-100'
+        aria-current={active ? 'page' : undefined}
+        className={`flex min-w-0 flex-1 min-h-10 items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-sm transition-colors ${
+          active ? 'font-semibold text-paper-50' : 'text-paper-300 hover:text-paper-100'
         }`}
       >
-        <Hash size={13} className="shrink-0 text-brass-600" aria-hidden />
+        <Hash size={16} className="shrink-0 text-brass-400" aria-hidden />
         <span className={`flex-1 truncate ${unread > 0 && !active ? 'font-semibold text-paper-100' : ''}`}>
           {chName}
         </span>
@@ -164,7 +165,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
       </button>
     );
     return (
-      <div key={id} className={`group flex items-center rounded ${active ? 'bg-night-700' : 'hover:bg-night-800/70'}`}>
+      <div key={id} className={`group flex items-center rounded-xl ${active ? 'bg-night-700 shadow-[inset_3px_0_var(--color-lamp-500)]' : 'hover:bg-night-800/70'}`}>
         {body}
         {isStaff && actions(id, chName)}
       </div>
@@ -172,15 +173,15 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
   };
 
   return (
-    <div className="flex w-60 shrink-0 flex-col border-r border-night-700 bg-night-900/50">
-      <div className="flex items-center justify-between border-b border-night-700 px-3 py-3">
+    <div className="flex w-[min(15rem,calc(100vw-76px))] shrink-0 flex-col border-r border-night-700 bg-night-900/50">
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-night-700 px-3">
         <span className="truncate font-display text-base font-semibold uppercase tracking-[0.12em] text-paper-100">
           {community.name}
         </span>
         {muted && <BellOff size={13} className="ml-1 shrink-0 text-paper-500" aria-label={t('nav.notificationsMuted')} />}
         <button
           onClick={() => setMenu(true)}
-          className="relative ml-2 shrink-0 rounded p-1 text-paper-500 transition-colors hover:bg-night-800 hover:text-paper-100"
+          className="ui-tool relative ml-1"
           title={t('nav.communityMenu')}
           aria-label={t('nav.communityMenu')}
         >
@@ -198,7 +199,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           {isOwner && (
             <button
               onClick={() => setModalType('text')}
-              className="rounded p-0.5 text-paper-500 transition-colors hover:text-paper-100"
+              className="ui-tool"
               title={t('nav.addTextRoom')}
               aria-label={t('nav.addTextRoom')}
             >
@@ -213,7 +214,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           {isOwner && (
             <button
               onClick={() => setModalType('voice')}
-              className="rounded p-0.5 text-paper-500 transition-colors hover:text-paper-100"
+              className="ui-tool"
               title={t('nav.addVoiceRoom')}
               aria-label={t('nav.addVoiceRoom')}
             >
@@ -231,7 +232,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
                   editor(c.id)
                 ) : (
                   <div
-                    className={`group flex items-center rounded ${active ? 'bg-night-700' : 'hover:bg-night-800/70'}`}
+                    className={`group flex items-center rounded-xl ${active ? 'bg-night-700 shadow-[inset_3px_0_var(--color-lamp-500)]' : 'hover:bg-night-800/70'}`}
                   >
                     <button
                       onClick={() => {
@@ -254,11 +255,12 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
                           void useVoiceStore.getState().join(c.id).catch(() => {});
                         }
                       }}
-                      className={`flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-1 text-left text-sm transition-colors ${
-                        active ? 'text-paper-50' : 'text-paper-500 hover:text-paper-100'
+                      aria-current={active ? 'page' : undefined}
+                      className={`flex min-w-0 flex-1 min-h-10 items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-sm transition-colors ${
+                        active ? 'font-semibold text-paper-50' : 'text-paper-300 hover:text-paper-100'
                       }`}
                     >
-                      <Volume2 size={13} className="shrink-0 text-brass-600" aria-hidden />
+                      <Volume2 size={16} className="shrink-0 text-brass-400" aria-hidden />
                       <span className="flex-1 truncate">{c.name}</span>
                       {c.needs_rekey && <Lock size={12} className="shrink-0 text-lamp-500" aria-label={t('nav.keyNeedsRefresh')} />}
                       {present.length > 0 && (

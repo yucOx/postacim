@@ -46,7 +46,7 @@ function NewGroupModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title={t('dmHome.newGroupModalTitle')} onClose={onClose}>
-      <div className="flex w-80 flex-col gap-3">
+      <div className="flex w-full max-w-80 flex-col gap-3">
         <input
           autoFocus
           value={name}
@@ -96,12 +96,13 @@ function TabBtn({
     <button
       type="button"
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded px-2 py-1.5 text-xs font-semibold uppercase tracking-[0.06em] transition-colors ${
+      aria-pressed={active}
+      className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium transition-colors ${
         active ? 'bg-night-800 text-paper-50' : 'text-paper-500 hover:bg-night-800/60 hover:text-paper-200'
       }`}
     >
       {icon}
-      <span className="hidden sm:inline">{children}</span>
+      <span className="max-sm:sr-only">{children}</span>
       {!!badge && badge > 0 && (
         <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-lamp-500 px-1 font-display text-[9px] font-bold text-night-950">
           {badge > 99 ? '99+' : badge}
@@ -247,7 +248,7 @@ export default function DmHome() {
   const friendRow = (f: (typeof friends)[number]): React.ReactNode => (
     <div
       key={f.id}
-      className="group flex items-center gap-3 border-b border-night-800/60 px-3 py-2 last:border-b-0 hover:bg-night-800/60"
+      className="group flex flex-wrap items-center gap-3 border-b border-night-800/60 px-3 py-2 last:border-b-0 hover:bg-night-800/60"
     >
       <span className="relative shrink-0">
         {avatar(f.nick, f.id)}
@@ -269,7 +270,7 @@ export default function DmHome() {
           {online[f.id] ? t('presence.online') : t('presence.offline')}
         </span>
       </span>
-      <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 coarse-opacity">
+      <div className="friend-actions flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 coarse-opacity">
         <button
           onClick={() => void openDm(f.id)}
           className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-lamp-500/60 hover:text-lamp-300"
@@ -322,7 +323,7 @@ export default function DmHome() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-2xl flex-col gap-5 p-6">
+      <div className="mx-auto flex max-w-3xl flex-col gap-5 p-3 sm:p-6">
         <div className="border-b border-night-700 pb-4">
           <h1 className="font-display text-2xl font-bold uppercase tracking-[0.1em] text-paper-50">
             {t('dmHome.title')}
@@ -353,7 +354,7 @@ export default function DmHome() {
 
         {/* Discord araç çubuğu: solda görünümler, sağda EYLEM çipleri —
             iki eylem aynı çip dilini konuşur (tek düğme ailesi) */}
-        <div className="flex flex-wrap items-center gap-1 border-b border-night-700 pb-2">
+        <div className="friends-tabs flex flex-wrap items-center gap-1 border-b border-night-700 pb-2">
           <TabBtn active={tab === 'online'} onClick={() => setTab('online')} icon={<User size={14} />}>
             {t('dmHome.tabOnline')} {onlineFriends.length > 0 ? `— ${onlineFriends.length}` : ''}
           </TabBtn>
@@ -375,7 +376,7 @@ export default function DmHome() {
             }`}
           >
             <UserPlus size={14} />
-            <span className="hidden sm:inline">{t('dmHome.addFriend')}</span>
+            <span className="max-sm:sr-only">{t('dmHome.addFriend')}</span>
           </button>
           <button
             type="button"
@@ -384,7 +385,7 @@ export default function DmHome() {
             title={t('dmHome.newGroupTitle')}
           >
             <Plus size={14} />
-            <span className="hidden sm:inline">{t('dmHome.newGroup')}</span>
+            <span className="max-sm:sr-only">{t('dmHome.newGroup')}</span>
           </button>
         </div>
 

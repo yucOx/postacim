@@ -54,9 +54,9 @@ export default function SettingsModal({ onClose }: { onClose: () => void }): Rea
   const { t } = useT();
   const [tab, setTab] = useState<Tab>('account');
   return (
-    <Modal title={t('settings.title')} onClose={onClose}>
-      <div className="flex flex-col gap-3">
-        <div className="flex shrink-0 gap-1 border-b border-night-700">
+    <Modal title={t('settings.title')} onClose={onClose} wide>
+      <div className="flex flex-col gap-4 md:min-h-[min(460px,60dvh)] md:flex-row">
+        <div className="grid grid-cols-2 content-start gap-1 border-b border-night-700 pb-3 sm:grid-cols-3 md:w-44 md:shrink-0 md:grid-cols-1 md:border-r md:border-b-0 md:pr-3">
           <TabBtn id="account" current={tab} onPick={setTab} icon={<User size={13} />}>
             {t('settings.tabs.account')}
           </TabBtn>
@@ -73,11 +73,13 @@ export default function SettingsModal({ onClose }: { onClose: () => void }): Rea
             {t('settings.tabs.media')}
           </TabBtn>
         </div>
-        {tab === 'account' && <AccountTab />}
-        {tab === 'security' && <SecurityTab />}
-        {tab === 'devices' && <DevicesTab />}
-        {tab === 'notifications' && <NotificationsTab />}
-        {tab === 'media' && <MediaTab />}
+        <div className="min-w-0 flex-1">
+          {tab === 'account' && <AccountTab />}
+          {tab === 'security' && <SecurityTab />}
+          {tab === 'devices' && <DevicesTab />}
+          {tab === 'notifications' && <NotificationsTab />}
+          {tab === 'media' && <MediaTab />}
+        </div>
       </div>
     </Modal>
   );
@@ -101,14 +103,15 @@ function TabBtn({
     <button
       type="button"
       onClick={() => onPick(id)}
-      className={`flex items-center gap-1.5 border-b-2 px-2.5 py-1.5 text-xs transition-colors ${
+      aria-pressed={active}
+      className={`flex min-h-10 items-center gap-2 rounded-xl px-2 py-2 text-left text-xs transition-colors md:text-sm [&>svg]:shrink-0 ${
         active
-          ? 'border-lamp-500 text-paper-50'
-          : 'border-transparent text-paper-500 hover:text-paper-200'
+          ? 'bg-lamp-100 font-semibold text-lamp-300'
+          : 'text-paper-300 hover:bg-night-700 hover:text-paper-50'
       }`}
     >
       {icon}
-      {children}
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
     </button>
   );
 }

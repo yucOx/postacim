@@ -426,3 +426,184 @@ body {
   }
   .call-security { color: var(--color-verify-400); }
 }
+
+@layer components {
+  .ui-tool {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 38px;
+    min-height: 38px;
+    padding: 5px;
+    border-radius: 12px;
+    color: var(--color-paper-300);
+    transition: background-color .14s, color .14s;
+  }
+  .ui-tool:hover:not(:disabled) {
+    background: var(--color-night-700);
+    color: var(--color-paper-50);
+  }
+  .ui-tool:is([aria-expanded=true], [data-active=true]) {
+    background: var(--color-lamp-100);
+    color: var(--color-lamp-300);
+  }
+  .ui-danger:hover:not(:disabled) { background: var(--color-stamp-100); color: #ffaba4; }
+  .ui-tool:disabled { opacity: .42; }
+  .ui-tool:focus-visible, .rail-scroll :focus-visible { outline-offset: -2px; }
+  .btn-lamp, .btn-ghost, .btn-stamp, .input { border-radius: 10px; }
+  .btn-lamp, .btn-ghost, .btn-stamp { min-height: 36px; line-height: 1.35; }
+  .btn-ghost { border-color: var(--color-night-600); }
+  .input { border-color: var(--color-night-600); }
+  .input:focus { box-shadow: 0 0 0 3px #e8a33d1a; }
+  .input::placeholder, .compose-text::placeholder { color: #aaa597; }
+  .app-bar { background: linear-gradient(110deg, #151d27, var(--color-night-900)); }
+  .rail-scroll {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 6px 0;
+    gap: 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    border-block: 1px solid var(--color-night-700);
+  }
+  .rail-scroll > * { flex-shrink: 0; }
+  .chat-bar {
+    container-type: inline-size;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 10px;
+    height: 56px;
+    min-width: 0;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--color-night-700);
+    background: var(--color-night-900);
+  }
+  .chat-bar .sealed-band {
+    flex-shrink: 0;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 20px;
+    letter-spacing: .1em;
+    background: #45ca9612;
+    color: var(--color-verify-400);
+  }
+  .chat-action-label { display: none; }
+  .chat-actions { font-size: 13px; }
+  @container (min-width: 760px) {
+    .chat-action-label { display: inline; }
+    .chat-actions .ui-tool { padding-inline: 10px; }
+  }
+  @container (max-width: 560px) {
+    .chat-bar .sealed-band { display: none; }
+  }
+  .compose-wrap {
+    container-type: inline-size;
+    padding: 6px clamp(8px, 1.4vw, 20px) max(14px, env(safe-area-inset-bottom));
+  }
+  .compose-box {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    border: 1px solid var(--color-night-600);
+    background: var(--color-night-800);
+    padding: 7px;
+    border-radius: 18px;
+    box-shadow: 0 4px 18px #0002;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .compose-box:focus-within {
+    border-color: var(--color-brass-500);
+    box-shadow: 0 0 0 3px #e8a33d12;
+  }
+  .compose-text {
+    display: block;
+    width: 100%;
+    max-height: 160px;
+    resize: none;
+    padding: 8px 4px;
+    font-size: 15px;
+    line-height: 22px;
+    outline: none;
+    color: var(--color-paper-50);
+  }
+  .compose-box .ui-tool { display: flex; }
+  .compose-send { flex-shrink: 0; width: 38px; height: 38px; padding: 0; border-radius: 12px; }
+  .compose-send:disabled { background: var(--color-night-600); color: var(--color-paper-300); opacity: .8; }
+  @container (max-width: 410px) {
+    .compose-box { gap: 0; padding: 5px; }
+    .compose-text { font-size: 16px; }
+  }
+  @media (max-width: 480px) {
+    .app-bar { gap: 2px; }
+    .app-bar > :first-child { gap: 4px; }
+    .chat-bar { padding-inline: 6px; gap: 4px; }
+  }
+  @media (max-width: 359px) {
+    .app-wordmark { display: none; }
+  }
+  @media (pointer: coarse) {
+    .ui-tool { min-height: 42px; min-width: 40px; }
+    .compose-send { width: 42px; height: 42px; }
+    .compose-text { padding-block: 10px; }
+  }
+}
+
+.compose-text:focus-visible { outline: none; }
+.compose-text::placeholder { white-space: nowrap; text-overflow: ellipsis; }
+.friends-tabs > button { min-width: 42px; min-height: 42px; border-radius: 12px; justify-content: center; }
+.friends-tabs > button[aria-pressed=true] { color: var(--color-lamp-300); background: var(--color-lamp-100); }
+.friend-actions button { min-width: 34px; min-height: 34px; display: grid; place-items: center; }
+.message-tools {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  color: var(--color-paper-300);
+}
+.message-tools[data-open=true] { z-index: 20; }
+.message-shortcuts {
+  display: flex;
+  background: var(--color-night-900);
+  border: 1px solid var(--color-night-600);
+  border-radius: 12px;
+  padding: 2px;
+  box-shadow: 0 3px 8px #0003;
+}
+.message-more, .message-shortcuts button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+.message-shortcuts button:hover, .message-more:hover { background: var(--color-night-700); color: var(--color-lamp-300); }
+@media (hover: hover) and (pointer: fine) {
+  .message-more { display: none; }
+  .group:not(:hover):not(:focus-within) > .message-tools[data-open=false] { opacity: 0; pointer-events: none; }
+}
+@media (hover: none), (pointer: coarse) {
+  .message-tools { flex-direction: row-reverse; right: 6px; }
+  .message-tools[data-open=false] .message-shortcuts { display: none; }
+  .message-tools[data-open=true] .message-more { background: var(--color-night-700); }
+  .message-shortcuts button { width: 40px; height: 40px; }
+}
+@media (max-width: 540px) {
+  .app-bar:has(.network-badge) .app-wordmark { display: none; }
+  .network-badge { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .friend-actions { width: 100%; justify-content: flex-end; }
+  .friend-actions button { min-width: 40px; min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button, .animate-seal-in, .compose-box { animation: none !important; transition: none !important; }
+}

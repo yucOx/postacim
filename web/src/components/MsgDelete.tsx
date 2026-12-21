@@ -63,6 +63,7 @@ export function HoverActions({
   onDeleteAll: () => void;
   onDeleteForMe: () => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   // hızlı set yerine tam seçici mi? ("daha fazla" düğmesi açar)
   const [expanded, setExpanded] = useState(false);
@@ -73,15 +74,17 @@ export function HoverActions({
   // the instant the mouse moves away and is unusable. While open: the toolbar
   // stays visible, an outside click or Escape closes it.
   useEffect(() => {
-    if (!picking) return;
+    if (!picking && !open) return;
     const onDown = (e: PointerEvent): void => {
       if (!wrapRef.current?.contains(e.target as Node)) {
+        setOpen(false);
         setPicking(false);
         setExpanded(false);
       }
     };
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
+        setOpen(false);
         setPicking(false);
         setExpanded(false);
       }
@@ -92,7 +95,7 @@ export function HoverActions({
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [picking]);
+  }, [picking, open]);
 
   // panel alta sığmayacaksa yukarı aç — tam seçici daha uzun, eşiği büyütür
   const flipUp = (tall: boolean): void => {
@@ -100,44 +103,55 @@ export function HoverActions({
     setUp(!!r && r.bottom + (tall ? 420 : 180) > window.innerHeight);
   };
 
-  const cls = (active: boolean): string =>
-    `rounded border p-1 text-paper-500 transition-colors ${
-      active
-        ? 'border-brass-500/70 bg-night-800 text-lamp-400'
-        : 'border-night-700 bg-night-900 hover:border-stamp-500/70 hover:text-stamp-400'
-    }`;
   const { t } = useT();
   return (
     <div
       ref={wrapRef}
-      className={`absolute right-4 top-1 z-10 items-center gap-1 coarse-flex ${picking ? 'flex' : 'hidden group-hover:flex group-focus-within:flex'}`}
+      className="message-tools"
+      data-open={open || picking}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+          setOpen(false);
+          setPicking(false);
+        }
+      }}
     >
-      <button type="button" onClick={onReply} title={t('delete.reply')} aria-label={t('delete.reply')} className={cls(false)}>
-        <Reply size={12} />
-      </button>
       <button
         type="button"
-        onClick={() => {
-          // hızlı set modunda aç/kapa; tam seçici açıkken kapat
-          setExpanded(false);
-          flipUp(false);
-          setPicking((v) => !v);
-        }}
-        title={t('delete.react')}
-        aria-label={t('delete.react')}
-        aria-expanded={picking}
-        className={cls(picking)}
+        className="message-more"
+        aria-label={t('delete.actions')}
+        aria-expanded={open}
+        onClick={() => { setOpen(!open); setPicking(false); }}
       >
-        <Smile size={12} />
+        <MoreHorizontal size={17} />
       </button>
-      {canDeleteAll && (
-        <button type="button" onClick={onDeleteAll} title={t('delete.forAll')} aria-label={t('delete.forAll')} className={cls(false)}>
-          <Trash2 size={12} />
+      <div className="message-shortcuts">
+        <button type="button" onClick={() => { setOpen(false); setPicking(false); onReply(); }} title={t('delete.reply')} aria-label={t('delete.reply')}>
+          <Reply size={16} />
         </button>
-      )}
-      <button type="button" onClick={onDeleteForMe} title={t('delete.forMe')} aria-label={t('delete.forMe')} className={cls(false)}>
-        <EyeOff size={12} />
-      </button>
+        <button
+          type="button"
+          onClick={() => {
+            // hızlı set modunda aç/kapa; tam seçici açıkken kapat
+            setExpanded(false);
+            flipUp(false);
+            setPicking((v) => !v);
+          }}
+          title={t('delete.react')}
+          aria-label={t('delete.react')}
+          aria-expanded={picking}
+        >
+          <Smile size={16} />
+        </button>
+        {canDeleteAll && (
+          <button type="button" onClick={() => { setOpen(false); setPicking(false); onDeleteAll(); }} title={t('delete.forAll')} aria-label={t('delete.forAll')}>
+            <Trash2 className="text-stamp-400" size={16} />
+          </button>
+        )}
+        <button type="button" onClick={() => { setOpen(false); setPicking(false); onDeleteForMe(); }} title={t('delete.forMe')} aria-label={t('delete.forMe')}>
+          <EyeOff size={16} />
+        </button>
+      </div>
       {picking &&
         (expanded ? (
           // tam seçici — tepki modu: seçim doğrudan toggleReaction'a gider

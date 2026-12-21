@@ -187,10 +187,10 @@ export default function ServerRail({
 
   // posta çuvalı etiketi — bag tag with its punched eyelet
   const tag = (active: boolean): string =>
-    `relative flex h-11 w-11 items-center justify-center transition-all ${
+    `relative flex h-11 w-11 shrink-0 items-center justify-center transition-colors ${
       active
-        ? 'rounded-lg bg-lamp-500 text-night-950'
-        : 'rounded-full border border-brass-700/50 bg-night-800 text-paper-300 hover:rounded-lg hover:border-brass-500 hover:bg-night-700'
+        ? 'rounded-2xl bg-lamp-500 text-night-950'
+        : 'rounded-2xl border border-night-600 bg-night-800 text-paper-300 hover:border-brass-500 hover:bg-night-700'
     }`;
 
   return (
@@ -200,6 +200,7 @@ export default function ServerRail({
           showDmHome();
           onNavigate?.();
         }}
+        aria-label={t('nav.dmHome')}
         title={t('nav.dmHome')}
         className={tag(view === 'dm' && !activeDmId)}
       >
@@ -211,129 +212,125 @@ export default function ServerRail({
         )}
       </button>
 
-      {/* Önceden mesajlaşılmış kişiler (Discord tarzı sol ray ikonları — sürüklenebilir + gizlenebilir) */}
-      {messagedDms.map((d) => {
-        const active = view === 'dm' && activeDmId === d.id;
-        const unread = unreadCount(d.id, dmMessages[d.id]);
-        return (
-          <div
-            key={d.id}
-            draggable
-            onDragStart={(e) => {
-              setDragDmId(d.id);
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-            onDragEnd={() => setDragDmId(null)}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const from = dragDmId;
-              setDragDmId(null);
-              if (!from || from === d.id) return;
-              const ids = messagedDms.map((s) => s.id);
-              const fromI = ids.indexOf(from);
-              const toI = ids.indexOf(d.id);
-              if (fromI < 0 || toI < 0) return;
-              ids.splice(toI, 0, ids.splice(fromI, 1)[0]!);
-              persistDmOrder(ids);
-            }}
-            className="group relative flex h-11 w-11 cursor-pointer items-center justify-center"
-          >
+      <div className="rail-scroll">
+        {/* Önceden mesajlaşılmış kişiler (Discord tarzı sol ray ikonları — sürüklenebilir + gizlenebilir) */}
+        {messagedDms.map((d) => {
+          const active = view === 'dm' && activeDmId === d.id;
+          const unread = unreadCount(d.id, dmMessages[d.id]);
+          return (
+            <div
+              key={d.id}
+              draggable
+              onDragStart={(e) => {
+                setDragDmId(d.id);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragEnd={() => setDragDmId(null)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = dragDmId;
+                setDragDmId(null);
+                if (!from || from === d.id) return;
+                const ids = messagedDms.map((s) => s.id);
+                const fromI = ids.indexOf(from);
+                const toI = ids.indexOf(d.id);
+                if (fromI < 0 || toI < 0) return;
+                ids.splice(toI, 0, ids.splice(fromI, 1)[0]!);
+                persistDmOrder(ids);
+              }}
+              className="group relative flex h-11 w-11 cursor-pointer items-center justify-center"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  if (useVoiceStore.getState().isDmCall && !useVoiceStore.getState().pip) {
+                    useVoiceStore.getState().setPip(true);
+                  }
+                  openDmChat(d.id);
+                  onNavigate?.();
+                }}
+                onContextMenu={(e) => hideDm(d.id, e)}
+                title={t('nav.hideHint', { nick: d.peer.nick })}
+                className={`relative flex h-11 w-11 shrink-0 items-center justify-center transition-colors ${
+                  active
+                    ? 'rounded-2xl ring-2 ring-lamp-500 bg-night-800'
+                    : 'rounded-full border border-brass-700/50 bg-night-800 hover:rounded-2xl hover:border-brass-500'
+                }${dragDmId === d.id ? ' opacity-40' : ''}`}
+              >
+                <Avatar userId={d.peer.id} label={d.peer.nick} size={38} />
+                {unread > 0 && !active && (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-night-900 bg-lamp-500 px-0.5 font-display text-[9px] font-bold text-night-950 group-hover:hidden">
+                    {unread > 99 ? '99+' : unread}
+                  </span>
+                )}
+                {/* Discord tarzı sol aktif beyaz çentik */}
+                {active && (
+                  <span className="absolute -left-3 top-1/2 h-8 w-1.5 -translate-y-1/2 rounded-r-full bg-paper-50" />
+                )}
+              </button>
+              {/* Discord tarzı hoverda çıkan gizle/kapat butonu */}
+              <button
+                type="button"
+                onClick={(e) => hideDm(d.id, e)}
+                title={t('nav.hideFromList')}
+                aria-label={t('nav.hideFromList')}
+                className="absolute -right-1.5 -top-1.5 z-20 hidden h-6 w-6 items-center justify-center rounded-full border border-night-700 bg-night-950/95 text-paper-400 opacity-0 shadow transition-all hover:border-stamp-500 hover:text-stamp-400 group-hover:flex group-hover:opacity-100 group-focus-within:flex group-focus-within:opacity-100 coarse-flex"
+              >
+                <X size={10} />
+              </button>
+            </div>
+          );
+        })}
+
+        <div className="perf w-8" aria-hidden />
+        {sorted.map((c) => {
+          const active = c.id === activeId && view === 'community';
+          return (
             <button
-              type="button"
+              key={c.id}
               onClick={() => {
                 if (useVoiceStore.getState().isDmCall && !useVoiceStore.getState().pip) {
                   useVoiceStore.getState().setPip(true);
                 }
-                openDmChat(d.id);
+                selectCommunity(c.id);
                 onNavigate?.();
               }}
-              onContextMenu={(e) => hideDm(d.id, e)}
-              title={t('nav.hideHint', { nick: d.peer.nick })}
-              className={`relative flex h-11 w-11 items-center justify-center transition-all ${
-                active
-                  ? 'rounded-2xl ring-2 ring-lamp-500 bg-night-800'
-                  : 'rounded-full border border-brass-700/50 bg-night-800 hover:rounded-2xl hover:border-brass-500'
-              }${dragDmId === d.id ? ' opacity-40' : ''}`}
+              title={c.name}
+              draggable
+              onDragStart={(e) => {
+                setDragId(c.id);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragEnd={() => setDragId(null)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = dragId;
+                setDragId(null);
+                if (!from || from === c.id) return;
+                const ids = sorted.map((s) => s.id);
+                const fromI = ids.indexOf(from);
+                const toI = ids.indexOf(c.id);
+                if (fromI < 0 || toI < 0) return;
+                ids.splice(toI, 0, ids.splice(fromI, 1)[0]!);
+                persistOrder(ids);
+              }}
+              aria-current={active ? 'page' : undefined}
+              className={tag(active) + (dragId === c.id ? ' opacity-40' : '')}
             >
-              <Avatar userId={d.peer.id} label={d.peer.nick} size={38} />
-              {unread > 0 && !active && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-night-900 bg-lamp-500 px-0.5 font-display text-[9px] font-bold text-night-950 group-hover:hidden">
-                  {unread > 99 ? '99+' : unread}
-                </span>
-              )}
-              {/* Discord tarzı sol aktif beyaz çentik */}
-              {active && (
-                <span className="absolute -left-3 top-1/2 h-8 w-1.5 -translate-y-1/2 rounded-r-full bg-paper-50" />
-              )}
-            </button>
-            {/* Discord tarzı hoverda çıkan gizle/kapat butonu */}
-            <button
-              type="button"
-              onClick={(e) => hideDm(d.id, e)}
-              title={t('nav.hideFromList')}
-              aria-label={t('nav.hideFromList')}
-              className="absolute -right-1.5 -top-1.5 z-20 hidden h-6 w-6 items-center justify-center rounded-full border border-night-700 bg-night-950/95 text-paper-400 opacity-0 shadow transition-all hover:border-stamp-500 hover:text-stamp-400 group-hover:flex group-hover:opacity-100 group-focus-within:flex group-focus-within:opacity-100 coarse-flex"
-            >
-              <X size={10} />
-            </button>
-          </div>
-        );
-      })}
-
-      <div className="perf w-8" aria-hidden />
-      {sorted.map((c) => {
-        const active = c.id === activeId && view === 'community';
-        return (
-          <button
-            key={c.id}
-            onClick={() => {
-              if (useVoiceStore.getState().isDmCall && !useVoiceStore.getState().pip) {
-                useVoiceStore.getState().setPip(true);
-              }
-              selectCommunity(c.id);
-              onNavigate?.();
-            }}
-            title={c.name}
-            draggable
-            onDragStart={(e) => {
-              setDragId(c.id);
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-            onDragEnd={() => setDragId(null)}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const from = dragId;
-              setDragId(null);
-              if (!from || from === c.id) return;
-              const ids = sorted.map((s) => s.id);
-              const fromI = ids.indexOf(from);
-              const toI = ids.indexOf(c.id);
-              if (fromI < 0 || toI < 0) return;
-              ids.splice(toI, 0, ids.splice(fromI, 1)[0]!);
-              persistOrder(ids);
-            }}
-            className={tag(active) + (dragId === c.id ? ' opacity-40' : '')}
-          >
-            {/* eyelet — the hole the tag hangs from */}
-            {!active && (
-              <span
-                className="absolute left-1/2 top-1 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-night-950"
-                aria-hidden
+              <CommunityAvatar
+                communityId={c.id}
+                name={c.name}
+                version={c.avatar_updated_at}
+                size={36}
+                rounded={active ? 'rounded-md' : 'rounded-full'}
+                className={active ? '!text-night-950' : ''}
               />
-            )}
-            <CommunityAvatar
-              communityId={c.id}
-              name={c.name}
-              version={c.avatar_updated_at}
-              size={36}
-              rounded={active ? 'rounded-md' : 'rounded-full'}
-              className={active ? 'ring-2 ring-night-950/40' : ''}
-            />
-          </button>
-        );
-      })}
+            </button>
+          );
+        })}
+      </div>
       <button onClick={() => setCreating(true)} title={t('nav.createCommunity')} className={tag(false) + ' text-lamp-500'}>
         <Plus size={19} />
       </button>
@@ -343,7 +340,7 @@ export default function ServerRail({
 
       {/* sol alt kullanıcı alanı (Discord): aktiflik durumu + hızlı menü.
           Nokta her zaman görünür — amber = bağlı, koyu = görünmez mod. */}
-      <div className="relative mt-auto flex w-full justify-center" ref={dockRef}>
+      <div className="relative mt-auto flex w-full shrink-0 justify-center border-t border-night-700 pt-2" ref={dockRef}>
         {dock && (
           <div className="absolute bottom-12 left-0 z-50 w-60 rounded-lg border border-night-700 bg-night-900 p-2 shadow-xl">
             <div className="mb-1 flex items-center gap-2 border-b border-night-700 px-2 pb-2">

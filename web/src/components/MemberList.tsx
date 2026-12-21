@@ -85,12 +85,12 @@ export default function MemberList() {
 
   return (
     <div className="flex w-56 shrink-0 flex-col border-l border-night-700 bg-night-900/50">
-      <div className="plate flex items-center justify-between border-b border-night-700 px-4 py-3">
+      <div className="plate flex h-14 shrink-0 items-center justify-between border-b border-night-700 px-4">
         {t('members.roster', { n: community.members.length })}
         {isStaff && (
           <button
             onClick={() => setAdding(true)}
-            className="rounded p-0.5 text-paper-500 transition-colors hover:text-paper-100"
+            className="ui-tool"
             title={t('members.addMember')}
             aria-label={t('members.addMember')}
           >
@@ -134,7 +134,7 @@ export default function MemberList() {
               {m.id !== me?.id && (
                 <button
                   onClick={() => setFingerprint({ id: m.id, nick: m.nick, keyB64: publicKeys[m.id] })}
-                  className="relative rounded p-0.5 text-paper-500 transition-colors hover:text-paper-100"
+                  className="relative ui-tool"
                   title={t('members.fingerprint')}
                   aria-label={t('members.fingerprintOf', { name: m.nick })}
                 >
