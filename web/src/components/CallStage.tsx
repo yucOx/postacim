@@ -336,7 +336,7 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
       void document.exitFullscreen().catch(() => {});
       return;
     }
-    void el.requestFullscreen().catch(() => {
+    void el.requestFullscreen?.().catch(() => {
       // izin/red — yoksay
     });
   };
@@ -405,7 +405,7 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
         />
         <MuteBadge participant={trackRef.participant} isScreen={isScreen} />
       </VideoFit>
-      {interactive && (
+      {isFocus && (
         // sağ üst: tam ekran + sığdır/doldur + yakınlaştırma sıfırla
         <div className="absolute right-2 top-2 z-10 flex gap-1">
           <button
@@ -919,7 +919,7 @@ export default function CallStage({
   // katılımcı döşemesi — kamera canlıysa görüntü, kapalıysa avatar. 1:1 arama
   // ve 3+ kişilik oda aynı çiziciyi kullanır; yalnız avatar boyutu döşemeye
   // göre küçülür
-  const personTile = (p: Participant, avatarSize: number): React.ReactNode => {
+  const personTile = (p: Participant, avatarSize: number, preview = false): React.ReactNode => {
     const cam = camByIdentity.get(p.identity);
     const focused = spotlight === `cam:${p.identity}`;
     const aspect = cam ? trackAspect(cam) : AVATAR_ASPECT;
@@ -929,7 +929,7 @@ export default function CallStage({
         participant={p}
         active={focused}
         aspect={aspect}
-        onContextMenu={openCtx(p.identity, nickFor(p.identity), shareByIdentity.has(p.identity))}
+        onContextMenu={preview ? undefined : openCtx(p.identity, nickFor(p.identity), shareByIdentity.has(p.identity))}
         title={personTileTitle(p.identity, focused)}
         className={`relative overflow-hidden rounded-md ${TILE_HIDE}`}
       >
@@ -1177,6 +1177,11 @@ export default function CallStage({
   // Discord gibi tıklama her kişi sayısında odak moduna sokar; odak yokken
   // 1-2 kişi aşağıdaki eşit grid dalında kalır.
   if (focusedKey && (focusedVideo || focusPerson)) {
+    // A fixed filmstrip can make the focused camera smaller than its grid tile.
+    // Keep the entire stage for it and float only the other caller over it.
+    const floatingPeer = screens.length === 0 && participants.length === 2 && focusPerson
+      ? participants.find(p => p.identity !== focusId)
+      : undefined;
     const slotFor = (p: Participant): React.ReactNode => {
       // Şeritte hangi videolar gösterilir:
       //  - focused bir SCREEN ise, o kişinin kendi screen'i atlanır (büyük
@@ -1253,7 +1258,7 @@ export default function CallStage({
         {ctxMenu}
       {streamWindow}
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-1.5" style={{ paddingBottom: dockH + 6 }}>
-          <div className="flex min-h-0 min-w-0 flex-1">
+          <div className="relative flex min-h-0 min-w-0 flex-1" style={{ containerType: 'size' }}>
             {focusedVideo ? (
               <VideoTile
                 key={focusedVideo.key}
@@ -1293,7 +1298,7 @@ export default function CallStage({
                 >
                   <VideoFit aspect={AVATAR_ASPECT} onClick={releaseSpot}>
                     <div className="flex h-full w-full items-center justify-center rounded-md bg-night-850">
-                      <Avatar userId={focusId!} label={nickFor(focusId!)} size={96} srcOverride={null} />
+                      <Avatar userId={focusId!} label={nickFor(focusId!)} size={floatingPeer ? 128 : 96} srcOverride={null} />
                     </div>
                     <NamePlate participant={focusPerson} identity={focusId!} isLocal={focusPerson.isLocal} isScreen={false} isFocus />
                     <MuteBadge participant={focusPerson} isScreen={false} />
@@ -1301,11 +1306,27 @@ export default function CallStage({
                 </SpeakingTile>
               )
             )}
+            {floatingPeer && (
+              <div
+                className="absolute bottom-2 right-2 z-20 grid aspect-video overflow-hidden rounded-lg bg-night-900 shadow-xl ring-1 ring-white/20"
+                style={{ width: 'min(208px, 32cqw, 48cqh)' }}
+              >
+                {personTile(floatingPeer, 40, true)}
+                <button
+                  type="button"
+                  className="absolute inset-0 z-20 cursor-pointer rounded-lg hover:ring-2 hover:ring-inset hover:ring-lamp-400 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lamp-400"
+                  aria-label={t('stream.enlarge') + ' · ' + nickFor(floatingPeer.identity)}
+                  onClick={() => focusPersonTile(floatingPeer.identity)}
+                  onContextMenu={openCtx(floatingPeer.identity, nickFor(floatingPeer.identity), false)}
+                />
+              </div>
+            )}
           </div>
-          {/* Discord Go Live düzeni: herkes yayının altında yan yana yatay şeritte */}
-          <div className="flex h-28 shrink-0 gap-2 overflow-x-auto">
-            {participants.map(slotFor)}
-          </div>
+          {!floatingPeer && (
+            <div className="flex h-28 shrink-0 gap-2 overflow-x-auto">
+              {participants.map(slotFor)}
+            </div>
+          )}
         </div>
       </>
     );

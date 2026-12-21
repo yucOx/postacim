@@ -4,5 +4,7 @@ import { createRoot } from 'react-dom/client';
 import './lib/ttWorker';
 import './index.css';
 import App from './App';
+import { initTheme } from './lib/theme';
 
+initTheme();
 createRoot(document.getElementById('root')!).render(<App />);
