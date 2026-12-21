@@ -5,8 +5,8 @@ type Draft = { text: string; sending: symbol | null };
 // Text only, in this window. Never serialize drafts, attachment bytes or edited messages.
 export const useDrafts = create<{ entries: Map<string, Draft> }>(() => ({ entries: new Map() }));
 
-export function draftKey(userId: string, scope: 'channel' | 'dm', conversationId: string): string {
-  return JSON.stringify([userId, scope, conversationId]);
+export function draftKey(userId: string, scope: 'channel' | 'dm', conversationId: string, threadId?: number): string {
+  return JSON.stringify([userId, scope, conversationId, threadId]);
 }
 
 function put(key: string, draft: Draft) {

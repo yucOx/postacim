@@ -1,3 +1,4 @@
+import { useMessageLibrary } from './MessageLibrary';
 import { useEffect, useMemo, useState } from 'react';
 import { Ban, ChevronLeft, Fingerprint, KeyRound, LogOut, Phone, Search, UserPlus, Users, Video, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
@@ -151,6 +152,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
   // kaybolan mesajlar: süresi dolan satırlar tombstone'a döner — 30 sn'lik
   // tick yalnız listede TTL'li mesaj varken kurulur
   const tickNow = useExpiryTick(visible.some((m) => m.expiresAt != null));
+  const library = useMessageLibrary(dmId, myId, visible, tickNow, setSearchOpen);
   const { scrollRef, onScroll, entryRead, jumpButton } = useChatScroll(
     dmId, messages.at(-1)?.id ?? 0, visible, myId, tickNow,
   );
@@ -286,6 +288,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
               </button>
             </>
           )}
+          {library.button}
           <button
             type="button"
             onClick={() => setSearchOpen((v) => !v)}
@@ -300,7 +303,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
       </div>
       {searchOpen && (
         <MessageSearch
-          messages={visible}
+          messages={Array.from(library.index.available.values())}
           hasMore={hasMore}
           loadingAll={searchingAll}
           onLoadAll={() => void searchAllHistory()}
@@ -384,9 +387,10 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
               ) : (
                 <div className="group relative">
                   <MessageRow
+                    libraryActions={() => library.actions(m.id)}
                     m={m}
                     prev={prev}
-                    replyBody={m.replyTo ? (visible.find((x) => x.id === m.replyTo!.id)?.body ?? null) : undefined}
+                    replyBody={m.replyTo ? (library.index.available.get(m.replyTo.id)?.body ?? null) : undefined}
                     onToggleReaction={(emoji, mine) => void toggleReaction(dmId, m.id, emoji, mine).catch(() => toast.error(t('dm.reactFailed')))}
                     canDeleteAll={amSender(m) || (!dm && gdm?.creator_id === useAuthStore.getState().user?.id)}
                     onReply={() => {
@@ -405,6 +409,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
                     onDeleteForMe={() => hideForMe(dmId, m.id)}
                     onDeleteAll={() => void deleteForEveryone(dmId, m.id).catch(() => toast.error(t('dm.deleteFailed')))}
                   />
+                  {library.badge(m.id)}
                   <HoverActions
                     // delete-for-everyone is the sender's call (dm + gdm same
                     // rule; gdm creator may also moderate)
@@ -446,6 +451,10 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
           </div>
         )}
       </div>
+      {library.panel({
+        hasMore, loadOlder: () => loadOlder(dmId), sending, disabled: keyLocked || blockedPeer,
+        send: (body, parent) => send(dmId, body, parent), jump: jumpToMessage,
+      })}
       {jumpButton}
       {reply && <ReplyBar nick={reply.nick} body={reply.body} onCancel={() => setReply(null)} />}
       <TypingLine channelId={dmId} />

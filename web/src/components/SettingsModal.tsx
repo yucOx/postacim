@@ -1,3 +1,5 @@
+import ShortcutSettings from './ShortcutSettings';
+import { shortcutCopy } from '../i18n/shortcuts';
 import ThemePicker from './ThemePicker';
 import { useEffect, useId, useState } from 'react';
 import {
@@ -46,7 +48,7 @@ import { generateIdentity, generateSignIdentity, sealIdentityBlob } from '../cry
 import { b64, unb64 } from '../crypto/bytes';
 import { shortFingerprint } from '../crypto/fingerprint';
 
-type Tab = 'account' | 'security' | 'devices' | 'notifications' | 'media';
+type Tab = 'account' | 'security' | 'devices' | 'notifications' | 'media' | 'shortcuts';
 
 /** Kapsamlı ayarlar: Hesap (profil özet + anahtar defteri durumu), Güvenlik
  *  (passkey, kurtarma ifadesi, şifre değiştir), Bildirimler (ses, masaüstü,
@@ -56,12 +58,14 @@ export default function SettingsModal({ onClose }: { onClose: () => void }): Rea
   const { t } = useT();
   const [tab, setTab] = useState<Tab>('account');
   const baseId = useId();
+  const shortcuts = shortcutCopy[useI18nStore(s => s.locale)];
   const tabs = [
     { id: 'account', icon: User, content: <AccountTab /> },
     { id: 'security', icon: ShieldCheck, content: <SecurityTab /> },
     { id: 'devices', icon: Monitor, content: <DevicesTab /> },
     { id: 'notifications', icon: Bell, content: <NotificationsTab /> },
     { id: 'media', icon: Video, content: <MediaTab /> },
+    { id: 'shortcuts', icon: Keyboard, content: <ShortcutSettings /> },
   ] as const;
   const moveTab = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const index = tabs.findIndex(({ id }) => id === tab);
@@ -102,7 +106,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }): Rea
               className="flex min-h-11 items-center gap-2 rounded-xl px-2 py-2 text-left text-xs text-paper-300 transition-colors hover:bg-night-700 hover:text-paper-50 aria-selected:bg-lamp-100 aria-selected:font-semibold aria-selected:text-lamp-300 md:text-sm"
             >
               <Icon size={16} className="shrink-0" aria-hidden />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{t(`settings.tabs.${id}`)}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{id === 'shortcuts' ? shortcuts.title : t(`settings.tabs.${id}`)}</span>
             </button>
           ))}
         </div>

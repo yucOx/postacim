@@ -63,7 +63,6 @@ export function HoverActions({
   onDeleteAll: () => void;
   onDeleteForMe: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
   // hızlı set yerine tam seçici mi? ("daha fazla" düğmesi açar)
   const [expanded, setExpanded] = useState(false);
@@ -74,17 +73,15 @@ export function HoverActions({
   // the instant the mouse moves away and is unusable. While open: the toolbar
   // stays visible, an outside click or Escape closes it.
   useEffect(() => {
-    if (!picking && !open) return;
+    if (!picking) return;
     const onDown = (e: PointerEvent): void => {
       if (!wrapRef.current?.contains(e.target as Node)) {
-        setOpen(false);
         setPicking(false);
         setExpanded(false);
       }
     };
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
-        setOpen(false);
         setPicking(false);
         setExpanded(false);
       }
@@ -95,7 +92,7 @@ export function HoverActions({
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [picking, open]);
+  }, [picking]);
 
   // panel alta sığmayacaksa yukarı aç — tam seçici daha uzun, eşiği büyütür
   const flipUp = (tall: boolean): void => {
@@ -108,25 +105,15 @@ export function HoverActions({
     <div
       ref={wrapRef}
       className="message-tools"
-      data-open={open || picking}
+      data-open={picking}
       onBlur={(e) => {
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
-          setOpen(false);
-          setPicking(false);
+            setPicking(false);
         }
       }}
     >
-      <button
-        type="button"
-        className="message-more"
-        aria-label={t('delete.actions')}
-        aria-expanded={open}
-        onClick={() => { setOpen(!open); setPicking(false); }}
-      >
-        <MoreHorizontal size={17} />
-      </button>
       <div className="message-shortcuts">
-        <button type="button" onClick={() => { setOpen(false); setPicking(false); onReply(); }} title={t('delete.reply')} aria-label={t('delete.reply')}>
+        <button type="button" onClick={() => { setPicking(false); onReply(); }} title={t('delete.reply')} aria-label={t('delete.reply')}>
           <Reply size={16} />
         </button>
         <button
@@ -144,11 +131,11 @@ export function HoverActions({
           <Smile size={16} />
         </button>
         {canDeleteAll && (
-          <button type="button" onClick={() => { setOpen(false); setPicking(false); onDeleteAll(); }} title={t('delete.forAll')} aria-label={t('delete.forAll')}>
+          <button type="button" onClick={() => { setPicking(false); onDeleteAll(); }} title={t('delete.forAll')} aria-label={t('delete.forAll')}>
             <Trash2 className="text-stamp-400" size={16} />
           </button>
         )}
-        <button type="button" onClick={() => { setOpen(false); setPicking(false); onDeleteForMe(); }} title={t('delete.forMe')} aria-label={t('delete.forMe')}>
+        <button type="button" onClick={() => { setPicking(false); onDeleteForMe(); }} title={t('delete.forMe')} aria-label={t('delete.forMe')}>
           <EyeOff size={16} />
         </button>
       </div>

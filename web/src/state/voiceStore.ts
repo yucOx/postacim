@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Room, RoomEvent, Track, ExternalE2EEKeyProvider, ScreenSharePresets, VideoPresets, DisconnectReason, AudioPresets, LocalAudioTrack } from 'livekit-client';
 import type { LocalParticipant, LocalTrackPublication, TrackPublishOptions, VideoCaptureOptions, AudioCaptureOptions } from 'livekit-client';
+import { shareProjector } from '../lib/projector';
 import { api } from '../api/client';
 import type { VoiceTokenResponse } from '../api/types';
 import { useAppStore } from './appStore';
@@ -128,6 +129,7 @@ interface VoiceState {
   toggleCam: () => Promise<void>;
   toggleScreen: () => Promise<void>;
   /** Discord Go Live akışı: diyaloğa girilen ayrıntılarla yayın başlat */
+  startProjector: (invalidWindow: string) => Promise<void>;
   startScreen: (opts: ShareOpts) => Promise<void>;
   /** cihaz değişimi — yayın sürerken anında uygulanır (oynadaki track'ler
    *  yeniden başlatılır). Oda yoksa seçim bir sonraki join için saklanır. */
@@ -1171,6 +1173,28 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   // detaylı diyaloğun seçimleriyle yayın başlat (Discord Go Live benzeri).
   // bitrate tablosu Discord'un Go Live hedeflerine yaklaşık eşlenir; yüksek
   // fps'te kare hızı korunur, statik içerikte çözünürlük.
+  startProjector: async (invalidWindow) => {
+    const { room, cameraPending, screenOn } = get();
+    if (!room || cameraPending || screenOn) return;
+    const current = () => get().room === room && get().cameraBusy && !get().screenOn && get().callState?.phase !== 'ended';
+    set({ cameraPending: true });
+    try {
+      const result = await shareProjector(room.localParticipant, current);
+      if (!current()) return;
+      if (result === 'invalid') toast.error(invalidWindow);
+      if (result === 'shared') {
+        set({ screenOn: true, screenQuality: null, cameraBusy: false });
+        playSound('streamOn');
+      }
+    } catch (error) {
+      if (current() && !(error instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(error.name))) {
+        toast.error(t('call.toggleFail'));
+      }
+    } finally {
+      if (get().room === room) set({ cameraPending: false });
+    }
+  },
+
   startScreen: async (opts) => {
     const room = get().room;
     if (!room) return;
@@ -1503,6 +1527,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
             micOn: false,
             camOn: false,
             camPausedByHide: false,
+            cameraBusy: false,
             screenOn: false,
             callState: { phase: 'ended', channelId: call.channelId, note: reason },
           });
@@ -1636,7 +1661,11 @@ function pttEventMatches(e: { key: string; code: string }): boolean {
   return e.code === pttKey || e.key === pttKey;
 }
 
-export function handlePttKeyDown(e: { key: string; code: string; repeat: boolean; preventDefault: () => void }): void {
+export function handlePttKeyDown(e: {
+  key: string; code: string; repeat: boolean; preventDefault: () => void;
+  ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean; isComposing?: boolean; defaultPrevented?: boolean;
+}): void {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing || e.defaultPrevented) return;
   const s = useVoiceStore.getState();
   if (s.deafened || !s.pushToTalk || !s.room || s.pttActive) return;
   if (e.repeat) return;

@@ -1,3 +1,6 @@
+import Modal from './Modal';
+import EmojiPicker from './EmojiPicker';
+import type { LibraryAction } from './MessageLibrary';
 import ChatImage from './ChatImage';
 import MessageContextMenu, { type MenuAnchor } from './MessageContextMenu';
 import { useEffect, useState } from 'react';
@@ -13,7 +16,7 @@ import { FILE_MARKER, downloadAttachment, fileSnippet, parseFileBody, scopeOf, t
 import { ApiError } from '../api/client';
 import { useAppStore } from '../state/appStore';
 import type { MsgScope } from '../crypto/message';
-import { CornerDownRight, Copy, Download, EyeOff, File as FileIcon, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
+import { MoreHorizontal, CornerDownRight, Copy, Download, EyeOff, File as FileIcon, Pencil, Reply, Smile, Trash2 } from 'lucide-react';
 import Avatar from './Avatar';
 import UserCard from './UserCard';
 import { Postmark } from './Brand';
@@ -148,6 +151,7 @@ function renderBodyWithMentions(body: string, nick: string): React.ReactNode[] {
 // (Discord kuralı), sıradan kısımlar mention pill'i alır
 
 interface Props {
+  libraryActions?: () => LibraryAction[];
   m: DisplayMessage;
   prev: DisplayMessage | null;
   /** snippet of the replied-to message (same channel, same list) */
@@ -164,7 +168,7 @@ interface Props {
   onDeleteAll?: () => void;
 }
 
-export default function MessageRow({ m, prev, replyBody, onToggleReaction, onReply, onReact, onEdit, canDeleteAll, onDeleteForMe, onDeleteAll }: Props) {
+export default function MessageRow({ libraryActions, m, prev, replyBody, onToggleReaction, onReply, onReact, onEdit, canDeleteAll, onDeleteForMe, onDeleteAll }: Props) {
   const { t } = useT();
   const sealAt = useChatStore((s) => s.sealAt[m.id]);
   const grouped =
@@ -175,6 +179,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
   const own = amSender(m);
   const myNick = useAuthStore((s) => s.user?.nick);
   const [userCard, setUserCard] = useState(false);
+  const [emojiPanel, setEmojiPanel] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<MenuAnchor | null>(null);
   const openMenu = (event: React.MouseEvent): void => {
     const target = event.target as HTMLElement;
@@ -304,8 +309,23 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
           </div>
         )}
       </div>
+      <button type="button" className="message-more" aria-haspopup="menu" aria-expanded={!!ctxMenu}
+        title={t('delete.actions')} aria-label={t('delete.actions')}
+        onClick={e => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          setCtxMenu({ x: rect.right - 256, y: rect.bottom, origin: e.currentTarget });
+        }}>
+        <MoreHorizontal size={17} />
+      </button>
+      {emojiPanel && onReact && (
+        <Modal title={t('delete.react')} onClose={() => setEmojiPanel(false)}>
+          <EmojiPicker className="max-w-full" onPick={emoji => { setEmojiPanel(false); onReact(emoji); }} />
+        </Modal>
+      )}
       {ctxMenu && (
         <MessageContextMenu anchor={ctxMenu} onClose={() => setCtxMenu(null)}>
+          {libraryActions?.().map(action => <div key={action.label} role="none">{item(action.label, action.icon, false, action.run)}</div>)}
+          {onReact && readable && item(t('composer.moreEmojis'), <Smile size={16} />, false, () => setEmojiPanel(true))}
           {onReply && item(t('message.ctxReply'), <Reply size={16} />, false, onReply)}
           {onReact && readable && (
             <div role="group" aria-label={t('delete.react')} className="grid grid-cols-6 gap-0.5 rounded-xl bg-night-800 p-1">

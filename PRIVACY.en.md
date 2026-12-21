@@ -9,6 +9,8 @@ This explains what we store — and what we **cannot** see. The code is open and
 
 ## 1. What we collect / deliberately do not collect
 
+The server stores pinned message IDs and pin times. The app saves favorite message IDs and friend nicknames in local browser storage without encrypting them. The notification center keeps up to 50 recent notifications in session memory without message bodies.
+
 **Stored on the server:**
 
 - **your username (nick)** — unique, case-insensitive

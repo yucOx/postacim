@@ -1,3 +1,4 @@
+import { useFriendAliases } from '../state/friendAliases';
 import { useState } from 'react';
 import OnlineDot from './OnlineDot';
 import { Search, Users, UsersRound } from 'lucide-react';
@@ -12,6 +13,10 @@ import { useT } from '../i18n/I18nProvider';
 export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useT();
   const [filter, setFilter] = useState('');
+  const aliases = useFriendAliases();
+  const friends = useAppStore((s) => s.friends);
+  const friendIds = new Set(friends.map((f) => f.id));
+  const alias = (id: string) => friendIds.has(id) && !blocks.some((b) => b.id === id) ? aliases.get(id) : undefined;
   const online = useAppStore((s) => s.online);
   const incoming = useAppStore((s) => s.friendIncoming.length);
   const dms = useAppStore((s) => s.dms);
@@ -29,10 +34,10 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   // "sohbet bul" filtresi — grup adı ve dm karşınınicki üzerinde çalışır
   const q = filter.trim().toLowerCase();
   const gdmList = [...gdms].sort(byRecent).filter((g) => !q || g.name.toLowerCase().includes(q));
-  const dmList = [...dms].sort(byRecent).filter((d) => !q || d.peer.nick.toLowerCase().includes(q));
+  const dmList = [...dms].sort(byRecent).filter((d) => !q || d.peer.nick.toLowerCase().includes(q) || alias(d.peer.id)?.toLowerCase().includes(q));
 
   // engelli peer satırı: soluk + rozet — sohbet açılı ama yazışma kapalıdır
-  const row = (id: string, label: string, visual: React.ReactNode, blocked = false): React.ReactNode => {
+  const row = (id: string, label: string, visual: React.ReactNode, blocked = false, nickname?: string): React.ReactNode => {
     const unread = unreadCount(id, dmMessages[id]);
     const active = id === activeDmId;
     return (
@@ -55,7 +60,8 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
             unread > 0 && !active && !blocked ? 'font-semibold text-paper-100' : ''
           } ${blocked ? 'text-paper-700' : ''}`}
         >
-          {label}
+          {nickname ?? label}
+          {nickname && <span className="block truncate text-xs text-paper-400">@{label}</span>}
         </span>
         {blocked && (
           <span
@@ -116,7 +122,7 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
           return row(d.id, d.peer.nick, <>
             <Avatar userId={d.peer.id} label={d.peer.nick} size={32} />
             {!blocked && <OnlineDot online={!!online[d.peer.id]} />}
-          </>, blocked);
+          </>, blocked, alias(d.peer.id));
         })}
         {!dmList.length && !gdmList.length && (
           <p role="status" className="px-3 py-4 text-sm text-paper-400">{t(q ? 'chat.searchNone' : 'dmHome.noConversations')}</p>

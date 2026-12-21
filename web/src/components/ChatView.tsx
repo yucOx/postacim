@@ -1,3 +1,4 @@
+import { useMessageLibrary } from './MessageLibrary';
 import { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
@@ -109,6 +110,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   // kaybolan mesajlar: süresi dolan satırlar tombstone'a döner — 30 sn'lik
   // tick yalnız listede TTL'li mesaj varken kurulur
   const tickNow = useExpiryTick(visible.some((m) => m.expiresAt != null));
+  const library = useMessageLibrary(channelId, myId, visible, tickNow, setSearchOpen);
   const { scrollRef, onScroll, entryRead, jumpButton } = useChatScroll(
     channelId, messages.at(-1)?.id ?? 0, visible, myId, tickNow,
   );
@@ -129,11 +131,12 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           <ShieldCheck size={11} />
           {t('chat.sealed')}
         </span>
+        <div className="ml-auto">{library.button}</div>
         <button
           type="button"
           onClick={() => setSearchOpen((v) => !v)}
           aria-expanded={searchOpen}
-          className="ui-tool ml-auto"
+          className="ui-tool"
           title={t('chat.searchLabel')}
           aria-label={t('chat.searchLabel')}
         >
@@ -142,7 +145,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
       </div>
       {searchOpen && (
         <MessageSearch
-          messages={visible}
+          messages={Array.from(library.index.available.values())}
           hasMore={hasMore}
           loadingAll={searchingAll}
           onLoadAll={() => void searchAllHistory()}
@@ -217,9 +220,10 @@ export default function ChatView({ channelId, channelName }: { channelId: string
               ) : (
                 <div className="group relative">
                   <MessageRow
+                    libraryActions={() => library.actions(m.id)}
                     m={m}
                     prev={prev}
-                    replyBody={m.replyTo ? (visible.find((x) => x.id === m.replyTo!.id)?.body ?? null) : undefined}
+                    replyBody={m.replyTo ? (library.index.available.get(m.replyTo.id)?.body ?? null) : undefined}
                     onToggleReaction={(emoji, mine) =>
                       void toggleReaction(channelId, m.id, emoji, mine).catch(() => {})
                     }
@@ -240,6 +244,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
                     onDeleteForMe={() => hideForMe(channelId, m.id)}
                     onDeleteAll={() => void deleteForEveryone(channelId, m.id).catch(() => {})}
                   />
+                  {library.badge(m.id)}
                   <HoverActions
                     canDeleteAll={amSender(m) || isStaff}
                     onReply={() => setReply({ id: m.id, nick: m.nick, body: m.body })}
@@ -280,6 +285,10 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           })
         )}
       </div>
+      {library.panel({
+        hasMore, loadOlder: () => loadOlder(channelId), sending, disabled: needsRekey,
+        send: (body, parent) => send(channelId, body, parent), jump: jumpToMessage,
+      })}
       {jumpButton}
       {reply && <ReplyBar nick={reply.nick} body={reply.body} onCancel={() => setReply(null)} />}
       <TypingLine channelId={channelId} />

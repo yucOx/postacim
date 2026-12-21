@@ -577,6 +577,14 @@ body {
   padding: 2px;
   box-shadow: 0 3px 8px #0003;
 }
+.message-more {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  z-index: 11;
+  color: var(--color-paper-300);
+  background: var(--color-night-900);
+}
 .message-more, .message-shortcuts button {
   display: grid;
   place-items: center;
@@ -586,14 +594,15 @@ body {
 }
 .message-shortcuts button:hover, .message-more:hover { background: var(--color-night-700); color: var(--color-lamp-300); }
 @media (hover: hover) and (pointer: fine) {
-  .message-more { display: none; }
+  .message-tools { right: 48px; }
+  .message-line:not(:hover):not(:focus-within) .message-more[aria-expanded=false] { opacity: 0; pointer-events: none; }
   .group:not(:hover):not(:focus-within) > .message-tools[data-open=false] { opacity: 0; pointer-events: none; }
 }
 @media (hover: none), (pointer: coarse) {
   .message-line { padding-right: 3rem; }
   .message-tools { flex-direction: row-reverse; right: 6px; }
   .message-tools[data-open=false] .message-shortcuts { display: none; }
-  .message-tools[data-open=true] .message-more { background: var(--color-night-700); }
+  .message-more[aria-expanded=true] { background: var(--color-night-700); }
   .message-shortcuts button { width: 40px; height: 40px; }
 }
 @media (max-width: 540px) {

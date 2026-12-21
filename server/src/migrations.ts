@@ -460,4 +460,13 @@ CREATE TABLE profiles(
   activity TEXT NOT NULL
 );
 `,
+  // v25 — shared pins live on their original rows and follow hard deletions.
+  `
+ALTER TABLE messages ADD COLUMN pinned_at INTEGER;
+ALTER TABLE dm_messages ADD COLUMN pinned_at INTEGER;
+ALTER TABLE gdm_messages ADD COLUMN pinned_at INTEGER;
+CREATE INDEX pins_ch ON messages(channel_id, pinned_at) WHERE pinned_at IS NOT NULL;
+CREATE INDEX pins_dm ON dm_messages(channel_id, pinned_at) WHERE pinned_at IS NOT NULL;
+CREATE INDEX pins_gdm ON gdm_messages(channel_id, pinned_at) WHERE pinned_at IS NOT NULL;
+`,
 ];

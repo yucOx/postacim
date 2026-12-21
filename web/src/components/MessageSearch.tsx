@@ -72,6 +72,7 @@ export default function MessageSearch({
       <div className="flex items-center gap-2">
         <Search size={13} className="shrink-0 text-paper-500" aria-hidden />
         <input
+          data-conversation-search
           autoFocus
           value={q}
           onChange={(e) => setQ(e.target.value)}

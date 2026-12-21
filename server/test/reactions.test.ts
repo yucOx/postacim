@@ -104,6 +104,21 @@ beforeAll(async () => {
 });
 afterAll(() => srv.stop());
 
+describe('shared pins', () => {
+  it('only staff can pin channel messages and deletion clears the list', async () => {
+    const msg = await postChannel(member);
+    const path = `/pins/ch/${chId}`;
+    const pin = path + '/' + msg;
+    expect((await outsider.call('GET', path)).status).toBe(404);
+    expect((await member.call('PATCH', pin, { pinned: true })).status).toBe(403);
+    expect((await owner.call('PATCH', pin, { pinned: true })).status).toBe(204);
+    expect(await (await member.call('GET', path)).json()).toEqual({ ids: [msg], canPin: false });
+    expect((await owner.call('DELETE', `/messages/ch/${chId}/${msg}`)).status).toBe(200);
+    expect(await (await owner.call('GET', path)).json()).toEqual({ ids: [], canPin: true });
+    expect((await owner.call('PATCH', pin, { pinned: true })).status).toBe(404);
+  });
+});
+
 describe('channel reactions', () => {
   it('add → 204, duplicate idempotent → 204, history groups emoji/count/me', async () => {
     const msg = await postChannel(owner);
@@ -225,6 +240,12 @@ describe('DM reactions + replies', () => {
 
     const sent = await owner.call('POST', `/dms/${dmId}/messages`, { key_version: 1, nonce: NONCE, ciphertext: CT });
     const msg = ((await sent.json()) as { id: number }).id;
+    const pins = `/pins/dm/${dmId}`;
+    expect((await owner.call('PATCH', pins + '/' + msg, { pinned: true })).status).toBe(204);
+    expect(await (await member.call('GET', pins)).json()).toEqual({ ids: [msg], canPin: true });
+    expect((await outsider.call('GET', pins)).status).toBe(404);
+    expect((await owner.call('PATCH', pins + '/' + msg, { pinned: false })).status).toBe(204);
+
 
     const listener = await wsCollect(member.token);
     expect((await member.call('POST', `/dms/${dmId}/messages/${msg}/reactions`, { emoji: '👍' })).status).toBe(204);
@@ -283,6 +304,12 @@ describe('GDM reactions + replies', () => {
 
     const sent = await member.call('POST', `/gdms/${gdmId}/messages`, { key_version: 1, nonce: NONCE, ciphertext: CT });
     const msg = ((await sent.json()) as { id: number }).id;
+    const pins = `/pins/gdm/${gdmId}`;
+    expect((await owner.call('PATCH', pins + '/' + msg, { pinned: true })).status).toBe(204);
+    expect(await (await member.call('GET', pins)).json()).toEqual({ ids: [msg], canPin: false });
+    expect((await outsider.call('GET', pins)).status).toBe(404);
+    expect((await owner.call('PATCH', pins + '/' + msg, { pinned: false })).status).toBe(204);
+
 
     const listener = await wsCollect(member.token);
     expect((await owner.call('POST', `/gdms/${gdmId}/messages/${msg}/reactions`, { emoji: '🎉' })).status).toBe(204);

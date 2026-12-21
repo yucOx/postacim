@@ -57,6 +57,15 @@ describe('handlePttKeyDown', () => {
     vi.stubGlobal('document', { activeElement: null });
   });
 
+  it.each(['ctrlKey', 'metaKey', 'altKey', 'isComposing', 'defaultPrevented'])(
+    '%s etkinken kısayol mikrofonu açmaz', flag => {
+      useVoiceStore.setState({ room: fakeRoom(), pushToTalk: true });
+      useSettingsStore.setState({ pttKey: 'KeyK' });
+      handlePttKeyDown({ ...keyEvent('KeyK'), [flag]: true });
+      expect(useVoiceStore.getState().pttActive).toBe(false);
+    },
+  );
+
   it('tuş basılıyken mikrofonu açar (pttActive + micOn)', async () => {
     useVoiceStore.setState({ room: fakeRoom(), pushToTalk: true });
     handlePttKeyDown(keyEvent('Space'));

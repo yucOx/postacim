@@ -10,6 +10,7 @@ import { useVoiceStore } from '../state/voiceStore';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
 import { useSafeIsSpeaking } from '../lib/speaking';
+import ConnectionBadge from './ConnectionBadge';
 import Avatar from './Avatar';
 import StreamWindow from './StreamWindow';
 import ParticipantMenu from './ParticipantMenu';
@@ -65,6 +66,7 @@ function NamePlate({
         {nickFor(identity)}
         {isLocal && ` (${t('call.nameSelf')})`}
       </span>
+      {participant && !isScreen && <ConnectionBadge participant={participant} />}
       {attested && !isLocal && (
         <span className="flex shrink-0 text-verify-400" title={t('call.verifiedSender')}>
           <ShieldCheck size={11} aria-hidden />

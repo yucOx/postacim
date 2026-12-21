@@ -1,3 +1,5 @@
+import NotificationCenter from './NotificationCenter';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import ConfirmDialog from './ConfirmDialog';
 import { useEffect, useRef, useState } from 'react';
 import { RoomContext, AudioTrack, useTracks } from '@livekit/components-react';
@@ -153,24 +155,15 @@ export default function Shell() {
     setDrawer(null);
     setSwitching(true);
   };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
-      if (event.defaultPrevented || event.isComposing || hasOpenModal() || document.querySelector('[data-incoming-call]')) return;
-      event.preventDefault();
-      if (!event.repeat) openSwitcher();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  const shortcuts = useKeyboardShortcuts(openSwitcher);
   const switchButton = (
-    <button type="button" onClick={openSwitcher} aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
+    <button type="button" onClick={openSwitcher} aria-haspopup="dialog" aria-keyshortcuts={shortcuts.quickAria || undefined}
       className="flex min-h-9 min-w-0 items-center gap-2 rounded-xl border border-night-600 bg-night-950 px-3 text-sm text-paper-300 hover:border-brass-500 hover:text-paper-50">
       <Search size={15} className="shrink-0" />
       <span className="truncate">{switchLabel}</span>
-      <kbd className="ml-2 hidden rounded-md bg-night-700 px-1.5 py-0.5 text-[11px] text-paper-300 sm:block">
-        {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}
-      </kbd>
+      {shortcuts.quick && <kbd className="ml-2 hidden rounded-md bg-night-700 px-1.5 py-0.5 text-[11px] text-paper-300 sm:block">
+        {shortcuts.quick}
+      </kbd>}
     </button>
   );
   // mobil drawer: açılınca panele odak, Tab panelde kalır, Escape kapatır —
@@ -388,6 +381,7 @@ export default function Shell() {
               <Users size={18} />
             </button>
           )}
+          {user && <NotificationCenter key={user.id} owner={user.id} />}
           <button
             onClick={() => setProfileModal(true)}
             className="ui-tool sm:mr-1 sm:px-2"
@@ -405,7 +399,7 @@ export default function Shell() {
           >
             <SettingsIcon size={18} />
           </button>
-          <LocalePicker variant="icon" />
+          <div className="hidden min-[440px]:block"><LocalePicker variant="icon" /></div>
           <button onClick={() => setConfirmLogout(true)} aria-label={t('shell.logoutTitle')} className="ui-tool ui-danger" title={t('shell.logoutTitle')}>
             <LogOut size={18} />
           </button>

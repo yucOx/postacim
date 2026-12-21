@@ -28,6 +28,7 @@ export default function Composer({
   onTyping,
   channelId,
   scope,
+  threadId,
   editing = null,
   edit,
   onCancelEdit,
@@ -44,6 +45,7 @@ export default function Composer({
   /** Conversation identifier for in-memory drafts and the TTL selector. */
   channelId: string;
   scope: 'channel' | 'dm';
+  threadId?: number;
   /** düzenleme hedefi — doluyken Composer edit modundadır (ham plaintext preload) */
   editing?: { id: number; body: string } | null;
   /** edit modunda Enter/gönder çağırır; başarıda parent editing'i temizler */
@@ -55,7 +57,7 @@ export default function Composer({
 }) {
   const { t } = useT();
   const userId = useAuthStore((s) => s.user?.id);
-  const key = draftKey(userId ?? '', scope, channelId);
+  const key = draftKey(userId ?? '', scope, channelId, threadId);
   const draft = useDrafts((s) => s.entries.get(key));
   const [editedText, setEditedText] = useState('');
   const text = editing ? editedText : draft?.text ?? '';

@@ -53,6 +53,8 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 
 ### Sohbetler
 
+- Mesaj menüsünden herkes için mesaj sabitle, kendi favorilerine ekle veya alt sohbet aç. Alt sohbet yanıtları ana sohbette de görünür.
+- Oturumdaki son 50 bildirimi incele. Arkadaşlarına özel takma ad ver ve Ayarlar’dan klavye kısayollarını değiştir.
 - Sohbetler arasında geçerken taslak metni aynı pencerede bellekte tut. Sayfa yenilendiğinde veya çıkış yapıldığında taslaklar silinir.
 - Okunmamış mesaj sayacından en alta dön. Görselleri ok tuşlarıyla gez ve `+` / `-` ile yakınlaştırıp uzaklaştır.
 - Gece, Okyanus ve AMOLED temalarından birini seç. 19 bildirim sesini dinle ve ses seviyesini ayarla.
@@ -65,6 +67,7 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 
 ### Ses, görüntü ve ekran paylaşımı
 
+- Katılımcıların bağlantı kalitesini gör. OBS sanal kamera meşgulse OBS’de pencereli projektörü aç ve sessiz ekran paylaşımı için o pencereyi seç.
 - Sesli odaya katıl veya özel sohbetten arkadaşını ara.
 - Izgara ve odak görünümleri arasında geçiş yap. Desteklenen tarayıcılarda resim içinde resim kullan.
 - Görüşme sırasında mikrofonu, kamerayı ve desteklenen ses çıkışlarını değiştir.

@@ -1,3 +1,5 @@
+import FriendAliasEditor from './FriendAliasEditor';
+import { useFriendAliases } from '../state/friendAliases';
 import { useEffect, useState } from 'react';
 import { Ban, Check, Clock, Flag, Key, MessageSquare, MoreHorizontal, Search, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
@@ -15,6 +17,7 @@ import { useT } from '../i18n/I18nProvider';
 
 function NewGroupModal({ onClose }: { onClose: () => void }) {
   const { t } = useT();
+  const aliases = useFriendAliases();
   const friends = useAppStore((s) => s.friends);
   const createGroupDm = useAppStore((s) => s.createGroupDm);
   const [name, setName] = useState('');
@@ -61,11 +64,11 @@ function NewGroupModal({ onClose }: { onClose: () => void }) {
         <FriendSearch value={query} onChange={setQuery} />
         <div className="max-h-56 overflow-y-auto">
           {friends.length === 0 && <p className="text-sm text-paper-500">{t('dmHome.noFriendsAlt')}</p>}
-          {friends.length > 0 && !friends.some(f => matches(f.nick, query)) && <p className="p-3 text-sm text-paper-400">{t('chat.searchNone')}</p>}
-          {friends.filter(f => matches(f.nick, query)).map((f) => (
+          {friends.length > 0 && !friends.some(f => matches(f.nick, query) || matches(aliases.get(f.id) ?? '', query)) && <p className="p-3 text-sm text-paper-400">{t('chat.searchNone')}</p>}
+          {friends.filter(f => matches(f.nick, query) || matches(aliases.get(f.id) ?? '', query)).map((f) => (
             <label key={f.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-2 py-1 hover:bg-night-800">
               <input type="checkbox" checked={picked.has(f.id)} onChange={() => toggle(f.id)} className="size-4 accent-lamp-500" />
-              <span className="text-sm text-paper-300">{f.nick}</span>
+              <span className="truncate text-sm text-paper-300">{aliases.has(f.id) ? `${aliases.get(f.id)} · @${f.nick}` : f.nick}</span>
             </label>
           ))}
         </div>
@@ -102,6 +105,7 @@ type HomeTab = 'online' | 'all' | 'pending';
 
 export default function DmHome() {
   const { t } = useT();
+  const aliases = useFriendAliases();
   const friends = useAppStore((s) => s.friends);
   const incoming = useAppStore((s) => s.friendIncoming);
   const outgoing = useAppStore((s) => s.friendOutgoing);
@@ -152,8 +156,8 @@ export default function DmHome() {
 
   const onlineFriends = friends.filter((f) => online[f.id]);
   const visible = (tab === 'online' ? onlineFriends : friends)
-    .filter(f => matches(f.nick, query))
-    .sort((a, b) => Number(!!online[b.id]) - Number(!!online[a.id]) || a.nick.localeCompare(b.nick));
+    .filter(f => matches(f.nick, query) || matches(aliases.get(f.id) ?? '', query))
+    .sort((a, b) => Number(!!online[b.id]) - Number(!!online[a.id]) || (aliases.get(a.id) ?? a.nick).localeCompare(aliases.get(b.id) ?? b.nick));
 
   // a peer's key, wherever it is already available client-side
   const knownKey = (id: string): string | undefined =>
@@ -260,10 +264,10 @@ export default function DmHome() {
         <span className="relative shrink-0">{avatar(f.nick, f.id)}<OnlineDot online={!!online[f.id]} /></span>
         <span className="min-w-0">
           <span className="flex items-center gap-1.5">
-            <span className="truncate text-[15px] font-semibold text-paper-50">{f.nick}</span>
+            <span className="truncate text-[15px] font-semibold text-paper-50">{aliases.get(f.id) ?? f.nick}</span>
             {isVerified(f.id) && !keyFlagged[f.id] && <ShieldCheck size={15} aria-label={t('dm.verifiedBadge')} className="text-verify-400" />}
           </span>
-          <span className="block text-xs text-paper-400">{t(online[f.id] ? 'presence.online' : 'presence.offline')}</span>
+          <span className="block truncate text-xs text-paper-400">{aliases.has(f.id) && `@${f.nick} · `}{t(online[f.id] ? 'presence.online' : 'presence.offline')}</span>
         </span>
       </button>
       {keyFlagged[f.id] && (
@@ -420,6 +424,7 @@ export default function DmHome() {
       )}
       {actions && (
         <Modal title={actions.nick} onClose={() => setActions(null)}>
+          <FriendAliasEditor friendId={actions.id} />
           <div className="friend-options">
             <button onClick={() => { setActions(null); openFingerprint(actions.id, actions.nick); }}>
               <Key size={16} />{t('dmHome.fingerprint')}

@@ -52,6 +52,8 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 ### Conversations
 
+- Use the message menu to pin a message for everyone, save a private favorite or follow a thread. Thread replies also appear in chat.
+- Review up to 50 recent notifications per session. Set private friend nicknames and customize keyboard shortcuts in Settings.
 - Keep text drafts in memory when switching chats in the same window. Reloading or signing out clears them.
 - Jump to the latest messages from the unread counter. Browse images with the arrow keys and zoom with `+` / `-`.
 - Choose Night, Ocean or AMOLED and preview 19 notification sounds with independent alert volume.
@@ -64,6 +66,7 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 ### Voice, video and screen sharing
 
+- Check connection quality per participant. If the OBS virtual camera is busy, open a windowed projector in OBS and select that window for video-only screen sharing.
 - Join a voice room or call a friend directly from a conversation.
 - Switch between grid and focus views, or use picture-in-picture where supported.
 - Change microphone, camera and supported audio outputs during a call.

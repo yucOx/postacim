@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AudioWaveform, HeadphoneOff, Headphones, LockKeyhole, SlidersHorizontal, Settings2, Maximize, Mic, MicOff, Minimize, MonitorUp, PhoneOff, PictureInPicture2, Radio, Signal, Video, VideoOff, Volume2 } from 'lucide-react';
+import ConnectionBadge from './ConnectionBadge';
+import { canShareWindow } from '../lib/projector';
+import { callStatus } from '../lib/callStatus';
+import { useI18nStore } from '../i18n/store';
 import CallQualityPicker from './CallQualityPicker';
 import { useVoiceStore, type CallQuality, type ShareOpts } from '../state/voiceStore';
 import { useSettingsStore, pttKeyLabel } from '../state/settingsStore';
@@ -48,6 +52,8 @@ export default function CallControls({
   onMinimize?: () => void;
 }) {
   const micOn = useVoiceStore((s) => s.micOn);
+  const copy = callStatus[useI18nStore((s) => s.locale)];
+  const startProjector = useVoiceStore((s) => s.startProjector);
   const cameraBusy = useVoiceStore((s) => s.cameraBusy);
   const cameraPending = useVoiceStore((s) => s.cameraPending);
   const dismissBusy = () => useVoiceStore.setState({ cameraBusy: false });
@@ -202,6 +208,12 @@ export default function CallControls({
                 </button>}
               </div>
               <div className="mt-1 border-t border-night-600 px-3 py-2">
+                {room?.localParticipant && (
+                  <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                    <ConnectionBadge participant={room.localParticipant} detailed />
+                    {ping !== null && <span className="font-mono" title={t('call.lagHint')}>{ping} ms</span>}
+                  </div>
+                )}
                 <CallQualityPicker align="start" />
               </div>
             </div>
@@ -235,9 +247,12 @@ export default function CallControls({
             <button type="button" className="btn-ghost" onClick={() => { dismissBusy(); setDevices(true); }}>
               <Settings2 size={16} />{t('devices.pick')}
             </button>
-            {!screenOn && typeof navigator.mediaDevices?.getDisplayMedia === 'function' && (
+            {!screenOn && room?.localParticipant && canShareWindow(room.localParticipant) && typeof navigator.mediaDevices?.getDisplayMedia === 'function' && (
               <>
                 <p className="text-xs text-paper-400">{t('call.obsHint')}</p>
+                <button type="button" className="btn-ghost" disabled={cameraPending} onClick={() => void startProjector(copy.invalid)}>
+                  <MonitorUp size={16} />{copy.obs}
+                </button>
                 <button type="button" className="btn-ghost" onClick={() => { dismissBusy(); setScreenPrompt(true); }}>
                   <MonitorUp size={16} />{t('call.shareStart')}
                 </button>

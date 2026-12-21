@@ -78,6 +78,6 @@ export default function MessageContextMenu({ anchor, children, onClose }: {
     >
       {children}
     </div>,
-    doc.body,
+    doc.fullscreenElement ?? doc.body,
   );
 }

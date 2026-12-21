@@ -1,3 +1,4 @@
+import { useFriendAliases } from '../state/friendAliases';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, AtSign, Building2, CornerDownLeft, Hash, Search, User, Users, Volume2 } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
@@ -24,7 +25,17 @@ export default function QuickSwitcher({ onClose }: { onClose: () => void }) {
   const [voice, setVoice] = useState<Destination | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
-  const rows = useMemo(() => destinations(friends, dms, groups, communities), [friends, dms, groups, communities]);
+  const aliases = useFriendAliases();
+  const rows = useMemo(() => {
+    const named = (peer: { id: string; nick: string }) =>
+      aliases.has(peer.id) ? `${aliases.get(peer.id)} · @${peer.nick}` : peer.nick;
+    const names = new Map(friends.map((f) => [f.id, named(f)]));
+    return destinations(
+      friends.map((f) => ({ ...f, nick: named(f) })),
+      dms.map((d) => ({ ...d, peer: { ...d.peer, nick: names.get(d.peer.id) ?? d.peer.nick } })),
+      groups, communities,
+    );
+  }, [friends, dms, groups, communities, aliases]);
   const results = useMemo(() => rankDestinations(rows, query), [rows, query]);
   const active = Math.min(index, results.length - 1);
   const labels = {

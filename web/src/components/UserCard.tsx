@@ -1,3 +1,4 @@
+import FriendAliasEditor from './FriendAliasEditor';
 import { ProfileDetails } from './ProfileDetails';
 import { useState } from 'react';
 import { Ban, Crown, Flag, Key, MessageCircle, Star, UserPlus, X } from 'lucide-react';
@@ -113,6 +114,7 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
             </span>
           )}
         </div>
+        {!isMe && !isBlocked && isFriend && <FriendAliasEditor friendId={userId} />}
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setFingerprint(true)} className="btn-ghost min-h-11 flex-1 basis-28">
             <Key size={16} className="shrink-0" />
