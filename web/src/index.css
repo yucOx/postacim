@@ -785,3 +785,36 @@ body {
   .message-line button[aria-pressed=true] { animation: reaction-pop .18s ease-out; }
   @keyframes reaction-pop { 50% { scale: 1.07; } }
 }
+
+/* Minimized calls. Reserve the control area on touch devices. */
+.call-mini { display: flex; flex-direction: column; overscroll-behavior: contain; }
+.call-mini :is(.mini-bar, .mini-controls) { flex-shrink: 0; }
+.call-mini :is(.mini-video, .mini-audio) { min-height: 36px; }
+.mini-bar button { display: grid; place-items: center; min-width: 32px; min-height: 34px; }
+.mini-video { aspect-ratio: 16 / 9; }
+.mini-audio { height: 70px; }
+.call-mini:fullscreen {
+  display: flex;
+  flex-direction: column;
+  max-height: none !important;
+  border: none;
+  border-radius: 0;
+}
+.call-mini:fullscreen :is(.mini-video, .mini-audio) { flex: 1; min-height: 0; aspect-ratio: auto; }
+.call-mini:fullscreen [data-pip-resize] { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .call-mini:has(.mini-video) .mini-controls {
+    position: absolute;
+    inset: auto 0 0;
+    border: 0;
+    background: linear-gradient(transparent, rgb(0 0 0 / 80%));
+  }
+  .call-mini:is(:hover, :focus-within) .mini-self.bottom-2 { bottom: 54px; }
+  .call-mini:has(.mini-video) :is(.mini-controls, .mini-reveal, .mini-bar button) {
+    transition: opacity 150ms;
+  }
+  .call-mini:has(.mini-video):not(:hover):not(:focus-within) :is(.mini-controls, .mini-reveal, .mini-bar button) {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

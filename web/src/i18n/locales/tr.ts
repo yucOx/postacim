@@ -161,6 +161,10 @@ export default {
     moreInSettings: 'daha fazla ayar',
   },
   pip: {
+    resize: 'Boyutlandır · sürükle veya ok tuşlarını kullan',
+    stageHint: 'Görüşmeye dön · çift tıkla tam ekran',
+    self: 'Kendi önizlememi göster',
+    moveSelf: 'Önizlemeyi diğer köşeye taşı',
     maximize: 'büyüt',
     shrink: 'pencereyi küçült',
     expand: 'pencereyi büyüt',

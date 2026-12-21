@@ -6,6 +6,7 @@ import { useT } from '../i18n/I18nProvider';
 import { useAppStore } from '../state/appStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { documentPip } from '../lib/documentPip';
+import { restoreCall } from '../state/restoreCall';
 import { PiPControls, PiPStage } from './PiPWidget';
 import { toast, ToastContainer } from './Toast';
 
@@ -21,7 +22,6 @@ export default function CallPopout(): React.ReactNode {
   const joinedVoiceChannel = useVoiceStore((s) => s.joinedChannelId);
   const setPopoutOpen = useVoiceStore((s) => s.setPopoutOpen);
   const dms = useAppStore((s) => s.dms);
-  const selectChannel = useAppStore((s) => s.selectChannel);
   const channel = useAppStore((s) => s.communities.flatMap((c) => c.channels).find((ch) => ch.id === joinedVoiceChannel));
 
   const [pipDoc, setPipDoc] = useState<Window | null>(null);
@@ -47,6 +47,7 @@ export default function CallPopout(): React.ReactNode {
           return;
         }
         winRef.current = w;
+        w.document.documentElement.dataset.theme = document.documentElement.dataset.theme ?? 'ocean';
         // ana dokümanın stilleri (tailwind + fontsource dahil) popout'a kopyalanır
         for (const node of document.querySelectorAll('link[rel="stylesheet"], style')) {
           w.document.head.appendChild(document.importNode(node, true));
@@ -81,17 +82,6 @@ export default function CallPopout(): React.ReactNode {
 
   if (!pipDoc || !room) return null;
 
-  const onBack = (): void => {
-    setPopoutOpen(false);
-    if (isDmCall && callState) {
-      useAppStore.getState().openDmChat(callState.channelId);
-      useAppStore.setState({ view: 'dm' });
-    } else if (joinedVoiceChannel) {
-      selectChannel(joinedVoiceChannel);
-      useAppStore.setState({ view: 'community', activeDmId: null });
-    }
-  };
-
   const onEnd = (): void => {
     if (isDmCall) void useVoiceStore.getState().cancelCall();
     else void useVoiceStore.getState().leave();
@@ -105,7 +95,7 @@ export default function CallPopout(): React.ReactNode {
           {title}
         </span>
         <button
-          onClick={onBack}
+          onClick={restoreCall}
           className="rounded p-1 text-paper-400 transition-colors hover:bg-night-800 hover:text-paper-100"
           title={t('pip.maximize')}
           aria-label={t('pip.maximizeAria')}
@@ -115,7 +105,7 @@ export default function CallPopout(): React.ReactNode {
       </div>
       <RoomContext.Provider value={room}>
         <div className="min-h-0 flex-1">
-          <PiPStage expanded className="h-full" />
+          <PiPStage className="h-full" />
         </div>
         <PiPControls onEnd={onEnd} />
         {/* popout içindeki hatalar da görünsün — ana penceredeki toast

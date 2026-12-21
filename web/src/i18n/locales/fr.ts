@@ -154,6 +154,10 @@ export default {
     moreInSettings: 'plus de réglages',
   },
   pip: {
+    resize: 'Redimensionner · glisser ou utiliser les flèches',
+    stageHint: 'Revenir à l’appel · double-clic pour le plein écran',
+    self: 'Afficher mon aperçu',
+    moveSelf: 'Déplacer l’aperçu au coin suivant',
     maximize: 'agrandir',
     shrink: 'réduire la fenêtre',
     expand: 'agrandir la fenêtre',

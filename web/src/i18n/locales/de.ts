@@ -154,6 +154,10 @@ export default {
     moreInSettings: 'weitere Einstellungen',
   },
   pip: {
+    resize: 'Größe ändern · ziehen oder Pfeiltasten verwenden',
+    stageHint: 'Zum Anruf · Doppelklick für Vollbild',
+    self: 'Eigene Vorschau anzeigen',
+    moveSelf: 'Vorschau in nächste Ecke verschieben',
     maximize: 'vergrößern',
     shrink: 'Fenster verkleinern',
     expand: 'Fenster vergrößern',

@@ -154,6 +154,10 @@ export default {
     moreInSettings: 'más ajustes',
   },
   pip: {
+    resize: 'Ajustar tamaño · arrastra o usa las flechas',
+    stageHint: 'Volver a la llamada · doble clic para pantalla completa',
+    self: 'Mostrar mi vista previa',
+    moveSelf: 'Mover vista previa a la siguiente esquina',
     maximize: 'ampliar',
     shrink: 'reducir ventana',
     expand: 'ampliar ventana',

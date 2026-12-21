@@ -6,6 +6,9 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+- Küçük görüşme penceresi mesaj alanına göre yerleşir. Kenarlara tutturma, sürükleyerek boyutlandırma, tek tıkla dönüş ve çift tıkla tam ekran eklendi.
+- İzlenen ekran paylaşımı konuşan kişi değişince görünür kalır. Ayrı pencereden ana görüşmeye dönüş düzeltildi.
+
 ## [v1.5.0] — 2026-12-21
 
 - Okyanus varsayılan tema oldu. Kayıtlı tercihler korunur. Yenilikler penceresinden tema seçilebilir.

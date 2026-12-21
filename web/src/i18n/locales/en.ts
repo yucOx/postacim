@@ -154,6 +154,10 @@ export default {
     moreInSettings: 'more settings',
   },
   pip: {
+    resize: 'Resize · drag or use arrow keys',
+    stageHint: 'Return to call · double-click for fullscreen',
+    self: 'Show my preview',
+    moveSelf: 'Move preview to next corner',
     maximize: 'enlarge',
     shrink: 'shrink window',
     expand: 'enlarge window',
