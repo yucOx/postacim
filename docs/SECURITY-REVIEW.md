@@ -3,10 +3,10 @@
 > Dış güvenlik denetçisi (external auditor) için tek-giriş paketi.
 > Kapsam, mimari, kripto spesifikasyonu, test envanteri, kapsam dışı
 > ve önerilen denetim öncelikleri. Ürün vaadi ve kullanıcı-odaklı tehdit
-> modeli: [README.md "Tehdit modeli ve bilinen sınırlar"](../README.md#tehdit-modeli-ve-bilinen-sınırlar).
+> modeli: [Teknik rehber "Tehdit modeli ve bilinen sınırlar"](guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar).
 >
 > Kod tabanı sürümü: `main` @ commit `e797fbb` (Faz 7 merge).
-> Faz 8'de bu doküman + README tehdit modeli sıfırdan yazımı + v1.0.0
+> Faz 8'de bu doküman + teknik rehberdeki tehdit modeli sıfırdan yazımı + v1.0.0
 > tag hazırlığı (karar kullanıcıda).
 
 ## 1. Kapsam
@@ -29,7 +29,7 @@ Bu paket üç katmandaki tüm E2EE yüzeyini kapsar:
 
 ## 2. Tehdit modeli (özet)
 
-Tam sınıflama: [README §Tehdit modeli](../README.md#tehdit-modeli-ve-bilinen-sınırlar).
+Tam sınıflama: [Teknik rehber §Tehdit modeli](guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar).
 Burada denetçi için ana hatlar:
 
 - **Malicious server** (birincil): içeriği görmez ama mesaj gizleyebilir,
@@ -216,7 +216,7 @@ web bundle SHA-256 + SRI manifest üretimi.
 
 ## 6. Bilinen sınırlar + kapsam dışı
 
-Tam sınıflama: [README §Tehdit modeli §2](../README.md#tehdit-modeli-ve-bilinen-sınırlar).
+Tam sınıflama: [Teknik rehber §Tehdit modeli §2](guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar).
 Burada denetçinin önceliklendirmesi için ana eksikler:
 
 | Sınır | Nedeni | Yapısal/kaynak? | Çözüm yolu |

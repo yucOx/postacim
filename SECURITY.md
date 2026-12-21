@@ -41,7 +41,7 @@ adınızla anılırsınız.
 
 ## Kapsam dışı — bilinen ve kabul edilmiş sınırlar
 
-Bunlar README "Tehdit modeli ve bilinen sınırlar" bölümünde dürüstçe
+Bunlar [Tehdit modeli ve bilinen sınırlar](docs/guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar) bölümünde dürüstçe
 dokümante edilmiştir; bildirmenize gerek yok (yine de iyi niyetli tartışmaya
 açıktır):
 
@@ -73,6 +73,6 @@ Dokümandaki her güvenlik iddiası koda karşı doğrulanabilir olmalı:
 npm test   # 173+ test: kripto birim + kara kutu entegrasyon
 ```
 
-Kripto mimarisi: README "Kripto mimarisi" tablosu + ARCHITECTURE "Anahtar
+Kripto mimarisi: [Kripto mimarisi](docs/guide.tr.md#kripto-mimarisi) tablosu + ARCHITECTURE "Anahtar
 yaşam döngüsü". Ağ katmanı: docs/NETWORKING.md. Dağıtım sertleştirmesi:
 deploy/vps-fresh-install.md.

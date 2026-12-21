@@ -5,17 +5,17 @@ standartlarını ve PR beklentilerini içerir.
 
 ## Geliştirme kurulumu
 
-Gereksinimler: **Node 22+**, **Docker** (yalnız LiveKit için).
+Node.js 22 ve npm kullan. [Yerel kurulum](README.tr.md#yerel-kurulum) adımlarında anahtarları ve iki ayar dosyasını hazırla. API ve web uygulamasını doğrudan çalıştırmak için Compose ile yalnız LiveKit’i başlat. Tam yığın açıksa önce `docker compose down` ile durdur.
+
+Proje kökünde ilk terminalde çalıştır. Node yalnız bu komut için kökteki `.env` dosyasını yükler. Geliştirme sırasında tarayıcı LiveKit’e doğrudan bağlanır.
 
 ```bash
-git clone https://github.com/yucOx/postacim.git
-cd postacim
-npm install
-docker compose up -d livekit     # yalnız SFU (localhost:7880)
-cp .env.example .env             # lokal geliştirme değerleriyle çalışır
-npm run dev:server               # API  (localhost:4000)
-npm run dev:web                  # Web  (localhost:5173)
+npm ci
+docker compose up -d livekit
+LIVEKIT_URL=http://localhost:7880 node --env-file=.env --run dev:server
 ```
+
+İkinci terminalde proje kökünden `npm run dev:web` çalıştır ve [localhost:5173](http://localhost:5173) adresini aç.
 
 Doğrulama: `curl localhost:4000/api/health` → `{"ok":true}`
 
@@ -55,7 +55,7 @@ anahtar **her dilde var olmalı**.
   tasarım varsayılandır.
 - **Kripto kodu**: `web/src/crypto/` altına dokunan PR'larda tasarımı
   PR açıklamasında açıklayın (hangi invariant korunuyor, hangi saldırıya
-  karşı ne değişti). Threat model: README "Tehdit modeli ve bilinen sınırlar".
+  karşı ne değişti). Threat model: [Tehdit modeli ve bilinen sınırlar](docs/guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar).
 
 ## Commit ve PR akışı
 

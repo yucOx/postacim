@@ -1,6 +1,6 @@
 # postacim — Mimari
 
-Kod tabanının teknik referansı. Ürün vaadi ve tehdit modeli: [README.md](README.md). Görsel dil: [DESIGN.md](DESIGN.md).
+Kod tabanının teknik referansı. Ürün vaadi ve tehdit modeli: [Teknik rehber](docs/guide.tr.md). Görsel dil: [DESIGN.md](DESIGN.md).
 
 ## Genel akış
 
@@ -143,7 +143,7 @@ adaptiveStream, ekran VP9, contentHint) `web/src/state/voiceStore.ts`'te;
 ayrıca `publishDefaults.videoEncoding.maxBitrate: 1_500_000` ile uplink
 1.5 Mbps'de sınırlı (4K yayınlayan kullanıcı encoder'ı 1.5 Mbps'ye
 sıkıştırır, gizlilik için sorun yok — SFrame içeriği şifreli). Ayrıntı
-README "Medya: kalite, limitler ve optimizasyon" bölümünde.
+[Medya](docs/guide.tr.md#medya-kalite-limitler-ve-optimizasyon) bölümünde.
 
 ### Davetler (`routes/invites.ts`)
 
@@ -249,7 +249,7 @@ Server → client (hub: oda bazlı `broadcast`, kullanıcı bazlı `sendToUser(s
 ## Dağıtım bütünlüğü
 
 Web istemcisi sunucudan JS olarak dağıtılır — sunucu dağıttığı koda müdahale
-edebilir (README tehdit modeli: Web JS trust). Faz 4 azaltımı: bundle hash
+edebilir (teknik rehberdeki tehdit modeli: Web JS trust). Faz 4 azaltımı: bundle hash
 manifest'inin üretimi ve bağımsız kanaldan yayını.
 
 **Üretim.** `scripts/bundle-hashes.sh` (`npm run integrity`) `web/dist`
@@ -265,7 +265,7 @@ mevcutsa `--clobber` upload).
 **Neyi kanıtlar.** Manifest, belirli bir release derlemesinin dosya-bazlı
 SHA-256 özetlerini sunucudan bağımsız bir kanaldan (GitHub Release) yayınlar.
 Self-host operatörü, sunucusuna gitmiş image'ın o derlemeyle aynı JS'i
-yayınladığını doğrulayabilir (README "Doğrulama"); sapan satır `FAILED`
+yayınladığını doğrulayabilir ([Doğrulama](docs/guide.tr.md#doğrulama-js-integrity-release-manifest)); sapan satır `FAILED`
 olarak tespit edilir. CHANGELOG.md + tag eşleşmesi, hangi JS'in hangi kaynak
 ağacına karşılık geldiğini bağlar.
 
