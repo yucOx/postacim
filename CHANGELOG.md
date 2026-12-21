@@ -6,6 +6,8 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.5.1] — 2026-12-21
+
 - Küçük görüşme penceresi mesaj alanına göre yerleşir. Kenarlara tutturma, sürükleyerek boyutlandırma, tek tıkla dönüş ve çift tıkla tam ekran eklendi.
 - İzlenen ekran paylaşımı konuşan kişi değişince görünür kalır. Ayrı pencereden ana görüşmeye dönüş düzeltildi.
 
