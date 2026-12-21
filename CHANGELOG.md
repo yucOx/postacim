@@ -6,6 +6,8 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.4.0] — 2026-12-21
+
 - Ortak mesaj sabitleme, yerel favoriler, alt sohbetler ve ayrı yanıt taslakları eklendi. Sunucu şeması 25’e yükseldi.
 - Bildirim merkezi, özel arkadaş adları ve özelleştirilebilir kısayollar eklendi.
 - Görüşmelere kişi başına bağlantı kalitesi ve OBS projektör penceresini sessiz paylaşma seçeneği eklendi.
