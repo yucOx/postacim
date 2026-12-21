@@ -157,6 +157,10 @@ const start = async (): Promise<void> => {
     cleanupExpiredAttachments();
   }, config.attachmentSweepMs).unref();
   await app.listen({ port: config.port, host: '0.0.0.0' });
+  if (config.port === 0 && process.send) {
+    const address = app.server.address();
+    if (address && typeof address !== 'string') process.send({ port: address.port });
+  }
   // docker stop / systemd restart — close sockets and the DB handle cleanly
   for (const sig of ['SIGTERM', 'SIGINT'] as const) {
     process.on(sig, () => {

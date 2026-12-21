@@ -17,7 +17,6 @@ const STRONG_SECRET = 'vitest-secret-0123456789abcdef-vitest-secret-98765';
 export async function startServer(
   opts: { env?: Record<string, string>; onLog?: (line: string) => void } = {},
 ): Promise<TestServer> {
-  const port = 20_000 + Math.floor(Math.random() * 20_000);
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pgv-test-'));
   const proc = spawn(
     process.execPath,
@@ -25,34 +24,43 @@ export async function startServer(
     {
       env: {
         ...process.env,
-        PORT: String(port),
+        PORT: '0',
         DATA_DIR: dataDir,
         LIVEKIT_SECRET: STRONG_SECRET,
         LIVEKIT_API_KEY: 'testkey',
         REGISTER_RATE_PER_HOUR: '5000',
         ...opts.env,
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     },
   );
   let bootErr = '';
-  proc.stderr.on('data', (d) => {
+  proc.stderr!.on('data', (d) => {
     bootErr += d.toString();
     opts.onLog?.(d.toString());
   });
-  proc.stdout.on('data', (d) => {
+  proc.stdout!.on('data', (d) => {
     opts.onLog?.(d.toString());
   });
-  const baseUrl = `http://127.0.0.1:${port}/api`;
-  for (let i = 0; i < 100; i++) {
-    try {
-      const r = await fetch(`${baseUrl}/health`);
-      if (r.ok) break;
-    } catch {
-      if (proc.exitCode !== null) throw new Error(`server died at boot:\n${bootErr}`);
+  // Let the OS bind a free port atomically, then wait for the child's listener.
+  const port = await new Promise<number>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      proc.kill('SIGKILL');
+      reject(new Error(`server boot timeout: ${bootErr}`));
+    }, 15000);
+    function failed() {
+      clearTimeout(timer);
+      fs.rmSync(dataDir, { recursive: true, force: true });
+      reject(new Error(`server died at boot: ${bootErr}`));
     }
-    await new Promise((r) => setTimeout(r, 100));
-  }
+    proc.once('exit', failed);
+    proc.once('message', (message: { port: number }) => {
+      clearTimeout(timer);
+      proc.off('exit', failed);
+      resolve(message.port);
+    });
+  });
+  const baseUrl = `http://127.0.0.1:${port}/api`;
   return {
     baseUrl,
     dataDir,
