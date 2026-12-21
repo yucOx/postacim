@@ -18,3 +18,13 @@
   .speaking-level { display: none; }
   .participant-options { width: 28px; height: 28px; }
 }
+
+/* Measure the contained image, including when the chat divider moves. */
+.tile-indicators { container-type: size; }
+.tile-actions > * { pointer-events: auto; }
+@container (max-width: 520px) {
+  .tile-tools .vol-range { width: 3.5rem; }
+}
+@container (max-width: 340px) {
+  .tile-tools .vol-range { width: 2rem; }
+}

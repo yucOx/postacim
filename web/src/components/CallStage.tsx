@@ -120,6 +120,7 @@ function VideoFit({
   children,
   onClick,
   innerRef,
+  fill = false,
   onPointerDown,
   onPointerMove,
   onPointerUp,
@@ -131,6 +132,7 @@ function VideoFit({
   /** görüntü dikdörtgeni elementi — tekerlek dinleyicisi buraya takılır
    *  (pointer olayları bu div'i hedefler, kardeş katmanlara inmez) */
   innerRef?: React.Ref<HTMLDivElement>;
+  fill?: boolean;
   onPointerDown?: (e: React.PointerEvent) => void;
   onPointerMove?: (e: React.PointerEvent) => void;
   onPointerUp?: (e: React.PointerEvent) => void;
@@ -148,8 +150,8 @@ function VideoFit({
         onDoubleClick={onDoubleClick}
         className={`relative ${onClick || onPointerDown ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}`}
         style={{
-          width: `min(100cqw, calc(100cqh * ${r}))`,
-          height: `min(100cqh, calc(100cqw / ${r}))`,
+          width: fill ? '100%' : `min(100cqw, calc(100cqh * ${r}))`,
+          height: fill ? '100%' : `min(100cqh, calc(100cqw / ${r}))`,
         }}
       >
         {children}
@@ -183,6 +185,7 @@ interface SpeakingTileProps {
    *  çevresine çizilir (letterbox karanlık bantlarına değil, Discord gibi).
    *  Verilmezse ring tile'ın tümüne çizilir (geriye dönük uyumluluk). */
   aspect?: number | null;
+  fill?: boolean;
   className?: string;
   children?: React.ReactNode;
   onClick?: () => void;
@@ -195,6 +198,7 @@ function SpeakingTile({
   participant,
   isScreen = false,
   active = false,
+  fill,
   aspect,
   className = '',
   children,
@@ -217,46 +221,37 @@ function SpeakingTile({
     : active
       ? 'rounded-md ring-inset ring-1 ring-lamp-500/50'
       : '';
-  const r = aspect && aspect > 0 ? aspect : 16 / 9;
   return (
     <div
       onClick={onClick}
       onContextMenu={onContextMenu}
       title={title}
       style={style}
-      className={`[container-type:size] transition-all duration-150 ${aspect === undefined ? ring : ''} ${className}`}
+      className={`[container-type:size] transition-shadow duration-150 ${aspect === undefined ? ring : ''} ${className}`}
     >
       {children}
-      {participant && onContextMenu && !isScreen && (
-        <button
-          type="button"
-          className="participant-options absolute top-1.5 left-1.5 z-20 grid size-9 place-items-center rounded-xl bg-night-950/85 text-paper-100 transition-colors hover:bg-night-700"
-          aria-haspopup="dialog"
-          aria-label={menuLabel}
-          title={menuLabel}
-          onClick={onContextMenu}
-        >
-          <Ellipsis size={18} />
-        </button>
-      )}
-      {!isScreen && isSpeaking && (
-        <span aria-hidden className="speaking-level pointer-events-none absolute top-2 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center gap-0.5 rounded-full bg-night-950/90 px-2 text-verify-400">
-          <i /><i /><i />
-        </span>
-      )}
-      {ring &&
-        (aspect === undefined ? null : (
-          // ring yalnız görüntünün çevresinde — tıklamaları geçirir
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-            <div
-              className={ring}
-              style={{
-                width: `min(100cqw, calc(100cqh * ${r}))`,
-                height: `min(100cqh, calc(100cqw / ${r}))`,
-              }}
-            />
-          </div>
-        ))}
+      <VideoFit aspect={aspect ?? null} fill={fill}>
+        <div className="tile-indicators absolute inset-0">
+          {participant && onContextMenu && !isScreen && (
+            <button
+              type="button"
+              className="participant-options pointer-events-auto absolute top-1.5 left-1.5 z-20 grid size-9 place-items-center rounded-xl bg-night-950/85 text-paper-100 transition-colors hover:bg-night-700"
+              aria-haspopup="dialog"
+              aria-label={menuLabel}
+              title={menuLabel}
+              onClick={onContextMenu}
+            >
+              <Ellipsis size={18} />
+            </button>
+          )}
+          {!isScreen && isSpeaking && (
+            <span aria-hidden className="speaking-level pointer-events-none absolute top-2 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center gap-0.5 rounded-full bg-night-950/90 px-2 text-verify-400">
+              <i /><i /><i />
+            </span>
+          )}
+          {ring && aspect !== undefined && <div className={`absolute inset-0 ${ring}`} />}
+        </div>
+      </VideoFit>
     </div>
   );
 }
@@ -365,6 +360,7 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
       participant={trackRef.participant}
       isScreen={isScreen}
       aspect={aspect}
+      fill={fill}
       onContextMenu={onContextMenu}
       className={`relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-md ${fill ? '[&_video]:object-cover' : '[&_video]:object-contain'}`}
     >
@@ -383,6 +379,7 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
       <VideoFit
         aspect={aspect}
         innerRef={fitRef}
+        fill={fill}
         onClick={() => {
           if (suppressClick.current) {
             suppressClick.current = false;
@@ -405,49 +402,53 @@ function VideoTile({ trackRef, isScreen = false, isFocus = false, silent = false
         />
         <MuteBadge participant={trackRef.participant} isScreen={isScreen} />
       </VideoFit>
-      {isFocus && (
-        // sağ üst: tam ekran + sığdır/doldur + yakınlaştırma sıfırla
-        <div className="absolute right-2 top-2 z-10 flex gap-1">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              enterFullscreen();
-            }}
-            className="rounded-md border border-night-700 bg-night-950/85 p-1.5 text-paper-300 transition-colors hover:text-paper-100"
-            title={t('stream.fullscreen')}
-            aria-label={t('stream.fullscreen')}
-          >
-            <Maximize2 size={12} />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setFill((v) => !v);
-            }}
-            className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-[11px] font-semibold text-paper-300 transition-colors hover:text-paper-100"
-            title={fill ? t('stream.fit') : t('stream.fill')}
-            aria-pressed={fill}
-          >
-            {fill ? t('stream.fit') : t('stream.fill')}
-          </button>
-          {zoom > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                resetView();
-              }}
-              className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 font-mono text-[11px] font-semibold text-lamp-300 transition-colors hover:text-paper-100"
-              title={t('stream.zoomReset')}
-            >
-              {Math.round(zoom * 100)}% ↺
-            </button>
+      <VideoFit aspect={aspect} fill={fill}>
+        <div className={`tile-tools absolute inset-x-2 top-2 flex flex-wrap items-start gap-1.5 ${isScreen ? '' : 'pl-10'}`}>
+          {overlay}
+          {isFocus && (
+            // sağ üst: tam ekran + sığdır/doldur + yakınlaştırma sıfırla
+            <div className="pointer-events-auto ml-auto flex gap-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  enterFullscreen();
+                }}
+                className="rounded-md border border-night-700 bg-night-950/85 p-1.5 text-paper-300 transition-colors hover:text-paper-100"
+                title={t('stream.fullscreen')}
+                aria-label={t('stream.fullscreen')}
+              >
+                <Maximize2 size={12} />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFill((v) => !v);
+                }}
+                className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 text-[11px] font-semibold text-paper-300 transition-colors hover:text-paper-100"
+                title={fill ? t('stream.fit') : t('stream.fill')}
+                aria-pressed={fill}
+              >
+                {fill ? t('stream.fit') : t('stream.fill')}
+              </button>
+              {zoom > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    resetView();
+                  }}
+                  className="rounded-md border border-night-700 bg-night-950/85 px-2 py-1 font-mono text-[11px] font-semibold text-lamp-300 transition-colors hover:text-paper-100"
+                  title={t('stream.zoomReset')}
+                >
+                  {Math.round(zoom * 100)}% ↺
+                </button>
+              )}
+            </div>
           )}
         </div>
-      )}
-      {overlay}
+      </VideoFit>
     </SpeakingTile>
   );
 }
@@ -991,7 +992,7 @@ export default function CallStage({
         e.stopPropagation();
         void toggleScreen();
       }}
-      className={`${floating ? 'absolute right-2 top-2 z-10 ' : ''}rounded-md border border-stamp-500/70 bg-night-950/85 font-semibold text-stamp-400 transition-colors hover:bg-stamp-500 hover:text-white ${
+      className={`${floating ? 'pointer-events-auto absolute right-2 top-2 z-10 ' : ''}rounded-md border border-stamp-500/70 bg-night-950/85 font-semibold text-stamp-400 transition-colors hover:bg-stamp-500 hover:text-white ${
         small ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-xs'
       }`}
     >
@@ -1124,7 +1125,7 @@ export default function CallStage({
             />
             <MuteBadge participant={v.trackRef.participant} isScreen={v.isScreen} />
           </VideoFit>
-          {own && stopBtn(true)}
+          {own && <VideoFit aspect={trackAspect(v.trackRef)}>{stopBtn(true)}</VideoFit>}
         </SpeakingTile>
       );
     };
@@ -1227,7 +1228,7 @@ export default function CallStage({
                 />
                 <MuteBadge participant={v.trackRef.participant} isScreen={v.isScreen} />
               </VideoFit>
-              {own && stopBtn(true)}
+              {own && <VideoFit aspect={trackAspect(v.trackRef)}>{stopBtn(true)}</VideoFit>}
             </SpeakingTile>
           );
         });
@@ -1276,7 +1277,7 @@ export default function CallStage({
                   focusedVideo.isScreen,
                 )}
                 overlay={
-                  <div className="absolute left-2 top-2 z-10 flex items-center gap-1.5">
+                  <div className="tile-actions flex max-w-full flex-wrap items-center gap-1.5">
                     {focusedVideo.isScreen && focusedVideo.trackRef.participant.isLocal && stopBtn(false, false)}
                     {focusedVideo.isScreen && !focusedVideo.trackRef.participant.isLocal && popoutAndLeave(focusedVideo.identity)}
                     {/* kimler izliyor: kendi yayınımda da, izlediğim yayında da */}
