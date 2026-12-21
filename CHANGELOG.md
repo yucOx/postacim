@@ -6,6 +6,12 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.2.9] — 2026-12-21
+
+- Kulaklık susturma ve yenilenen arama kontrolleri eklendi.
+- Arkadaşlar, sohbet, topluluk yönetimi, ayarlar ve giriş ekranları mobil ve masaüstü için düzenlendi.
+- Klavye odağı, iç içe pencereler ve dar ekranlarda taşma sorunları düzeltildi.
+
 ## [v1.2.8] — 2026-12-21
 
 ### Eklenen
