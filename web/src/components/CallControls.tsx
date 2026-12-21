@@ -48,6 +48,9 @@ export default function CallControls({
   onMinimize?: () => void;
 }) {
   const micOn = useVoiceStore((s) => s.micOn);
+  const cameraBusy = useVoiceStore((s) => s.cameraBusy);
+  const cameraPending = useVoiceStore((s) => s.cameraPending);
+  const dismissBusy = () => useVoiceStore.setState({ cameraBusy: false });
   const camOn = useVoiceStore((s) => s.camOn);
   const screenOn = useVoiceStore((s) => s.screenOn);
   const quality = useVoiceStore((s) => s.quality);
@@ -158,7 +161,7 @@ export default function CallControls({
             {deafened ? <HeadphoneOff /> : <Headphones />}
           </button>
           <span className="call-divider" />
-          <button type="button" className="call-key" data-on={camOn} aria-pressed={camOn}
+          <button type="button" className="call-key" data-on={camOn} aria-pressed={camOn} disabled={cameraPending} aria-busy={cameraPending}
             title={cameraLabel} aria-label={cameraLabel} onClick={() => void toggleCam()}>
             {camOn ? <Video /> : <VideoOff />}
           </button>
@@ -222,6 +225,27 @@ export default function CallControls({
           )}
         </div>
       </div>
+      {cameraBusy && !devices && (
+        <Modal title={t('devices.cam')} onClose={dismissBusy}>
+          <div className="flex flex-col gap-3">
+            <p role="alert" className="text-sm text-paper-100">{t('call.camInUse')}</p>
+            <button type="button" className="btn-lamp" disabled={cameraPending} onClick={() => void toggleCam()}>
+              <Video size={16} />{t('call.retryCamera')}
+            </button>
+            <button type="button" className="btn-ghost" onClick={() => { dismissBusy(); setDevices(true); }}>
+              <Settings2 size={16} />{t('devices.pick')}
+            </button>
+            {!screenOn && typeof navigator.mediaDevices?.getDisplayMedia === 'function' && (
+              <>
+                <p className="text-xs text-paper-400">{t('call.obsHint')}</p>
+                <button type="button" className="btn-ghost" onClick={() => { dismissBusy(); setScreenPrompt(true); }}>
+                  <MonitorUp size={16} />{t('call.shareStart')}
+                </button>
+              </>
+            )}
+          </div>
+        </Modal>
+      )}
       {devices && (
         <Modal title={t('devices.title')} onClose={() => setDevices(false)}>
           <DeviceMenu />

@@ -42,6 +42,8 @@ interface VoiceState {
   keyProvider: ExternalE2EEKeyProvider | null;
   micOn: boolean;
   camOn: boolean;
+  cameraBusy: boolean;
+  cameraPending: boolean;
   /** mobilde sekme arka plana alınınca kamera yayınımız OS tarafından
    *  durduruldu — düzgün "kamera kapalı" sinyali için biz kapattık;
    *  ön plana dönünce otomatik geri açılır */
@@ -290,9 +292,7 @@ const cleanup = (room: Room | null): void => {
   }
 };
 
-/** Chromium "Could not start video source": Linux'ta çoğunlukla aygıt başka
- *  bir programda açık — v4l2loopback sanal kamerası (OBS vb.) aynı anda tek
- *  okuyucuya izin verir. Genel "cihaz bağlı mı" mesajı yanıltıyordu. */
+// A capture failure can be contention or a driver error, even with permission.
 function isCameraBusy(err: unknown): boolean {
   const name = (err as { name?: unknown } | null)?.name;
   return name === 'NotReadableError' || name === 'TrackStartError';
@@ -751,6 +751,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   keyProvider: null,
   micOn: false,
   camOn: false,
+  cameraBusy: false,
+  cameraPending: false,
   camPausedByHide: false,
   screenOn: false,
   volume: 1,
@@ -1088,7 +1090,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
 
   toggleCam: async () => {
     const room = get().room;
-    if (!room) return;
+    if (!room || get().cameraPending) return;
+    set({ cameraPending: true, cameraBusy: false });
     const next = !get().camOn;
     const q = qualityTiers[get().quality];
     try {
@@ -1098,9 +1101,14 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
         next ? q.camPublish : undefined,
       );
     } catch (err) {
-      toast.error(t(isCameraBusy(err) ? 'call.camInUse' : 'call.toggleFail'));
+      if (get().room !== room) return;
+      if (next && isCameraBusy(err)) set({ cameraBusy: true });
+      else toast.error(t('call.toggleFail'));
       return;
+    } finally {
+      if (get().room === room) set({ cameraPending: false });
     }
+    if (get().room !== room) return;
     if (next) hintTrack(Track.Source.Camera);
     set({ camOn: next, camPausedByHide: false });
     // yerel geri bildirim: açılınca tiz, kapanınca pes tek tık
@@ -1108,9 +1116,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   },
 
   switchDevice: async (kind, deviceId) => {
-    useMediaStore.getState().select(kind, deviceId);
     const room = get().room;
-    if (!room) return; // oda yoksa seçim yalnızca saklandı, sonraki join'e kalır
+    const select = () => useMediaStore.getState().select(kind, deviceId);
+    if (!room) return select();
     // deviceId boş = sistem varsayılanına dönüş. switchActiveDevice boş
     // id kabul etmez; tarayıcının varsayılan cihazının id'sini bulup onu
     // geçiyoruz (yoksa liste boşsa değişiklik zaten uygulanamaz).
@@ -1123,12 +1131,18 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       // (odaya yeni katılan biri) de seçili hoparlörden başlar. Eski
       // element-gezen setSinkId bunu yapmıyordu: her yeni katılımcı
       // varsayılan hoparlöre düşüyordu.
-      await room.switchActiveDevice(kind, target);
+      const switched = await room.switchActiveDevice(kind, target);
+      if (get().room !== room) return;
+      if (switched === false) {
+        toast.error(t('call.toggleFail'));
+        return;
+      }
+      select();
       // mikrofon cihazı değişince track yeniden yakalanır → RNNoise
       // processor'ı yeni track'e bağlanmalı
       if (kind === 'audioinput') await applyNoiseFilter(room, get().noiseFilter);
     } catch (err) {
-      set({ error: err instanceof Error ? `cihaz değiştirilemedi: ${err.message}` : 'cihaz değiştirilemedi' });
+      if (get().room === room) toast.error(t(kind === 'videoinput' && isCameraBusy(err) ? 'call.camInUse' : 'call.toggleFail'));
     }
   },
 
@@ -1255,13 +1269,15 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       }
       // open camera first so the callee can see the caller immediately on accept
       let camOpened = false;
+      let cameraBusy = false;
       if (video) {
         const q = qualityTiers[get().quality];
         try {
           await (room.localParticipant as LocalParticipant).setCameraEnabled(true, withCamDevice(q.camCapture), q.camPublish);
           camOpened = true;
-        } catch {
-          // permission denied or no camera — fall back to voice only
+        } catch (err) {
+          cameraBusy = isCameraBusy(err);
+          if (!cameraBusy) toast.error(t('call.toggleFail'));
         }
       }
       set({
@@ -1270,6 +1286,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
         joinedChannelId: dmId,
         micOn: micOpened,
         camOn: camOpened,
+        cameraBusy,
         screenOn: false,
         isDmCall: true,
         callState: { phase: 'ringing', channelId: dmId, fromNick: video ? 'görüntülü arama' : undefined },
@@ -1692,7 +1709,7 @@ if (typeof document !== 'undefined') {
       applyPttJoinDefault(s.room);
     } else if (!s.room && prev.room) {
       stopKeepalive();
-      useVoiceStore.setState({ deafened: false, camPausedByHide: false, attested: {}, pttActive: false, activeShareIds: [] });
+      useVoiceStore.setState({ deafened: false, cameraPending: false, cameraBusy: false, camPausedByHide: false, attested: {}, pttActive: false, activeShareIds: [] });
     }
   });
   // DM arama presence ("X aramada"): oda canlıyken duyuru tek noktadan —

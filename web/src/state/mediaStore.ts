@@ -66,20 +66,21 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   permissionDenied: false,
 
   loadDevices: async () => {
-    try {
-      // requestPermissions: izin yoksa etiketler boş gelir ve kullanıcı
-      // hangi mikrofonu seçtiğini göremez — bu yüzden önce izin iste
-      const kinds: DeviceKind[] = ['audioinput', 'videoinput'];
-      if (speakerSupported()) kinds.push('audiooutput');
-      const out: Record<DeviceKind, DeviceOption[]> = { audioinput: [], videoinput: [], audiooutput: [] };
-      for (const kind of kinds) {
-        const list = await Room.getLocalDevices(kind, true);
-        out[kind] = list.map((d) => ({ deviceId: d.deviceId, label: d.label || d.deviceId, kind }));
-      }
-      set({ devices: out, permissionDenied: false });
-    } catch {
-      set({ permissionDenied: true });
+    const kinds: DeviceKind[] = ['audioinput', 'videoinput'];
+    if (speakerSupported()) kinds.push('audiooutput');
+    const devices: MediaState['devices'] = { audioinput: [], videoinput: [], audiooutput: [] };
+    let permissionDenied = false;
+    for (const kind of kinds) {
+      // A busy default camera must not hide other cameras or audio devices.
+      const list = await Room.getLocalDevices(kind, true).catch(() => {
+        permissionDenied = true;
+        return Room.getLocalDevices(kind, false).catch(() => []);
+      });
+      devices[kind] = list.filter(d => d.deviceId).map(d => ({
+        deviceId: d.deviceId, label: d.label || d.deviceId, kind,
+      }));
     }
+    set({ devices, permissionDenied });
   },
 
   select: (kind, deviceId) => {

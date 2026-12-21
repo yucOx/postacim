@@ -72,7 +72,7 @@ export default function DeviceMenu(): React.ReactNode {
                       key={d.deviceId}
                       type="button"
                       disabled={busy !== null}
-                      onClick={() => void pick(k, isDefault ? '' : d.deviceId)}
+                      onClick={() => void pick(k, isDefault && k !== 'videoinput' ? '' : d.deviceId)}
                       aria-pressed={isSelected}
                       title={d.label}
                       className={`flex min-h-11 items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-sm transition-colors disabled:opacity-50 ${
