@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Search, Users } from 'lucide-react';
+import OnlineDot from './OnlineDot';
+import { Search, Users, UsersRound } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useDmChatStore } from '../state/dmChatStore';
 import { unreadCount, useUnreadStore } from '../state/unreadStore';
@@ -11,6 +12,8 @@ import { useT } from '../i18n/I18nProvider';
 export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useT();
   const [filter, setFilter] = useState('');
+  const online = useAppStore((s) => s.online);
+  const incoming = useAppStore((s) => s.friendIncoming.length);
   const dms = useAppStore((s) => s.dms);
   const blocks = useAppStore((s) => s.blocks);
   const gdms = useAppStore((s) => s.gdms);
@@ -19,17 +22,6 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const showDmHome = useAppStore((s) => s.showDmHome);
   const dmMessages = useDmChatStore((s) => s.messages);
   useUnreadStore((s) => s.readMap); // re-render when markers change
-
-  const unhideDmInStorage = (id: string): void => {
-    try {
-      const raw = JSON.parse(localStorage.getItem('pgv_dm_rail_hidden') ?? '[]') as string[];
-      if (Array.isArray(raw) && raw.includes(id)) {
-        localStorage.setItem('pgv_dm_rail_hidden', JSON.stringify(raw.filter((x) => x !== id)));
-      }
-    } catch {
-      // ignore
-    }
-  };
 
   const byRecent = (a: { last_message_at: number | null }, b: { last_message_at: number | null }): number =>
     (b.last_message_at ?? 0) - (a.last_message_at ?? 0);
@@ -47,16 +39,15 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <button
         key={id}
         onClick={() => {
-          unhideDmInStorage(id);
           openDmChat(id);
           onNavigate?.();
         }}
         aria-current={active ? 'page' : undefined}
-        className={`flex w-full min-h-10 items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-sm transition-colors ${
-          active ? 'bg-night-700 text-paper-50' : 'text-paper-500 hover:bg-night-800/70 hover:text-paper-100'
+        className={`flex w-full min-h-12 items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-sm transition-colors ${
+          active ? 'bg-night-700 text-paper-50' : 'text-paper-300 hover:bg-night-800/70 hover:text-paper-100'
         }`}
       >
-        <span className={`shrink-0 ${blocked ? 'opacity-50' : ''}`} aria-hidden>
+        <span className={`relative shrink-0 ${blocked ? 'opacity-50' : ''}`} aria-hidden>
           {visual}
         </span>
         <span
@@ -88,11 +79,8 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex w-[min(15rem,calc(100vw-76px))] shrink-0 flex-col border-r border-night-700 bg-night-900/50">
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-night-700 px-3">
-        <span className="plate !text-sm !tracking-[0.18em] text-paper-100">{t('nav.letters')}</span>
-      </div>
-      <div className="border-b border-night-700 p-2">
-        <div className="relative">
+      <div className="flex h-14 shrink-0 items-center border-b border-night-700 px-2">
+        <div className="relative w-full">
           <Search
             size={12}
             className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-paper-700"
@@ -107,34 +95,33 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
           />
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-2 py-2">
-        <div className="plate mb-1 px-2">{t('nav.groups')}</div>
-        <div className="mb-4 flex flex-col gap-0.5">
-          {gdmList.map((g) => row(g.id, g.name, <Users size={16} />))}
-          {gdmList.length === 0 && <p className="px-2 py-1 text-xs text-paper-500">{t('nav.noGroups')}</p>}
-        </div>
-        <div className="plate mb-1 px-2">DM</div>
-        <div className="flex flex-col gap-0.5">
-          {dmList.map((d) =>
-            row(
-              d.id,
-              d.peer.nick,
-              <Avatar userId={d.peer.id} label={d.peer.nick} size={22} />,
-              blocks.some((b) => b.id === d.peer.id),
-            ),
-          )}
-          {dmList.length === 0 && <p className="px-2 py-1 text-xs text-paper-500">{t('nav.noDms')}</p>}
-        </div>
+      <div className="p-2">
+        <button className="friends-link" aria-current={!activeDmId ? 'page' : undefined}
+          onClick={() => { showDmHome(); onNavigate?.(); }}>
+          <UsersRound size={19} />{t('dmHome.title')}
+          {incoming > 0 && <span className="request-count ml-auto">{incoming}</span>}
+        </button>
       </div>
-      <button
-        onClick={() => {
-          showDmHome();
-          onNavigate?.();
-        }}
-        className="border-t border-night-700 px-3 py-2.5 text-left text-sm text-paper-500 transition-colors hover:bg-night-800/70 hover:text-paper-100"
-      >
-        {t('nav.newChat')}
-      </button>
+      <div className="flex-1 overflow-y-auto px-2">
+        {gdmList.length > 0 && (
+          <section className="mb-4">
+            <h2 className="nav-heading">{t('nav.groups')}</h2>
+            {gdmList.map((g) => row(g.id, g.name,
+              <span className="grid size-8 place-items-center rounded-xl bg-night-700 text-lamp-300"><Users size={17} /></span>))}
+          </section>
+        )}
+        {dmList.length > 0 && <h2 className="nav-heading">{t('dmHome.direct')}</h2>}
+        {dmList.map((d) => {
+          const blocked = blocks.some((b) => b.id === d.peer.id);
+          return row(d.id, d.peer.nick, <>
+            <Avatar userId={d.peer.id} label={d.peer.nick} size={32} />
+            {!blocked && <OnlineDot online={!!online[d.peer.id]} />}
+          </>, blocked);
+        })}
+        {!dmList.length && !gdmList.length && (
+          <p role="status" className="px-3 py-4 text-sm text-paper-400">{t(q ? 'chat.searchNone' : 'dmHome.noConversations')}</p>
+        )}
+      </div>
     </div>
   );
 }

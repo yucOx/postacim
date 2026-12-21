@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RoomContext, AudioTrack, useTracks } from '@livekit/components-react';
 import type { TrackReference } from '@livekit/components-react';
 import { Track } from 'livekit-client';
-import { Bell, LogOut, Menu, Settings as SettingsIcon } from 'lucide-react';
+import { Bell, LogOut, Menu, Users, X, Settings as SettingsIcon } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
 import { wsConnect, wsDisconnect, onWsStatus, lastCloseInfo, type WsStatus } from '../ws/socket';
@@ -141,12 +141,16 @@ export default function Shell() {
   const [profileModal, setProfileModal] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
   const [deviceOffer, setDeviceOffer] = useState(false);
-  const [navOpen, setNavOpen] = useState(false);
+  const [drawer, setDrawer] = useState<'nav' | 'members' | null>(null);
+  const navOpen = drawer === 'nav';
+  const closeNav = () => setDrawer(null);
   // mobil drawer: açılınca panele odak, Tab panelde kalır, Escape kapatır —
   // modal/gelen arama katmanları üstteyse drawer Escape'i yutamaz (Modal deseni)
   const drawerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!navOpen) return;
+    if (!drawer) return;
+    const wide = window.matchMedia(drawer === 'nav' ? '(min-width: 900px)' : '(min-width: 1280px)');
+    const onResize = () => { if (wide.matches) setDrawer(null); };
     const panel = drawerRef.current;
     if (!panel) return;
     const prevFocus = document.activeElement as HTMLElement | null;
@@ -155,17 +159,17 @@ export default function Shell() {
       if (e.key === 'Escape') {
         if (hasOpenModal() || document.querySelector('[data-incoming-call]')) return;
         e.stopPropagation();
-        setNavOpen(false);
+        setDrawer(null);
         return;
       }
-      if (e.key !== 'Tab') return;
-      const focusables = panel.querySelectorAll<HTMLElement>(
+      if (e.key !== 'Tab' || hasOpenModal() || document.querySelector('[data-incoming-call]')) return;
+      const focusables = Array.from(panel.querySelectorAll<HTMLElement>(
         'button:not(:disabled), input:not(:disabled), a[href], [tabindex]:not([tabindex="-1"]):not(:disabled)',
-      );
+      )).filter((el) => el.getClientRects().length > 0);
       if (focusables.length === 0) return;
       const first = focusables[0]!;
       const last = focusables[focusables.length - 1]!;
-      if (e.shiftKey && document.activeElement === first) {
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && document.activeElement === last) {
@@ -173,19 +177,23 @@ export default function Shell() {
         first.focus();
       }
     };
+    wide.addEventListener('change', onResize);
     window.addEventListener('keydown', onKey);
     return () => {
+      wide.removeEventListener('change', onResize);
       window.removeEventListener('keydown', onKey);
       if (prevFocus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
     };
-  }, [navOpen]);
+  }, [drawer]);
   const loaded = useAppStore((s) => s.loaded);
   const loadBootstrap = useAppStore((s) => s.loadBootstrap);
   const wireEvents = useAppStore((s) => s.wireEvents);
   const channel = useAppStore((s) => s.activeChannel());
   const view = useAppStore((s) => s.view);
   const activeChannelId = useAppStore((s) => s.activeChannelId);
-  const activeDm = useAppStore((s) => (s.activeDmId ? s.dms.find((d) => d.id === s.activeDmId) ?? null : null));
+  const activeDm = useAppStore((s) => s.activeDmId
+    ? s.dms.find((d) => d.id === s.activeDmId) ?? s.gdms.find((g) => g.id === s.activeDmId)
+    : null);
   const room = useVoiceStore((s) => s.room);
   const isDmCall = useVoiceStore((s) => s.isDmCall);
   const callState = useVoiceStore((s) => s.callState);
@@ -217,7 +225,7 @@ export default function Shell() {
   const dhUpdateWarning = useSecurityStore((s) => s.dhUpdateWarning);
 
   // browser-tab badge: total unread DMs
-  const dmUnreadTotal = dms.reduce((n, d) => n + unreadCount(d.id, dmMessages[d.id]), 0);
+  const dmUnreadTotal = [...dms, ...gdms].reduce((n, d) => n + unreadCount(d.id, dmMessages[d.id]), 0);
   useEffect(() => {
     document.title = dmUnreadTotal > 0 ? t('shell.tabTitleUnread', { count: dmUnreadTotal }) : t('shell.tabTitle');
   }, [dmUnreadTotal, t]);
@@ -303,7 +311,7 @@ export default function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
-  const closeNav = (): void => setNavOpen(false);
+
 
   return (
     <div className="flex h-dvh flex-col bg-night-950 text-paper-100">
@@ -311,9 +319,11 @@ export default function Shell() {
       <header className="app-bar flex h-14 shrink-0 items-center justify-between gap-2 border-b border-night-700 bg-night-900 px-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
-            onClick={() => setNavOpen(true)}
+            onClick={() => setDrawer('nav')}
+            aria-expanded={navOpen}
+            aria-controls={navOpen ? 'app-drawer' : undefined}
             aria-label={t('shell.menu')}
-            className="ui-tool lg:hidden"
+            className="ui-tool min-[900px]:hidden"
           >
             <Menu size={18} />
           </button>
@@ -341,6 +351,12 @@ export default function Shell() {
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5 text-sm sm:gap-1">
+          {view === 'community' && (
+            <button type="button" className="ui-tool xl:hidden" onClick={() => setDrawer('members')}
+              aria-label={t('dmHome.members')} title={t('dmHome.members')} aria-expanded={drawer === 'members'}>
+              <Users size={18} />
+            </button>
+          )}
           <button
             onClick={() => setProfileModal(true)}
             className="ui-tool sm:mr-1 sm:px-2"
@@ -439,7 +455,7 @@ export default function Shell() {
 
       <div className="flex min-h-0 flex-1">
         {/* desktop rails */}
-        <div className="hidden lg:flex">
+        <div className="hidden min-[900px]:flex">
           <ServerRail onOpenSettings={() => setSettingsModal(true)} />
           {view === 'community' && <ChannelSidebar />}
           {view === 'dm' && <DmSidebar />}
@@ -498,20 +514,28 @@ export default function Shell() {
       </div>
 
       {/* mobile drawer — rail + channels as one pull-out sorting tray */}
-      {navOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="presentation">
+      {drawer && (
+        <div className="fixed inset-0 z-40" role="presentation">
           <div className="absolute inset-0 bg-night-950/80" onClick={closeNav} aria-hidden />
           <div
+            id="app-drawer"
             ref={drawerRef}
             role="dialog"
             aria-modal="true"
-            aria-label={t('shell.drawerLabel')}
+            aria-label={t(navOpen ? 'shell.drawerLabel' : 'dmHome.members')}
             tabIndex={-1}
-            className="absolute inset-y-0 left-0 flex max-w-[calc(100vw-12px)] animate-seal-in border-r border-brass-700/70 bg-night-900 shadow-[0_0_60px_rgba(0,0,0,0.7)] outline-none"
+            className={`absolute inset-y-0 flex max-w-[calc(100vw-12px)] flex-col animate-seal-in bg-night-900 shadow-2xl outline-none ${navOpen ? 'left-0' : 'right-0'}`}
           >
-            <ServerRail onNavigate={closeNav} onOpenSettings={() => { closeNav(); setSettingsModal(true); }} />
-            {view === 'community' && <ChannelSidebar onNavigate={closeNav} />}
-            {view === 'dm' && <DmSidebar onNavigate={closeNav} />}
+            <div className="flex items-center justify-between border-b border-night-700 px-3 py-1">
+              <span className="font-semibold">{t(navOpen ? 'shell.brand' : 'dmHome.members')}</span>
+              <button className="ui-tool" onClick={closeNav} aria-label={t('call.close')}><X size={19} /></button>
+            </div>
+            <div className="flex min-h-0 flex-1">
+              {navOpen ? <>
+                <ServerRail onNavigate={closeNav} onOpenSettings={() => { closeNav(); setSettingsModal(true); }} />
+                {view === 'community' ? <ChannelSidebar onNavigate={closeNav} /> : <DmSidebar onNavigate={closeNav} />}
+              </> : <MemberList />}
+            </div>
           </div>
         </div>
       )}

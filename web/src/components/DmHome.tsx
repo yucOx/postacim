@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Ban, Check, Clock, Flag, Key, MessageSquare, Plus, ShieldCheck, User, UserPlus, Users, X } from 'lucide-react';
+import { Ban, Check, Clock, Flag, Key, MessageSquare, MoreHorizontal, Search, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { ensurePinned, isVerified, setVerified } from '../lib/keypins';
 import ConfirmDialog from './ConfirmDialog';
@@ -8,6 +8,7 @@ import Modal from './Modal';
 import Avatar from './Avatar';
 import OnlineDot from './OnlineDot';
 import ReportModal from './ReportModal';
+import { toast } from './Toast';
 import { PigeonMark } from './Brand';
 import { HOW_IT_WORKS_ROUTE } from '../router';
 import { useT } from '../i18n/I18nProvider';
@@ -17,6 +18,7 @@ function NewGroupModal({ onClose }: { onClose: () => void }) {
   const friends = useAppStore((s) => s.friends);
   const createGroupDm = useAppStore((s) => s.createGroupDm);
   const [name, setName] = useState('');
+  const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,15 +53,18 @@ function NewGroupModal({ onClose }: { onClose: () => void }) {
           autoFocus
           value={name}
           onChange={(e) => setName(e.target.value)}
+          aria-label={t('dmHome.groupNamePlaceholder')}
           placeholder={t('dmHome.groupNamePlaceholder')}
           maxLength={64}
           className="input"
         />
+        <FriendSearch value={query} onChange={setQuery} />
         <div className="max-h-56 overflow-y-auto">
           {friends.length === 0 && <p className="text-sm text-paper-500">{t('dmHome.noFriendsAlt')}</p>}
-          {friends.map((f) => (
-            <label key={f.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-night-800">
-              <input type="checkbox" checked={picked.has(f.id)} onChange={() => toggle(f.id)} className="accent-lamp-500" />
+          {friends.length > 0 && !friends.some(f => matches(f.nick, query)) && <p className="p-3 text-sm text-paper-400">{t('chat.searchNone')}</p>}
+          {friends.filter(f => matches(f.nick, query)).map((f) => (
+            <label key={f.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-2 py-1 hover:bg-night-800">
+              <input type="checkbox" checked={picked.has(f.id)} onChange={() => toggle(f.id)} className="size-4 accent-lamp-500" />
               <span className="text-sm text-paper-300">{f.nick}</span>
             </label>
           ))}
@@ -78,41 +83,22 @@ function NewGroupModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-// Discord arkadaş sekmesi düğmesi: alt çizgi aktifken lamba, bekleyen sayacı rozet
-function TabBtn({
-  active,
-  onClick,
-  icon,
-  badge,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  badge?: number;
-  children: React.ReactNode;
-}): React.ReactNode {
+const matches = (name: string, query: string) =>
+  name.toLowerCase().includes(query.trim().toLowerCase());
+
+function FriendSearch({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+  const { t } = useT();
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-sm font-medium transition-colors ${
-        active ? 'bg-night-800 text-paper-50' : 'text-paper-500 hover:bg-night-800/60 hover:text-paper-200'
-      }`}
-    >
-      {icon}
-      <span className="max-sm:sr-only">{children}</span>
-      {!!badge && badge > 0 && (
-        <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-lamp-500 px-1 font-display text-[9px] font-bold text-night-950">
-          {badge > 99 ? '99+' : badge}
-        </span>
-      )}
-    </button>
+    <label className="relative block">
+      <Search size={17} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-paper-400" />
+      <input type="search" className="input h-11 !pl-10" value={value}
+        placeholder={t('dmHome.find')} aria-label={t('dmHome.find')}
+        onChange={(e) => onChange(e.target.value)} />
+    </label>
   );
 }
 
-type HomeTab = 'online' | 'all' | 'pending' | 'add';
+type HomeTab = 'online' | 'all' | 'pending';
 
 export default function DmHome() {
   const { t } = useT();
@@ -130,12 +116,32 @@ export default function DmHome() {
   const unfriend = useAppStore((s) => s.unfriend);
   const blockUser = useAppStore((s) => s.blockUser);
   const [tab, setTab] = useState<HomeTab>('all');
+  const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [actions, setActions] = useState<(typeof friends)[number] | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
+  const showAdd = () => {
+    setMsg(null);
+    setError(null);
+    setAdding(true);
+  };
+  const run = async (id: string, fn: () => Promise<unknown>) => {
+    if (working) return;
+    setWorking(id);
+    try {
+      await fn();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('common.error'));
+    } finally {
+      setWorking(null);
+    }
+  };
   const [nick, setNick] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [newGroup, setNewGroup] = useState(false);
-  const [unfriendNick, setUnfriendNick] = useState<string | null>(null);
+  const [unfriendTarget, setUnfriendTarget] = useState<(typeof friends)[number] | null>(null);
   // engelleme/raporlama hedefleri — satır eylemlerinden beslenir
   const [blockTarget, setBlockTarget] = useState<{ id: string; nick: string } | null>(null);
   const [reportTarget, setReportTarget] = useState<{ id: string; nick: string } | null>(null);
@@ -145,7 +151,9 @@ export default function DmHome() {
   const [fingerprint, setFingerprint] = useState<{ id: string; nick: string; keyB64?: string } | null>(null);
 
   const onlineFriends = friends.filter((f) => online[f.id]);
-  const pendingCount = incoming.length + outgoing.length;
+  const visible = (tab === 'online' ? onlineFriends : friends)
+    .filter(f => matches(f.nick, query))
+    .sort((a, b) => Number(!!online[b.id]) - Number(!!online[a.id]) || a.nick.localeCompare(b.nick));
 
   // a peer's key, wherever it is already available client-side
   const knownKey = (id: string): string | undefined =>
@@ -214,19 +222,19 @@ export default function DmHome() {
     }
   };
 
-  const avatar = (label: string, id: string): React.ReactNode => <Avatar userId={id} label={label} size={32} />;
+  const avatar = (label: string, id: string): React.ReactNode => <Avatar userId={id} label={label} size={40} />;
 
   // boş durum — liste boşken dev alanı dolduran merkezî kompozisyon:
   // ne burada olacak, neden değerli, tek dokunuşla ilk adım
   const emptyState = (
-    <div className="flex flex-col items-center gap-3 py-20 text-center">
+    <div className="flex flex-col items-center gap-3 py-12 text-center">
       <PigeonMark size={56} className="text-lamp-500" />
       <p className="font-display text-xl font-bold uppercase tracking-[0.1em] text-paper-100">
         {t('dmHome.noFriends')}
       </p>
       <p className="max-w-sm text-sm text-paper-400">{t('dmHome.noFriendsHint')}</p>
       <div className="mt-2 flex flex-wrap justify-center gap-2">
-        <button type="button" onClick={() => setTab('add')} className="btn-lamp">
+        <button type="button" onClick={showAdd} className="btn-lamp">
           <span className="flex items-center gap-1.5">
             <UserPlus size={14} />
             {t('dmHome.addFriend')}
@@ -246,257 +254,188 @@ export default function DmHome() {
   );
 
   const friendRow = (f: (typeof friends)[number]): React.ReactNode => (
-    <div
-      key={f.id}
-      className="group flex flex-wrap items-center gap-3 border-b border-night-800/60 px-3 py-2 last:border-b-0 hover:bg-night-800/60"
-    >
-      <span className="relative shrink-0">
-        {avatar(f.nick, f.id)}
-        <OnlineDot online={!!online[f.id]} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-1">
-          <span className={`truncate text-sm font-medium ${online[f.id] ? 'text-paper-100' : 'text-paper-500'}`}>
-            {f.nick}
+    <div key={f.id} className="friend-row">
+      <button className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left" disabled={!!working}
+        onClick={() => void run(f.id, () => openDm(f.id))}>
+        <span className="relative shrink-0">{avatar(f.nick, f.id)}<OnlineDot online={!!online[f.id]} /></span>
+        <span className="min-w-0">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate text-[15px] font-semibold text-paper-50">{f.nick}</span>
+            {isVerified(f.id) && !keyFlagged[f.id] && <ShieldCheck size={15} aria-label={t('dm.verifiedBadge')} className="text-verify-400" />}
           </span>
-          {isVerified(f.id) && !keyFlagged[f.id] && (
-            // bant dışı doğrulanmış arkadaş — kalkan rozeti
-            <span className="shrink-0" title={t('dm.verifiedBadge')}>
-              <ShieldCheck size={12} className="text-brass-400" aria-label={t('dm.verifiedBadge')} />
-            </span>
-          )}
+          <span className="block text-xs text-paper-400">{t(online[f.id] ? 'presence.online' : 'presence.offline')}</span>
         </span>
-        <span className="block text-[11px] text-paper-500">
-          {online[f.id] ? t('presence.online') : t('presence.offline')}
-        </span>
-      </span>
-      <div className="friend-actions flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 coarse-opacity">
-        <button
-          onClick={() => void openDm(f.id)}
-          className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-lamp-500/60 hover:text-lamp-300"
-          title={t('dmHome.message')}
-          aria-label={t('dmHome.message')}
-        >
-          <MessageSquare size={13} />
-        </button>
-        <button
-          onClick={() => openFingerprint(f.id, f.nick)}
-          className="relative rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-lamp-500/60 hover:text-lamp-300"
-          title={t('dmHome.fingerprint')}
-          aria-label={t('dmHome.fingerprintOf', { name: f.nick })}
-        >
-          <Key size={13} />
-          {keyFlagged[f.id] && (
-            <span
-              className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-stamp-500"
-              aria-label={t('dmHome.keyChanged')}
-            />
-          )}
-        </button>
-        <button
-          onClick={() => setUnfriendNick(f.nick)}
-          className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-stamp-500/70 hover:text-stamp-400"
-          title={t('dmHome.unfriendTitle')}
-          aria-label={t('dmHome.unfriendOf', { name: f.nick })}
-        >
-          <X size={13} />
-        </button>
-        <button
-          onClick={() => setBlockTarget({ id: f.id, nick: f.nick })}
-          className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-stamp-500/70 hover:text-stamp-400"
-          title={t('profile.blockOf', { name: f.nick })}
-          aria-label={t('profile.blockOf', { name: f.nick })}
-        >
-          <Ban size={13} />
-        </button>
-        <button
-          onClick={() => setReportTarget({ id: f.id, nick: f.nick })}
-          className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-stamp-500/70 hover:text-stamp-400"
-          title={t('profile.reportOf', { name: f.nick })}
-          aria-label={t('profile.reportOf', { name: f.nick })}
-        >
-          <Flag size={13} />
-        </button>
-      </div>
+      </button>
+      {keyFlagged[f.id] && (
+        <button className="ui-tool !text-stamp-400" onClick={() => openFingerprint(f.id, f.nick)}
+          title={t('dmHome.keyChanged')} aria-label={t('dmHome.fingerprintOf', { name: f.nick })}><Key size={18} /></button>
+      )}
+      <button className="ui-tool" disabled={!!working} onClick={() => void run(f.id, () => openDm(f.id))}
+        aria-label={t('dmHome.messageTo', { name: f.nick })} title={t('dmHome.message')}>
+        <MessageSquare size={18} />
+      </button>
+      <button className="ui-tool" onClick={() => setActions(f)} aria-haspopup="dialog"
+        aria-label={t('dmHome.options', { name: f.nick })} title={t('dmHome.options', { name: f.nick })}>
+        <MoreHorizontal size={19} />
+      </button>
     </div>
   );
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-3xl flex-col gap-5 p-3 sm:p-6">
-        <div className="border-b border-night-700 pb-4">
-          <h1 className="font-display text-2xl font-bold uppercase tracking-[0.1em] text-paper-50">
-            {t('dmHome.title')}
-          </h1>
-          <p className="mt-1 text-xs text-paper-500">
-            {t('dmHome.hint')}
-          </p>
-        </div>
-
-        {flaggedPeers.length > 0 && (
-          <div className="rounded border border-stamp-500/70 bg-night-950/70 p-3">
-            <p className="text-sm font-semibold text-stamp-400">
-              {t('dmHome.keyChangedBanner')}
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {flaggedPeers.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => openFingerprint(p.id, p.nick)}
-                  className="btn-ghost !py-0.5 !text-xs hover:!border-stamp-500/70 hover:!text-stamp-400"
-                >
-                  {t('dmHome.verifyPeer', { name: p.nick })}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Discord araç çubuğu: solda görünümler, sağda EYLEM çipleri —
-            iki eylem aynı çip dilini konuşur (tek düğme ailesi) */}
-        <div className="friends-tabs flex flex-wrap items-center gap-1 border-b border-night-700 pb-2">
-          <TabBtn active={tab === 'online'} onClick={() => setTab('online')} icon={<User size={14} />}>
-            {t('dmHome.tabOnline')} {onlineFriends.length > 0 ? `— ${onlineFriends.length}` : ''}
-          </TabBtn>
-          <TabBtn active={tab === 'all'} onClick={() => setTab('all')} icon={<Users size={14} />}>
-            {t('dmHome.tabAll')}
-          </TabBtn>
-          <TabBtn active={tab === 'pending'} onClick={() => setTab('pending')} icon={<Clock size={14} />} badge={pendingCount}>
-            {t('dmHome.tabPending')}
-          </TabBtn>
-          <div className="flex-1" />
-          <button
-            type="button"
-            onClick={() => setTab(tab === 'add' ? 'all' : 'add')}
-            aria-pressed={tab === 'add'}
-            className={`flex items-center gap-1.5 rounded border px-2 py-1.5 text-xs font-semibold uppercase tracking-[0.06em] transition-colors ${
-              tab === 'add'
-                ? 'border-lamp-500/70 bg-night-800 text-paper-50'
-                : 'border-night-700 text-paper-300 hover:border-lamp-500/50 hover:text-lamp-300'
-            }`}
-          >
-            <UserPlus size={14} />
-            <span className="max-sm:sr-only">{t('dmHome.addFriend')}</span>
+    <div className="friends-home flex min-h-0 flex-1 flex-col">
+      <div className="friends-header">
+        <h1 className="flex items-center gap-2 font-semibold text-paper-50"><Users size={20} />{t('dmHome.title')}</h1>
+        <div className="friends-tabs" role="group" aria-label={t('dmHome.title')}>
+          <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>{t('dmHome.tabAll')}</button>
+          <button aria-pressed={tab === 'online'} onClick={() => setTab('online')}>
+            {t('dmHome.tabOnline')} <span>{onlineFriends.length}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setNewGroup(true)}
-            className="flex items-center gap-1.5 rounded border border-night-700 px-2 py-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-paper-300 transition-colors hover:border-lamp-500/50 hover:text-lamp-300"
-            title={t('dmHome.newGroupTitle')}
-          >
-            <Plus size={14} />
-            <span className="max-sm:sr-only">{t('dmHome.newGroup')}</span>
+          <button aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}>
+            {t('dmHome.tabPending')}{incoming.length > 0 && <span className="request-count">{incoming.length}</span>}
           </button>
         </div>
-
-        {tab === 'add' && (
-          <section className="flex flex-col gap-2">
-            <div className="flex gap-2">
-              <input
-                autoFocus
-                value={nick}
-                onChange={(e) => setNick(e.target.value)}
-                onKeyDown={(e) => nick.trim() && e.key === 'Enter' && !e.nativeEvent.isComposing && void submit()}
-                placeholder={t('dmHome.nickPlaceholder')}
-                maxLength={24}
-                className="input flex-1"
-              />
-              <button onClick={() => void submit()} disabled={busy || !nick.trim()} className="btn-lamp shrink-0">
-                {t('dmHome.sendRequest')}
-              </button>
+        <div className="friends-create">
+          {friends.length > 0 && (
+            <button type="button" className="ui-tool" onClick={() => setNewGroup(true)}
+              title={t('dmHome.newGroupTitle')} aria-label={t('dmHome.newGroupTitle')}>
+              <Users size={17} /><span>{t('dmHome.newGroup')}</span>
+            </button>
+          )}
+          <button className="btn-lamp" onClick={showAdd}><UserPlus size={16} />{t('dmHome.addFriend')}</button>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-5xl flex-col gap-4 p-3 sm:p-6">
+          {flaggedPeers.length > 0 && (
+            <div className="rounded border border-stamp-500/70 bg-night-950/70 p-3">
+              <p className="text-sm font-semibold text-stamp-400">
+                {t('dmHome.keyChangedBanner')}
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {flaggedPeers.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => openFingerprint(p.id, p.nick)}
+                    className="btn-ghost !py-0.5 !text-xs hover:!border-stamp-500/70 hover:!text-stamp-400"
+                  >
+                    {t('dmHome.verifyPeer', { name: p.nick })}
+                  </button>
+                ))}
+              </div>
             </div>
-            {msg && <p className="text-sm text-lamp-300">{msg}</p>}
-            {error && <p className="text-sm text-stamp-400">{error}</p>}
-          </section>
-        )}
+          )}
 
-        {tab === 'online' && (
-          <section>
-            {friends.length === 0 && emptyState}
-            {friends.length > 0 && onlineFriends.length === 0 && (
-              <p className="text-sm text-paper-500">{t('dmHome.emptyOnline')}</p>
-            )}
-            {onlineFriends.length > 0 && (
-              <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
-                {onlineFriends.map(friendRow)}
-              </div>
-            )}
-          </section>
-        )}
-
-        {tab === 'all' && (
-          <section>
-            {friends.length === 0 && emptyState}
-            {friends.length > 0 && (
-              <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
-                {[...friends]
-                  .sort((a, b) => Number(!!online[b.id]) - Number(!!online[a.id]))
-                  .map(friendRow)}
-              </div>
-            )}
-          </section>
-        )}
-
-        {tab === 'pending' && (
-          <section className="flex flex-col gap-4">
-            <div>
-              <h2 className="plate mb-2">{t('dmHome.incoming')}</h2>
-              {incoming.length === 0 ? (
-                <p className="text-sm text-paper-500">{t('dmHome.noIncoming')}</p>
-              ) : (
-                <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
-                  {incoming.map((f) => (
-                    <div
-                      key={f.id}
-                      className="flex items-center gap-3 border-b border-night-800/60 px-3 py-2 last:border-b-0 hover:bg-night-800/60"
-                    >
-                      <span className="relative shrink-0">{avatar(f.nick, f.id)}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-paper-100">{f.nick}</span>
-                        <span className="block text-[11px] text-paper-500">{t('dmHome.waiting')}</span>
-                      </span>
-                      <button
-                        onClick={() => void acceptFriend(f.id)}
-                        className="rounded-full border border-lamp-500/60 p-1.5 text-lamp-300 transition-colors hover:bg-lamp-500 hover:text-night-950"
-                        title={t('dmHome.acceptTitle')}
-                        aria-label={t('dmHome.accept')}
+          {tab !== 'pending' && (friends.length === 0 ? emptyState : (
+            <>
+              <FriendSearch value={query} onChange={setQuery} />
+              <section>
+                <h2 className="mb-2 flex items-center gap-2 px-2 text-sm font-medium text-paper-300">
+                  {t(tab === 'online' ? 'dmHome.tabOnline' : 'dmHome.friends')}
+                  <span className="text-xs tabular-nums text-paper-400">{visible.length}</span>
+                </h2>
+                {visible.map(friendRow)}
+                {!visible.length && (
+                  <div role="status" className="flex flex-col items-center gap-4 py-10 text-sm text-paper-400">
+                    {query.trim() ? t('chat.searchNone') : t('dmHome.emptyOnline')}
+                    <button className="btn-ghost" onClick={() => { setTab('all'); setQuery(''); }}>{t('dmHome.tabAll')}</button>
+                  </div>
+                )}
+              </section>
+            </>
+          ))}
+          {tab === 'pending' && (
+            <section className="flex flex-col gap-4">
+              <div>
+                <h2 className="plate mb-2">{t('dmHome.incoming')}</h2>
+                {incoming.length === 0 ? (
+                  <p className="text-sm text-paper-500">{t('dmHome.noIncoming')}</p>
+                ) : (
+                  <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
+                    {incoming.map((f) => (
+                      <div
+                        key={f.id}
+                        className="flex items-center gap-3 border-b border-night-800/60 px-3 py-2 last:border-b-0 hover:bg-night-800/60"
                       >
-                        <Check size={14} />
-                      </button>
-                      <button
-                        onClick={() => void declineFriend(f.id)}
-                        className="rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-stamp-500/70 hover:bg-stamp-100 hover:text-stamp-400"
-                        title={t('dmHome.declineTitle')}
-                        aria-label={t('dmHome.decline')}
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  ))}
+                        <span className="relative shrink-0">{avatar(f.nick, f.id)}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-paper-100">{f.nick}</span>
+                          <span className="block text-[11px] text-paper-500">{t('dmHome.waiting')}</span>
+                        </span>
+                        <button
+                          disabled={!!working}
+                          onClick={() => void run(f.id, () => acceptFriend(f.id))}
+                          className="ui-tool rounded-full border border-lamp-500/60 p-1.5 text-lamp-300 transition-colors hover:bg-lamp-500 hover:text-night-950"
+                          title={t('dmHome.acceptTitle')}
+                          aria-label={t('dmHome.accept')}
+                        >
+                          <Check size={14} />
+                        </button>
+                        <button
+                          disabled={!!working}
+                          onClick={() => void run(f.id, () => declineFriend(f.id))}
+                          className="ui-tool rounded-full border border-night-700 p-1.5 text-paper-500 transition-colors hover:border-stamp-500/70 hover:bg-stamp-100 hover:text-stamp-400"
+                          title={t('dmHome.declineTitle')}
+                          aria-label={t('dmHome.decline')}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {outgoing.length > 0 && (
+                <div>
+                  <h2 className="plate mb-2">{t('dmHome.outgoing')}</h2>
+                  <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
+                    {outgoing.map((f) => (
+                      <div key={f.id} className="flex items-center gap-3 px-3 py-2">
+                        <span className="relative shrink-0">{avatar(f.nick, f.id)}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-paper-100">{f.nick}</span>
+                          <span className="block text-[11px] text-paper-500">{t('dmHome.waiting')}</span>
+                        </span>
+                        <Clock size={13} className="text-paper-700" />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
-            </div>
-            {outgoing.length > 0 && (
-              <div>
-                <h2 className="plate mb-2">{t('dmHome.outgoing')}</h2>
-                <div className="overflow-hidden rounded-md border border-night-700/60 bg-night-900/40">
-                  {outgoing.map((f) => (
-                    <div key={f.id} className="flex items-center gap-3 px-3 py-2">
-                      <span className="relative shrink-0">{avatar(f.nick, f.id)}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-paper-100">{f.nick}</span>
-                        <span className="block text-[11px] text-paper-500">{t('dmHome.waiting')}</span>
-                      </span>
-                      <Clock size={13} className="text-paper-700" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-        )}
-      </div>
+            </section>
+          )}
+        </div>
 
+      </div>
+      {adding && (
+        <Modal title={t('dmHome.addFriend')} onClose={() => setAdding(false)}>
+          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (nick.trim()) void submit(); }}>
+            <p className="text-sm text-paper-300">{t('dmHome.noFriendsHint')}</p>
+            <input autoFocus value={nick} disabled={busy} onChange={(e) => setNick(e.target.value)}
+              placeholder={t('dmHome.nickPlaceholder')} aria-label={t('dmHome.nickPlaceholder')} maxLength={24} className="input" />
+            <button disabled={busy || !nick.trim()} className="btn-lamp">{t('dmHome.sendRequest')}</button>
+            {msg && <p role="status" className="text-sm text-verify-400">{msg}</p>}
+            {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
+          </form>
+        </Modal>
+      )}
+      {actions && (
+        <Modal title={actions.nick} onClose={() => setActions(null)}>
+          <div className="friend-options">
+            <button onClick={() => { setActions(null); openFingerprint(actions.id, actions.nick); }}>
+              <Key size={16} />{t('dmHome.fingerprint')}
+            </button>
+            <button onClick={() => { setActions(null); setReportTarget(actions); }}>
+              <Flag size={16} />{t('profile.reportOf', { name: actions.nick })}
+            </button>
+            <button onClick={() => { setActions(null); setUnfriendTarget(actions); }}>
+              <X size={16} />{t('dmHome.unfriendTitle')}
+            </button>
+            <button onClick={() => { setActions(null); setBlockTarget(actions); }}>
+              <Ban size={16} />{t('profile.blockOf', { name: actions.nick })}
+            </button>
+          </div>
+        </Modal>
+      )}
       {newGroup && <NewGroupModal onClose={() => setNewGroup(false)} />}
       {fingerprint && (
         <KeyFingerprintModal
@@ -518,17 +457,17 @@ export default function DmHome() {
           onClose={() => setFingerprint(null)}
         />
       )}
-      {unfriendNick && (
+      {unfriendTarget && (
         <ConfirmDialog
           title={t('dmHome.unfriendTitleModal')}
-          message={t('dmHome.unfriendMessage', { name: unfriendNick })}
+          message={t('dmHome.unfriendMessage', { name: unfriendTarget.nick })}
           danger
           confirmLabel={t('dmHome.unfriendConfirm')}
           onConfirm={() => {
-            const f = friends.find((x) => x.nick === unfriendNick);
-            if (f) void unfriend(f.id).catch(() => {});
+            setUnfriendTarget(null);
+            void run(unfriendTarget.id, () => unfriend(unfriendTarget.id));
           }}
-          onCancel={() => setUnfriendNick(null)}
+          onCancel={() => setUnfriendTarget(null)}
         />
       )}
       {blockTarget && (
@@ -540,7 +479,7 @@ export default function DmHome() {
           onConfirm={() => {
             const target = blockTarget;
             setBlockTarget(null);
-            void blockUser(target.id).catch(() => {});
+            void run(target.id, () => blockUser(target.id));
           }}
           onCancel={() => setBlockTarget(null)}
         />

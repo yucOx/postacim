@@ -63,7 +63,8 @@ export default function ServerRail({
   const dms = useAppStore((s) => s.dms);
   const dmMessages = useDmChatStore((s) => s.messages);
   useUnreadStore((s) => s.readMap);
-  const dmUnread = dms.reduce((n, d) => n + unreadCount(d.id, dmMessages[d.id]), 0);
+  const gdms = useAppStore((s) => s.gdms);
+  const dmUnread = [...dms, ...gdms].reduce((n, d) => n + unreadCount(d.id, dmMessages[d.id]), 0);
 
   const [hiddenDmIds, setHiddenDmIds] = useState<string[]>(loadHiddenDms);
   const [dmOrder, setDmOrder] = useState<string[]>(loadDmOrder);
@@ -198,10 +199,11 @@ export default function ServerRail({
       <button
         onClick={() => {
           showDmHome();
-          onNavigate?.();
+          if (view === 'dm') onNavigate?.();
         }}
         aria-label={t('nav.dmHome')}
         title={t('nav.dmHome')}
+        aria-current={view === 'dm' && !activeDmId ? 'page' : undefined}
         className={tag(view === 'dm' && !activeDmId)}
       >
         <PigeonMark size={21} />
@@ -214,8 +216,7 @@ export default function ServerRail({
 
       <div className="rail-scroll">
         {/* Önceden mesajlaşılmış kişiler (Discord tarzı sol ray ikonları — sürüklenebilir + gizlenebilir) */}
-        {messagedDms.map((d) => {
-          const active = view === 'dm' && activeDmId === d.id;
+        {view === 'community' && messagedDms.map((d) => {
           const unread = unreadCount(d.id, dmMessages[d.id]);
           return (
             <div
@@ -251,22 +252,15 @@ export default function ServerRail({
                   onNavigate?.();
                 }}
                 onContextMenu={(e) => hideDm(d.id, e)}
+                aria-label={d.peer.nick}
                 title={t('nav.hideHint', { nick: d.peer.nick })}
-                className={`relative flex h-11 w-11 shrink-0 items-center justify-center transition-colors ${
-                  active
-                    ? 'rounded-2xl ring-2 ring-lamp-500 bg-night-800'
-                    : 'rounded-full border border-brass-700/50 bg-night-800 hover:rounded-2xl hover:border-brass-500'
-                }${dragDmId === d.id ? ' opacity-40' : ''}`}
+                className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-night-600 bg-night-800 hover:border-brass-500${dragDmId === d.id ? ' opacity-40' : ''}`}
               >
                 <Avatar userId={d.peer.id} label={d.peer.nick} size={38} />
-                {unread > 0 && !active && (
+                {unread > 0 && (
                   <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-night-900 bg-lamp-500 px-0.5 font-display text-[9px] font-bold text-night-950 group-hover:hidden">
                     {unread > 99 ? '99+' : unread}
                   </span>
-                )}
-                {/* Discord tarzı sol aktif beyaz çentik */}
-                {active && (
-                  <span className="absolute -left-3 top-1/2 h-8 w-1.5 -translate-y-1/2 rounded-r-full bg-paper-50" />
                 )}
               </button>
               {/* Discord tarzı hoverda çıkan gizle/kapat butonu */}
@@ -275,7 +269,7 @@ export default function ServerRail({
                 onClick={(e) => hideDm(d.id, e)}
                 title={t('nav.hideFromList')}
                 aria-label={t('nav.hideFromList')}
-                className="absolute -right-1.5 -top-1.5 z-20 hidden h-6 w-6 items-center justify-center rounded-full border border-night-700 bg-night-950/95 text-paper-400 opacity-0 shadow transition-all hover:border-stamp-500 hover:text-stamp-400 group-hover:flex group-hover:opacity-100 group-focus-within:flex group-focus-within:opacity-100 coarse-flex"
+                className="absolute -right-1.5 -top-1.5 z-20 hidden h-6 w-6 items-center justify-center rounded-full border border-night-700 bg-night-950/95 text-paper-400 opacity-0 shadow transition-all hover:border-stamp-500 hover:text-stamp-400 group-hover:flex group-hover:opacity-100 group-focus-within:flex group-focus-within:opacity-100 [@media(pointer:coarse)]:!hidden"
               >
                 <X size={10} />
               </button>
@@ -283,7 +277,7 @@ export default function ServerRail({
           );
         })}
 
-        <div className="perf w-8" aria-hidden />
+        {view === 'community' && messagedDms.length > 0 && <div className="perf w-8" aria-hidden />}
         {sorted.map((c) => {
           const active = c.id === activeId && view === 'community';
           return (
@@ -293,9 +287,9 @@ export default function ServerRail({
                 if (useVoiceStore.getState().isDmCall && !useVoiceStore.getState().pip) {
                   useVoiceStore.getState().setPip(true);
                 }
-                selectCommunity(c.id);
-                onNavigate?.();
+                if (!active) selectCommunity(c.id);
               }}
+              aria-label={c.name}
               title={c.name}
               draggable
               onDragStart={(e) => {

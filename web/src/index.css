@@ -559,9 +559,6 @@ body {
 
 .compose-text:focus-visible { outline: none; }
 .compose-text::placeholder { white-space: nowrap; text-overflow: ellipsis; }
-.friends-tabs > button { min-width: 42px; min-height: 42px; border-radius: 12px; justify-content: center; }
-.friends-tabs > button[aria-pressed=true] { color: var(--color-lamp-300); background: var(--color-lamp-100); }
-.friend-actions button { min-width: 34px; min-height: 34px; display: grid; place-items: center; }
 .message-tools {
   position: absolute;
   top: 0;
@@ -601,9 +598,99 @@ body {
 @media (max-width: 540px) {
   .app-bar:has(.network-badge) .app-wordmark { display: none; }
   .network-badge { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .friend-actions { width: 100%; justify-content: flex-end; }
-  .friend-actions button { min-width: 40px; min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
   button, .animate-seal-in, .compose-box { animation: none !important; transition: none !important; }
+}
+
+/* Friend directory and conversation navigation */
+.friends-home { container-type: inline-size; }
+.friends-header, .friends-tabs, .friends-create, .friends-tabs button,
+.friends-link, .friend-row, .friend-options button {
+  display: flex;
+  align-items: center;
+}
+.friends-header {
+  gap: 16px;
+  padding: 8px 20px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--color-night-700);
+  background: var(--color-night-900);
+}
+.friends-header h1 { white-space: nowrap; }
+.friends-header h1 svg { color: var(--color-lamp-400); }
+.friends-tabs { gap: 3px; border-left: 1px solid var(--color-night-600); padding-left: 14px; }
+.friends-tabs button, .friends-create .ui-tool, .friends-link {
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 11px;
+  gap: 8px;
+  color: var(--color-paper-300);
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color .15s, color .15s;
+}
+.friends-tabs button:hover, .friends-link:hover, .friend-options button:hover { background: var(--color-night-700); }
+.friends-tabs button[aria-pressed=true], .friends-link[aria-current] {
+  background: var(--color-night-700);
+  color: var(--color-paper-50);
+  box-shadow: inset 0 0 0 1px #ffffff0a;
+}
+.friends-tabs button[aria-pressed=true] { box-shadow: inset 0 -2px var(--color-lamp-500); }
+.friends-tabs button > span:not(.request-count) { color: var(--color-verify-400); font-size: 12px; }
+.request-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 12px;
+  background: #bc3748;
+  color: white;
+  font: 600 12px var(--font-sans);
+}
+.friends-create { gap: 6px; margin-left: auto; }
+.friends-create button { white-space: nowrap; }
+.friends-create .btn-lamp { min-height: 38px; padding-inline: 13px; }
+.friends-link { width: 100%; min-height: 44px; font-size: 15px; font-weight: 600; gap: 12px; }
+.friends-link[aria-current] svg { color: var(--color-lamp-400); }
+.nav-heading { color: var(--color-paper-400); font-size: 12px; font-weight: 600; padding: 8px 12px; }
+.friend-row {
+  border-top: 1px solid var(--color-night-700);
+  padding-inline: 10px;
+  gap: 8px;
+  transition: background-color .14s;
+}
+.friend-row:is(:hover, :focus-within) { background: var(--color-night-800); border-radius: 12px; border-color: transparent; }
+.friend-row .ui-tool { border-radius: 50%; background: var(--color-night-800); }
+.friend-row .ui-tool:hover { color: var(--color-lamp-300); background: var(--color-night-600); }
+.friend-options button {
+  width: 100%;
+  min-height: 44px;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.friend-options button svg { flex-shrink: 0; }
+.friend-options button:nth-last-child(-n+2) { color: #ffaba4; }
+@container (max-width: 880px) {
+  .friends-header { flex-wrap: wrap; padding: 8px 14px; gap: 6px; }
+  .friends-tabs { order: 3; width: 100%; border: none; padding: 0; }
+  .friends-tabs button { flex: 1; justify-content: center; min-height: 40px; }
+}
+@container (max-width: 480px) {
+  .friends-header { padding-inline: 9px; }
+  .friends-header h1 { font-size: 15px; }
+  .friends-create .ui-tool span { display: none; }
+  .friends-create .ui-tool { padding: 5px; background: var(--color-night-700); }
+  .friends-create .btn-lamp { padding-inline: 10px; font-size: 13px; }
+  .friends-tabs button { padding: 6px 3px; gap: 5px; font-size: 13px; }
+  .friend-row { gap: 4px; padding-inline: 4px; }
+}
+@container (max-width: 359px) {
+  .friends-header h1 svg, .friends-create .btn-lamp svg { display: none; }
+  .friends-create { gap: 3px; }
+  .friends-header h1 { white-space: normal; }
 }

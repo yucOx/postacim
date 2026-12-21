@@ -384,7 +384,8 @@ export const useAppStore = create<AppState>((set, get) => {
 
   selectChannel: (id) => {
     const parent = get().communities.find((c) => c.channels.some((ch) => ch.id === id));
-    set({ activeChannelId: id, activeCommunityId: parent?.id ?? get().activeCommunityId });
+    if (!parent) return;
+    set({ view: 'community', activeDmId: null, activeChannelId: id, activeCommunityId: parent.id });
   },
 
   currentKey: (channelId) => {
