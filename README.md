@@ -153,7 +153,8 @@ Use Node.js 22 and npm. Run the same checks as CI from the repository root.
 
 ```bash
 npm ci
-npm -w server run typecheck
+npm -w server run build
+test -f server/dist/index.js
 npx -w web tsc -p tsconfig.json --noEmit
 npm test
 ```

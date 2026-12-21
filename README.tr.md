@@ -154,7 +154,8 @@ Node.js 22 ve npm ile proje kökünde CI kontrollerini çalıştır.
 
 ```bash
 npm ci
-npm -w server run typecheck
+npm -w server run build
+test -f server/dist/index.js
 npx -w web tsc -p tsconfig.json --noEmit
 npm test
 ```

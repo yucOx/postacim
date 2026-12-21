@@ -14,6 +14,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm -w server run typecheck
+      - run: npm -w server run build
+      - run: test -f server/dist/index.js
       - run: npx -w web tsc -p tsconfig.json --noEmit
       - run: npm test
