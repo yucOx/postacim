@@ -31,16 +31,15 @@ export interface IncomingMessage {
   mention?: boolean;
 }
 
-// Electron istemcide pencere tepsiye gizliyken renderer'ın HTMLAudio sesi
-// bazı Linux kurulumlarında çıkmıyor — client main'i okunmamış sayacı izleyip
-// kendi zilini çalıyor (postacim-cli). Çift zil olmasın: gizli + Electron
-// durumunda renderer chime'ı atlanır, tarayıcı davranışı değişmez.
+// Older desktop shells play their own tray chime. Newer shells send the
+// tray preference so mentions and muted channels retain their own settings.
 const IS_ELECTRON = typeof navigator !== 'undefined' && /Electron/i.test(navigator.userAgent);
 
 export function notifyIncomingMessage(m: IncomingMessage): void {
   const s = useSettingsStore.getState();
   const muted = !!m.communityId && s.mutedCommunities.includes(m.communityId);
-  if (!muted && !(document.hidden && IS_ELECTRON)) playSound(m.mention ? 'mention' : 'message');
+  const trayMuted = document.hidden && IS_ELECTRON && document.documentElement.dataset.traySound !== 'on';
+  if (!muted && !trayMuted) playSound(m.mention ? 'mention' : 'message');
 
   // in-app toast — sayfada görünürken de bildirim (Discord davranışı)
   toast.info(
@@ -59,6 +58,7 @@ export function notifyIncomingMessage(m: IncomingMessage): void {
       const n = new Notification(m.title, {
         body: `${m.nick}: ${m.mention ? 'seni andı: yeni mesaj' : 'yeni mesaj'}`,
         tag: m.channelId,
+        silent: true,
       });
       n.onclick = (): void => {
         window.focus();

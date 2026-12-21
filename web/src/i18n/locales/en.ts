@@ -291,6 +291,7 @@ export default {
     languageHint: 'interface language — change applies immediately',
     sound: 'notification sound',
         sounds: 'Sounds',
+        soundVolume: 'Notification volume',
         soundsHint: 'each event has its own sound — switch off the ones you don’t want',
         sndMessage: 'Message',
         sndMention: 'Mention',

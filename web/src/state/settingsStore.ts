@@ -3,6 +3,17 @@
 // they need a browser permission.
 import { create } from 'zustand';
 
+const VOLUME_KEY = 'pgv_notification_volume';
+
+function loadVolume(): number {
+  try {
+    const value = Number(localStorage.getItem(VOLUME_KEY) ?? 70);
+    return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 70;
+  } catch {
+    return 70;
+  }
+}
+
 const SOUND_KEY = 'pgv_sound';
 const DESKTOP_KEY = 'pgv_desktop';
 const MUTE_KEY = 'pgv_muted_coms';
@@ -90,6 +101,8 @@ export function pttKeyLabel(code: string): string {
 interface SettingsState {
   /** play a chime on incoming messages */
   soundOn: boolean;
+  soundVolume: number;
+  setSoundVolume: (volume: number) => void;
   /** per-event sound switches — only consulted when soundOn is on */
   soundKeys: Record<SoundKey, boolean>;
   toggleSoundKey: (k: SoundKey) => void;
@@ -113,6 +126,17 @@ interface SettingsState {
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
+  soundVolume: loadVolume(),
+  setSoundVolume: (value) => {
+    if (!Number.isFinite(value)) return;
+    const soundVolume = Math.max(0, Math.min(100, Math.round(value)));
+    try {
+      localStorage.setItem(VOLUME_KEY, String(soundVolume));
+    } catch {
+      // Private browsing: retain the in-memory setting.
+    }
+    set({ soundVolume });
+  },
   soundOn: loadBool(SOUND_KEY, true),
   soundKeys: {
     message: loadBool(SOUND_KEYS.message, true),

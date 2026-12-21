@@ -286,6 +286,7 @@ export default {
     languageHint: 'langue de l interface — changement immédiat',
     sound: 'son de notification',
         sounds: 'Sons',
+        soundVolume: 'Volume des notifications',
         soundsHint: 'chaque événement a son propre son — désactivez ceux qui ne vous conviennent pas',
         sndMessage: 'Message',
         sndMention: 'Mention',

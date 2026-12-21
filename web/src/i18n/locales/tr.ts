@@ -302,6 +302,7 @@ export default {
     languageHint: 'arayüz dili — değişiklik anında uygulanır',
     sound: 'bildirim sesi',
         sounds: 'Sesler',
+        soundVolume: 'Bildirim ses seviyesi',
         soundsHint: 'her olayın kendi sesi — istediğini kapatabilirsin',
         sndMessage: 'Mesaj',
         sndMention: 'Seni andı',

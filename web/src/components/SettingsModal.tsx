@@ -1128,6 +1128,8 @@ const SOUND_ROWS: { key: SoundKey; label: 'settings.sndPttStart' | 'settings.snd
 /** Her olay için ayrı ses anahtarı + önizleme düğmesi. */
 function SoundKeyList(): React.ReactNode {
   const { t } = useT();
+  const volume = useSettingsStore((s) => s.soundVolume);
+  const setVolume = useSettingsStore((s) => s.setSoundVolume);
   const soundKeys = useSettingsStore((s) => s.soundKeys);
   const toggleSoundKey = useSettingsStore((s) => s.toggleSoundKey);
   return (
@@ -1138,6 +1140,13 @@ function SoundKeyList(): React.ReactNode {
         </div>
         <p className="text-xs text-paper-400">{t('settings.soundsHint')}</p>
       </div>
+      <label className="flex flex-wrap items-center gap-2 rounded-lg bg-night-800 px-3 py-2 text-sm text-paper-100">
+        {t('settings.soundVolume')}
+        <input type="range" min={0} max={100} value={volume} className="h-8 min-w-20 flex-1 accent-lamp-500"
+          aria-valuetext={`${volume}%`} onChange={e => setVolume(e.currentTarget.valueAsNumber)}
+          onPointerUp={() => playSound('message', true)} />
+        <span className="w-11 text-right text-xs tabular-nums" aria-hidden>{volume}%</span>
+      </label>
       {SOUND_ROWS.map(({ key, label }) => (
         <div key={key} className="flex items-center gap-2">
           <button

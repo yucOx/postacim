@@ -286,6 +286,7 @@ export default {
     languageHint: 'idioma de la interfaz — el cambio se aplica al instante',
     sound: 'sonido de notificación',
         sounds: 'Sonidos',
+        soundVolume: 'Volumen de notificaciones',
         soundsHint: 'cada evento tiene su propio sonido — desactiva los que no quieras',
         sndMessage: 'Mensaje',
         sndMention: 'Mención',

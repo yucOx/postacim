@@ -286,6 +286,7 @@ export default {
     languageHint: 'oberflächensprache — änderung sofort wirksam',
     sound: 'benachrichtigungston',
         sounds: 'Klänge',
+        soundVolume: 'Benachrichtigungslautstärke',
         soundsHint: 'jedes Ereignis hat einen eigenen Ton — einzelne lassen sich abschalten',
         sndMessage: 'Nachricht',
         sndMention: 'Erwähnung',
