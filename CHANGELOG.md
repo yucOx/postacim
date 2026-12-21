@@ -6,6 +6,8 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.5.0] — 2026-12-21
+
 - Okyanus varsayılan tema oldu. Kayıtlı tercihler korunur. Yenilikler penceresinden tema seçilebilir.
 - İki kişilik görüşmelerde odaklanan görüntünün yanına yüzen önizleme, doldur ve tam ekran seçenekleri eklendi.
 
