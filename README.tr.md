@@ -9,11 +9,37 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 
 [postacim’i aç](https://postacim.dev) · [Masaüstü istemcisi](https://github.com/yucOx/postacim-cli) · [Teknik rehber](docs/guide.tr.md) · [Sürüm geçmişi](CHANGELOG.md)
 
-| Masaüstü | Mobil |
-|---|---|
-| ![postacim masaüstünde](docs/screenshots/desktop.png) | ![postacim mobilde](docs/screenshots/mobile.png) |
+[![Atölye topluluğunda tasarım kanalı, görsel paylaşımı, yanıtlar ve tepkiler](docs/screenshots/desktop-tr.png)](docs/screenshots/desktop-tr.png)
+
+<details>
+<summary>Arkadaş listesini ve mobil sohbeti göster</summary>
+
+<p>
+  <img src="docs/screenshots/friends-tr.png" width="70%" alt="Arkadaşlar, çevrimiçi kişiler ve bekleyen istekler">
+  <img src="docs/screenshots/mobile-tr.png" width="19%" alt="Telefonda görsel ve yanıt içeren kanal sohbeti">
+</p>
+
+</details>
+
+*Ekran görüntüleri örnek hesaplarla alındı.*
 
 [Özellikler](#özellikler) · [Yerel kurulum](#yerel-kurulum) · [Mesaj akışı](#mesaj-akışı) · [Kripto mimarisi](#kripto-mimarisi) · [Geliştirme](#geliştirme)
+
+## Nasıl çalışır?
+
+1. **Hesabını oluştur.** Takma ad ve parola seç. 12 kurtarma kelimeni çevrimdışı sakla.
+2. **İlk sohbetini aç.** Arkadaş ekle veya bir topluluğa katıl. `Ctrl+K` veya `⌘K` ile hızlı geçişi aç. Kişiler için `@`, kanallar için `#` yaz.
+3. **Mesaj gönder.** Uygulama mesajı cihazında şifreler. Sunucu şifreli içeriği iletir. Alıcı kendi cihazında açar. [Mesaj akışında](#mesaj-akışı) teknik adımları inceleyebilirsin.
+4. **Görüşmeye geç.** Ses ve Video bölümünde cihazlarını dene. Görüşmede ayırıcıyı sürükleyerek sohbeti boyutlandır. Yeterli alan olduğunda ekran paylaşımı sohbeti sağa taşır.
+
+[Animasyonlu anlatımı aç](https://postacim.dev/#/nasil-calisir)
+
+<details>
+<summary>Mesajın yolculuğundan bir kare</summary>
+
+![Nasıl çalışır sayfası ve Alice ile Bob arasındaki mesajın ilk adımı](docs/screenshots/how-tr.png)
+
+</details>
 
 ## Özellikler
 
@@ -27,6 +53,10 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 
 ### Sohbetler
 
+- Sohbetler arasında geçerken taslak metni aynı pencerede bellekte tut. Sayfa yenilendiğinde veya çıkış yapıldığında taslaklar silinir.
+- Okunmamış mesaj sayacından en alta dön. Görselleri ok tuşlarıyla gez ve `+` / `-` ile yakınlaştırıp uzaklaştır.
+- Gece, Okyanus ve AMOLED temalarından birini seç. 19 bildirim sesini dinle ve ses seviyesini ayarla.
+- Profil kapağı, biyografi, durum ve aktivite isteğe bağlıdır. [Profil görünürlüğü ve saklama](PRIVACY.md) hakkında bilgi al.
 - Takma adla arkadaşlık isteği gönder. Özel sohbet için iki tarafın da onayı gerekir.
 - Arkadaşlarınla grup sohbeti başlat. Üye değiştiğinde grup anahtarı yenilenir.
 - Mesajların bir saat, bir gün veya bir hafta sonra silinmesini seç.

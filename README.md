@@ -9,11 +9,37 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 [Open postacim](https://postacim.dev) · [Desktop client](https://github.com/yucOx/postacim-cli) · [Technical guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
-| Desktop | Mobile |
-|---|---|
-| ![postacim on desktop](docs/screenshots/desktop.png) | ![postacim on mobile](docs/screenshots/mobile.png) |
+[![Design channel with a shared illustration, reactions and replies](docs/screenshots/desktop.png)](docs/screenshots/desktop.png)
+
+<details>
+<summary>See the friends list and mobile chat</summary>
+
+<p>
+  <img src="docs/screenshots/friends.png" width="70%" alt="Friends list, online contacts and incoming requests">
+  <img src="docs/screenshots/mobile.png" width="19%" alt="Mobile channel with a shared image and replies">
+</p>
+
+</details>
+
+*Screenshots use sample accounts.*
 
 [Features](#features) · [Local setup](#local-setup) · [Message flow](#message-flow) · [Cryptography](#cryptography) · [Development](#development)
+
+## How it works
+
+1. **Create an account.** Choose a nickname and password. Keep the 12 recovery words offline.
+2. **Find a conversation.** Add a friend or join a community. Press `Ctrl+K` or `⌘K` to open the quick switcher. Use `@` for people and `#` for channels.
+3. **Send a message.** Your device encrypts it, the server relays the encrypted content and the recipient opens it on their device. See [message flow](#message-flow) for the technical details.
+4. **Start a call.** Test your devices under Voice and Video. Drag the divider to resize chat. Screen sharing moves chat to the right when there is enough room.
+
+[Open the interactive walkthrough](https://postacim.dev/#/nasil-calisir)
+
+<details>
+<summary>Preview the message walkthrough</summary>
+
+![How it works with the first step of a message from Alice to Bob](docs/screenshots/how.png)
+
+</details>
 
 ## Features
 
@@ -26,6 +52,10 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 ### Conversations
 
+- Keep text drafts in memory when switching chats in the same window. Reloading or signing out clears them.
+- Jump to the latest messages from the unread counter. Browse images with the arrow keys and zoom with `+` / `-`.
+- Choose Night, Ocean or AMOLED and preview 19 notification sounds with independent alert volume.
+- Set an optional banner, bio, status and activity. See [profile visibility and storage](PRIVACY.en.md).
 - Send friend requests by nickname. Direct conversations require an accepted request.
 - Start a group conversation with friends. Membership changes rotate the group key.
 - Choose when a message expires, after one hour, one day or one week.

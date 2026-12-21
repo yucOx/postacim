@@ -6,6 +6,14 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.3.0] — 2026-12-21
+
+- Görüşmelerde boyutlandırılabilir sohbet, kamera önizlemesi, mikrofon testi ve kişi başına ses kontrolü eklendi.
+- Mesaj taslakları, okunmamış sayacı, hızlı geçiş, görsel galeri ve klavye menüleri eklendi.
+- 19 bildirim sesi yenilendi. Üç tema ve isteğe bağlı profil alanları eklendi.
+- Profil alanları sunucuda şifresiz tutulur. Yeni tablo şema sürümü 24 ile otomatik oluşturulur.
+- README görselleri ve “Nasıl çalışır?” anlatımı güncellendi.
+
 ## [v1.2.9] — 2026-12-21
 
 - Kulaklık susturma ve yenilenen arama kontrolleri eklendi.
