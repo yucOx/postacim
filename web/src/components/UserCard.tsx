@@ -33,41 +33,58 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [actBusy, setActBusy] = useState(false);
+  const [actionError, setActionError] = useState(false);
   const isMe = userId === me?.id;
   // istek bu modaldan gittiyse buton "gönderildi"ye döner (bootstrap'ten
   // gelen outgoing de aynı durumu yakalar — hangisi önce gelirse)
   const requestPending = hasOutgoing || sent;
 
   const onAddFriend = async (): Promise<void> => {
+    setActionError(false);
     setFriendBusy(true);
     try {
       await sendFriendRequestById(userId);
       setSent(true);
     } catch {
-      // hata toast'u api katmanında; burada sessiz kal
+      setActionError(true);
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const onMessage = async (): Promise<void> => {
+    setActionError(false);
+    setFriendBusy(true);
+    try {
+      await openDm(userId);
+      onClose();
+    } catch {
+      setActionError(true);
     } finally {
       setFriendBusy(false);
     }
   };
 
   const onBlock = async (): Promise<void> => {
+    setActionError(false);
     setActBusy(true);
     try {
       await blockUser(userId);
-      setConfirmBlock(false);
     } catch {
-      // hata toast'u api katmanında
+      setActionError(true);
     } finally {
+      setConfirmBlock(false);
       setActBusy(false);
     }
   };
 
   const onUnblock = async (): Promise<void> => {
+    setActionError(false);
     setActBusy(true);
     try {
       await unblockUser(userId);
     } catch {
-      // hata toast'u api katmanında
+      setActionError(true);
     } finally {
       setActBusy(false);
     }
@@ -76,9 +93,9 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
   return (
     <>
       <Modal title={t('userCard.title')} onClose={onClose}>
-        <div className="flex flex-col items-center gap-1 pb-3">
+        <div className="mb-3 flex flex-col items-center gap-1.5 rounded-2xl border border-night-700 bg-night-800 p-4">
           <Avatar userId={userId} label={nick} size={64} className="!border-2" />
-          <span className="mt-1 flex items-center gap-1.5 font-display text-base font-semibold text-paper-50">
+          <span className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-1.5 text-lg font-semibold text-paper-50 [overflow-wrap:anywhere]">
             {nick}
             {isBlocked && (
               <span className="rounded bg-stamp-100 px-1.5 py-0.5 font-display text-[9px] font-semibold uppercase tracking-[0.14em] text-stamp-400">
@@ -94,18 +111,19 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
             </span>
           )}
         </div>
-        <div className="flex gap-2">
-          <button onClick={() => setFingerprint(true)} className="btn-ghost flex-1">
-            <Key size={13} />
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => setFingerprint(true)} className="btn-ghost min-h-11 flex-1 basis-28">
+            <Key size={16} className="shrink-0" />
             {t('userCard.fingerprint')}
           </button>
           {!isMe && !isBlocked && isFriend && (
             <button
-              onClick={() => void openDm(userId).finally(onClose)}
-              className="btn-lamp flex-1"
+              onClick={() => void onMessage()}
+              disabled={friendBusy}
+              className="btn-lamp min-h-11 flex-1 basis-28"
               title={t('userCard.openDm')}
             >
-              <MessageCircle size={13} />
+              <MessageCircle size={16} className="shrink-0" />
               {t('userCard.message')}
             </button>
           )}
@@ -113,54 +131,55 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
             <button
               onClick={() => void onAddFriend()}
               disabled={friendBusy}
-              className="btn-lamp flex-1"
+              className="btn-lamp min-h-11 flex-1 basis-28"
               title={t('userCard.addFriendTitle')}
             >
-              <UserPlus size={13} />
+              <UserPlus size={16} className="shrink-0" />
               {t('userCard.addFriend')}
             </button>
           )}
           {!isMe && !isBlocked && !isFriend && requestPending && (
-            <button disabled className="btn-ghost flex-1 opacity-60" title={t('userCard.requestPendingTitle')}>
-              <UserPlus size={13} />
+            <button disabled className="btn-ghost min-h-11 flex-1 basis-28 opacity-60" title={t('userCard.requestPendingTitle')}>
+              <UserPlus size={16} className="shrink-0" />
               {t('userCard.requestPending')}
             </button>
           )}
         </div>
         {!isMe && (
-          <div className="mt-2 flex gap-2">
+          <div className="mt-3 flex flex-wrap gap-2 border-t border-night-700 pt-3">
             {isBlocked ? (
               <button
                 onClick={() => void onUnblock()}
                 disabled={actBusy}
-                className="btn-ghost flex-1 hover:!border-lamp-500/70 hover:!text-lamp-300"
+                className="btn-ghost min-h-11 flex-1 basis-28 hover:!border-lamp-500/70 hover:!text-lamp-300"
                 title={t('profile.unblockOf', { name: nick })}
               >
-                <X size={13} />
+                <X size={16} className="shrink-0" />
                 {t('profile.unblockAction')}
               </button>
             ) : (
               <button
                 onClick={() => setConfirmBlock(true)}
                 disabled={actBusy}
-                className="btn-ghost flex-1 hover:!border-stamp-500/70 hover:!text-stamp-400"
+                className="btn-ghost min-h-11 flex-1 basis-28 hover:!border-stamp-500/70 hover:!text-stamp-400"
                 title={t('profile.blockOf', { name: nick })}
               >
-                <Ban size={13} />
+                <Ban size={16} className="shrink-0" />
                 {t('profile.blockAction')}
               </button>
             )}
             <button
               onClick={() => setReporting(true)}
-              className="btn-ghost flex-1 hover:!border-stamp-500/70 hover:!text-stamp-400"
+              className="btn-ghost min-h-11 flex-1 basis-28 hover:!border-stamp-500/70 hover:!text-stamp-400"
               title={t('profile.reportOf', { name: nick })}
             >
-              <Flag size={13} />
+              <Flag size={16} className="shrink-0" />
               {t('profile.reportAction')}
             </button>
           </div>
         )}
-        {isMe && <p className="mt-2 text-center text-xs text-paper-700">{t('userCard.isYou')}</p>}
+        {actionError && <p role="alert" className="mt-2 text-sm text-red-300">{t('common.failed')}</p>}
+        {isMe && <p className="mt-2 text-center text-xs text-paper-400">{t('userCard.isYou')}</p>}
       </Modal>
       {fingerprint && (
         <KeyFingerprintModal

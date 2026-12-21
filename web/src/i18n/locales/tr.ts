@@ -340,7 +340,7 @@ export default {
   auth: {
     tagline: 'güvercinler gece uçar — mesajın da seninle gizli taşınır',
     featureE2ee: 'mesajlar ve aramalar uçtan uca şifreli',
-    featureNoServer: 'sunucu içeriği asla göremez — yalnızca sarılı kutular',
+    featureNoServer: 'mesajlar cihazında şifrelenir, sunucuda şifreli saklanır',
     featureNoRead: 'okundu bilgisi cihazından çıkmaz',
     headerLogin: 'GİRİŞ',
     headerRegister: 'KAYIT',
@@ -359,7 +359,7 @@ export default {
     labelPhrase: 'kurtarma ifadesi (12 kelime)',
     nickPlaceholder: 'guvercin',
     passwordMismatch: 'şifreler eşleşmiyor',
-    ackLabel: 'Şifremi kaybedersem {bold}hesabım ve tüm geçmişim kurtarılamaz{/bold} — bunun için bir kurtarma ifadesi kaydedeceğim.',
+    ackLabel: 'Şifremi unutursam hesabımı kurtarmak için {bold}12 kelimelik kurtarma ifademi{/bold} kullanacağım. Bu kelimeleri güvenli bir yerde saklayacağım.',
     ackWait: 'biraz düşün…',
     passkeyBtn: 'passkey ile aç',
     passkeyFail: 'passkey açılamadı — şifrenle girebilirsin',
@@ -963,7 +963,9 @@ export default {
     heroSub:
       'her katman kör tasarlandı — ağ dinleyicisi TLS\'e, sunucu şifreye, medya sunucusu SFrame\'e takılır. Aşağıda bir mesajın yazıldığı andan okunduğu ana kadar gerçek akışı var.',
     jTitle: 'bir mesajın yolculuğu',
-    jHint: 'adımlar kendiliğinden oynar — noktalara tıklayarak da gezinebilirsin',
+    pause: 'Duraklat',
+    play: 'Oynat',
+    jHint: 'Bir adımı seçerek anlatımı durdurabilirsin.',
     cardAlice: 'yazar ve mühürler',
     cardServerName: 'postane',
     cardServer: 'taşır, açamaz',

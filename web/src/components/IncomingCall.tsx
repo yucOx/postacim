@@ -51,13 +51,13 @@ export default function IncomingCall(): React.ReactNode {
   if (!callState || callState.phase !== 'incoming') return null;
 
   return (
-    <div data-incoming-call className="fixed inset-0 z-[60] flex items-start justify-center bg-night-950/50 px-4 pt-20">
+    <div data-incoming-call className="fixed inset-0 z-[60] flex items-start justify-center bg-night-950/50 overflow-y-auto px-4 py-4 sm:pt-20">
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={t('incoming.incomingTitle')}
-        className="animate-seal-in w-80 rounded-lg border border-brass-600/80 bg-night-900 p-6 text-center shadow-[0_24px_70px_-12px_rgba(0,0,0,0.9)]"
+        className="animate-seal-in w-80 min-w-0 rounded-lg border border-brass-600/80 bg-night-900 p-6 text-center shadow-[0_24px_70px_-12px_rgba(0,0,0,0.9)]"
       >
         <div className="relative mx-auto flex h-16 w-16 items-center justify-center">
           <span className="absolute inset-0 animate-ping rounded-full border border-lamp-600/50" aria-hidden />
@@ -66,7 +66,7 @@ export default function IncomingCall(): React.ReactNode {
           </span>
         </div>
         <p className="plate mt-4">{t('incoming.incomingTitle')}</p>
-        <p className="mt-1 font-display text-xl font-semibold uppercase tracking-[0.08em] text-paper-50">
+        <p className="mt-1 [overflow-wrap:anywhere] font-display text-xl font-semibold uppercase tracking-[0.08em] text-paper-50">
           {callState.fromNick}
         </p>
         <p className="mt-0.5 text-xs text-paper-500">{t('incoming.subtitle')}</p>

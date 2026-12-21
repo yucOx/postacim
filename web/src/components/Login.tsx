@@ -37,12 +37,11 @@ export default function Login() {
   const status = useAuthStore((s) => s.status);
   const sessionNick = useAuthStore((s) => s.user?.nick ?? '');
   const login = useAuthStore((s) => s.login);
-  const register = useAuthStore((s) => s.register);
   const unlockWithDevice = useAuthStore((s) => s.unlockWithDevice);
   // cihaz kilidi kaydı varsa nick/şifre yerine passkey ile açma butonu görünür
   const [pkAvailable, setPkAvailable] = useState(false);
   useEffect(() => {
-    void hasDeviceUnlock().then(setPkAvailable);
+    void hasDeviceUnlock().then(setPkAvailable).catch(() => setPkAvailable(false));
   }, []);
 
   const passkeyLogin = async (): Promise<void> => {
@@ -84,6 +83,7 @@ export default function Login() {
 
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault();
+    if (busy || tsNeeded || (step === 'register' && !canRegister)) return;
     setError(null);
     setBusy(true);
     try {
@@ -105,29 +105,30 @@ export default function Login() {
   const railState = (n: 1 | 2 | 3): 'done' | 'current' | 'future' => {
     if (step === 'register') return n === 1 ? 'current' : 'future';
     if (phrasePhase === 'saved') return 'done';
-    return n === 1 ? 'done' : n === 2 ? 'current' : 'future';
+    const current = phrasePhase === 'quiz' ? 3 : 2;
+    return n < current ? 'done' : n === current ? 'current' : 'future';
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-night-950 px-4 py-10 text-paper-100">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center bg-night-950 bg-[radial-gradient(ellipse_at_top,#192535,transparent_65%)] px-4 pt-16 pb-6 text-paper-100">
       {/* dil seçici — giriş ekranında daima erişilebilir (sağ üst köşe) */}
       <div className="absolute right-3 top-3 z-20">
         <LocalePicker variant="full" />
       </div>
 
-      <div className="flex w-full max-w-4xl flex-1 flex-col items-center justify-center gap-10 lg:flex-row lg:items-center lg:gap-16">
+      <div className="flex w-full max-w-4xl flex-1 flex-col items-center justify-center gap-5 lg:flex-row lg:items-center lg:gap-16">
         {/* vagon kapısı — marka yüzü; kayıt akışının HER adımında kalır */}
-        <div className="flex max-w-md flex-col items-center text-center lg:items-start lg:text-left">
-          <div className="text-brass-400">
-            <SealMark size={128} />
+        <div className="flex w-full max-w-105 flex-col items-center text-center lg:items-start lg:text-left">
+          <div className="flex items-center gap-3 lg:flex-col lg:items-start lg:gap-4">
+            <SealMark size={112} className="size-11 text-brass-400 lg:size-28" />
+            <h1 className="font-display text-4xl font-bold uppercase tracking-[0.08em] text-paper-50 lg:text-6xl">
+              postacim
+            </h1>
           </div>
-          <h1 className="mt-4 font-display text-6xl font-bold uppercase tracking-[0.08em] text-paper-50">
-            postacim
-          </h1>
-          <p className="mt-2 max-w-xs text-sm text-paper-400">
+          <p className="mt-2 hidden max-w-xs text-base leading-relaxed text-paper-300 lg:block">
             {t('auth.tagline')}
           </p>
-          <ul className="mt-7 flex flex-col gap-3 text-sm text-paper-300">
+          <ul className="mt-7 hidden flex-col gap-3 text-sm text-paper-300 lg:flex">
             <li className="flex items-center gap-2.5">
               <ShieldCheck size={16} className="shrink-0 text-lamp-500" />
               {t('auth.featureE2ee')}
@@ -145,7 +146,7 @@ export default function Login() {
           {/* kayıt rotası — delgili hat üzerinde üç durak */}
           {(step === 'register' || step === 'phrase') && (
             <ol
-              className="mt-7 flex w-full max-w-xs items-center gap-2 font-display text-[10px] font-semibold uppercase tracking-[0.14em]"
+              className="mt-4 flex w-full items-center gap-2 font-display text-xs font-semibold uppercase tracking-wider lg:mt-7"
               aria-label={t('auth.stepsAria')}
             >
               {([1, 2, 3] as const).map((n) => {
@@ -164,7 +165,7 @@ export default function Login() {
                       aria-current={state === 'current' ? 'step' : undefined}
                     >
                       <span
-                        className={`flex h-4 w-4 items-center justify-center rounded-full border text-[9px] tabular-nums ${
+                        className={`flex size-6 shrink-0 items-center justify-center rounded-full border text-xs tabular-nums ${
                           state === 'current'
                             ? 'border-lamp-500 text-lamp-300'
                             : state === 'done'
@@ -187,7 +188,7 @@ export default function Login() {
             onClick={() => {
               location.hash = HOW_IT_WORKS_ROUTE;
             }}
-            className="mt-7 flex w-full max-w-xs items-center justify-center gap-2 rounded border border-brass-600/70 bg-night-800/60 px-4 py-2.5 text-sm font-semibold text-lamp-300 transition-colors hover:border-lamp-500/70 hover:bg-lamp-100/40"
+            className="btn-ghost mt-7 hidden lg:flex"
           >
             <Info size={15} />
             {t('how.title')}
@@ -195,13 +196,13 @@ export default function Login() {
         </div>
 
         {/* posta senedi — adım kartı; içerik adıma göre değişir, kompozisyon sabit */}
-        <div className="flex w-full max-w-105 justify-center">
+        <div className="flex w-full min-w-0 max-w-105 justify-center lg:shrink-0">
           {step === 'phrase' ? (
             <PhraseStep
               nick={nick.trim()}
               password={password}
               tsToken={tsToken}
-              clearTsToken={() => setTsToken(null)}
+              setTsToken={setTsToken}
               onBack={() => setStep('register')}
               phase={phrasePhase}
               setPhase={setPhrasePhase}
@@ -211,19 +212,19 @@ export default function Login() {
           ) : (
           <form
             onSubmit={submit}
-            className="relative w-full rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]"
+            className="relative w-full rounded-3xl border border-night-600 bg-night-900 p-4 shadow-2xl sm:p-6"
           >
-            <div className="animate-stamp absolute -right-3 -top-4 rotate-12 text-lamp-500" aria-hidden>
+            <div className="animate-stamp absolute right-0 -top-4 sm:-right-2 rotate-12 text-lamp-500" aria-hidden>
               <Postmark size={34} />
             </div>
             <div className="mb-5 flex items-center gap-2.5 border-b border-night-700 pb-4">
               <PigeonMark size={22} className="text-lamp-500" />
               <div>
-                <div className="plate !text-sm !tracking-[0.2em] text-paper-100">
+                <div className="font-display text-xl font-semibold tracking-wider text-paper-50">
                   {step === 'login' ? t('auth.headerLogin') : t('auth.headerRegister')}
                 </div>
-                <p className="mt-0.5 text-[11px] text-paper-500">
-                  {t('auth.headerSubtitle')}
+                <p className="mt-1 text-sm leading-5 text-paper-400">
+                  {t('auth.featureE2ee')}
                 </p>
               </div>
             </div>
@@ -239,13 +240,15 @@ export default function Login() {
                   required
                   minLength={3}
                   maxLength={24}
-                  className="input"
+                  className="input min-h-11 text-base"
                 />
               </label>
 
               <div className="flex flex-col gap-1 text-sm">
                 <span className="text-paper-300">{t('auth.labelPassword')}</span>
                 <PasswordInput
+                  key={step}
+                  autoComplete={step === 'login' ? 'current-password' : 'new-password'}
                   value={password}
                   onChange={setPassword}
                   placeholder="••••••••"
@@ -257,9 +260,15 @@ export default function Login() {
                 <>
                   <div className="flex flex-col gap-1 text-sm">
                     <span className="text-paper-300">{t('auth.labelPasswordRepeat')}</span>
-                    <PasswordInput value={password2} onChange={setPassword2} placeholder="••••••••" showStrength={false} />
+                    <PasswordInput
+                      ariaLabel={t('auth.labelPasswordRepeat')}
+                      value={password2}
+                      onChange={setPassword2}
+                      placeholder="••••••••"
+                      showStrength={false}
+                    />
                     {password2.length > 0 && password !== password2 && (
-                      <span className="text-[11px] text-stamp-400">{t('auth.passwordMismatch')}</span>
+                      <span role="status" className="text-xs text-stamp-400">{t('auth.passwordMismatch')}</span>
                     )}
                   </div>
 
@@ -292,7 +301,7 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={busy || tsNeeded || (step === 'register' && !canRegister)}
-                className="btn-lamp w-full"
+                className="btn-lamp min-h-11 w-full"
               >
                 {busy
                   ? t('auth.keyDeriving')
@@ -306,7 +315,7 @@ export default function Login() {
                   type="button"
                   onClick={() => void passkeyLogin()}
                   disabled={busy || tsNeeded}
-                  className="btn-ghost w-full"
+                  className="btn-ghost min-h-11 w-full"
                 >
                   <span className="flex items-center justify-center gap-1.5">
                     <Fingerprint size={14} />
@@ -315,18 +324,18 @@ export default function Login() {
                 </button>
               )}
 
-              <div className="flex items-center justify-between text-sm">
+              <div className="flex flex-col gap-1 border-t border-night-700 pt-3 text-sm">
                 <button
                   type="button"
                   onClick={() => {
+                    setPassword('');
+                    setPassword2('');
+                    setAck(false);
                     setStep(step === 'login' ? 'register' : 'login');
                     setError(null);
                   }}
-                  className={
-                    step === 'login'
-                      ? 'font-semibold text-lamp-300 transition-colors hover:text-lamp-100'
-                      : 'text-paper-400 transition-colors hover:text-paper-100'
-                  }
+                  disabled={busy}
+                  className="btn-ghost min-h-11 w-full"
                 >
                   {step === 'login' ? t('auth.switchToRegister') : t('auth.switchToLogin')}
                 </button>
@@ -337,7 +346,8 @@ export default function Login() {
                       setStep('forgot');
                       setError(null);
                     }}
-                    className="flex items-center gap-1 text-xs text-paper-400 transition-colors hover:text-paper-200"
+                    disabled={busy}
+                    className="flex min-h-10 items-center justify-center gap-2 rounded-xl text-sm text-paper-300 hover:bg-night-800"
                   >
                     <KeyRound size={12} />
                     {t('auth.forgotBtn')}
@@ -350,8 +360,11 @@ export default function Login() {
         </div>
       </div>
 
+      <a href={HOW_IT_WORKS_ROUTE} className="mt-3 flex min-h-11 items-center gap-2 text-sm text-paper-300 lg:hidden">
+        <Info size={16} aria-hidden />{t('how.title')}
+      </a>
       {/* ray ağı — gizlilik sözleşmesi ve sponsor; kompozisyonu itmez */}
-      <footer className="mt-8 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-paper-500">
+      <footer className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-paper-400 lg:mt-8">
         <a
           href="/PRIVACY.md"
           target="_blank"
@@ -363,7 +376,7 @@ export default function Login() {
         <span aria-hidden>·</span>
         <SponsorNote />
       </footer>
-    </div>
+    </main>
   );
 }
 
@@ -381,7 +394,7 @@ function ReauthStep({ nick }: { nick: string }) {
   // tarayıcının jest şartı gibi durumlarda tekrar denemek için
   const [pkAvailable, setPkAvailable] = useState(false);
   useEffect(() => {
-    void hasDeviceUnlock().then(setPkAvailable);
+    void hasDeviceUnlock().then(setPkAvailable).catch(() => setPkAvailable(false));
   }, []);
 
   const passkeyRetry = async (): Promise<void> => {
@@ -413,23 +426,23 @@ function ReauthStep({ nick }: { nick: string }) {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center gap-10 bg-night-950 px-4 py-10 text-paper-100">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center gap-10 bg-night-950 bg-[radial-gradient(ellipse_at_top,#192535,transparent_65%)] px-4 pt-16 pb-6 text-paper-100">
       {/* yeniden kimlik doğrulama ekranında da dil değiştirilebilsin */}
       <div className="absolute right-3 top-3 z-20">
         <LocalePicker variant="full" />
       </div>
       <div className="text-brass-400">
-        <SealMark size={96} />
+        <SealMark size={96} className="size-16 sm:size-24" />
       </div>
       <form
         onSubmit={submit}
-        className="w-full max-w-88 rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]"
+        className="w-full max-w-88 rounded-3xl border border-night-600 bg-night-900 p-4 shadow-2xl sm:p-6"
       >
         <div className="mb-5 flex items-center gap-2.5 border-b border-night-700 pb-4">
           <PigeonMark size={22} className="text-lamp-500" />
           <div>
-            <div className="plate !text-sm !tracking-[0.2em] text-paper-100">{t('auth.headerReauth')}</div>
-            <p className="mt-0.5 text-[11px] text-paper-500">
+            <div className="font-display text-xl font-semibold tracking-wider text-paper-50">{t('auth.headerReauth')}</div>
+            <p className="mt-1 text-sm leading-5 text-paper-400">
               {t('auth.reauthSubtitle')}
             </p>
           </div>
@@ -451,13 +464,13 @@ function ReauthStep({ nick }: { nick: string }) {
             />
           </div>
           {error && (
-            <p className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
+            <p role="alert" className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
           )}
-          <button type="submit" disabled={busy || !password} className="btn-lamp w-full">
+          <button type="submit" disabled={busy || !password} className="btn-lamp min-h-11 w-full">
             {busy ? t('auth.keyDeriving') : t('auth.loginBtn')}
           </button>
           {pkAvailable && (
-            <button type="button" onClick={() => void passkeyRetry()} disabled={busy} className="btn-ghost w-full">
+            <button type="button" onClick={() => void passkeyRetry()} disabled={busy} className="btn-ghost min-h-11 w-full">
               <span className="flex items-center justify-center gap-1.5">
                 <Fingerprint size={14} />
                 {t('auth.passkeyBtn')}
@@ -468,7 +481,7 @@ function ReauthStep({ nick }: { nick: string }) {
             type="button"
             onClick={() => void logout()}
             disabled={busy}
-            className="w-full text-center text-xs text-paper-500 transition-colors hover:text-paper-300"
+            className="min-h-10 w-full rounded-xl text-center text-sm text-paper-300 transition-colors hover:bg-night-800"
           >
             {t('auth.notYouBtn')}
           </button>
@@ -484,7 +497,7 @@ function PhraseStep({
   nick,
   password,
   tsToken,
-  clearTsToken,
+  setTsToken,
   onBack,
   phase,
   setPhase,
@@ -492,7 +505,7 @@ function PhraseStep({
   nick: string;
   password: string;
   tsToken: string | null;
-  clearTsToken: () => void;
+  setTsToken: (token: string | null) => void;
   onBack: () => void;
   phase: 'show' | 'quiz' | 'saved';
   setPhase: (p: 'show' | 'quiz' | 'saved') => void;
@@ -501,24 +514,31 @@ function PhraseStep({
   const register = useAuthStore((s) => s.register);
   // generated once, lives only in memory — the phrase never regenerates mid-ritual
   const [words, setWords] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void generateMnemonic().then(setWords);
+    let active = true;
+    void generateMnemonic().then(
+      (result) => { if (active) setWords(result); },
+      () => { if (active) setError(t('auth.genericError')); },
+    );
+    return () => { active = false; };
   }, []);
   const [quiz] = useState(() => quizPositions());
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [downloaded, setDownloaded] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const copyWords = (): void => {
+  const copyWords = async (): Promise<void> => {
     if (!words) return;
     try {
-      void navigator.clipboard.writeText(words.join(' '));
+      await navigator.clipboard.writeText(words.join(' '));
+      setError(null);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // http (localhost dışı) gibi güvenli olmayan bağlamda yok
+      setCopied(false);
+      setError(t('auth.genericError'));
     }
   };
 
@@ -542,8 +562,9 @@ function PhraseStep({
     setDownloaded(true);
   };
 
+  const [retry, setRetry] = useState(0);
   const finish = async (): Promise<void> => {
-    if (!words) return;
+    if (!words || busy || (turnstileEnabled() && !tsToken)) return;
     setBusy(true);
     setError(null);
     try {
@@ -551,21 +572,22 @@ function PhraseStep({
       if (!ok) throw new Error(t('auth.phraseInvalid'));
       await register(nick, password, words, tsToken ?? undefined);
     } catch (err) {
-      // a burned Turnstile token (or any failure) → main form remints one
+      // Remint the single-use token here without losing the saved words.
       setError(err instanceof Error ? err.message : t('auth.registerFail'));
-      clearTsToken();
+      setTsToken(null);
+      setRetry((n) => n + 1);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="w-full rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]">
+    <div className="w-full rounded-3xl border border-night-600 bg-night-900 p-4 shadow-2xl sm:p-6">
       <div className="mb-5 flex items-center gap-2.5 border-b border-night-700 pb-4">
         <KeyRound size={18} className="text-lamp-500" aria-hidden />
         <div>
-          <div className="plate !text-sm !tracking-[0.2em] text-paper-100">{t('auth.phraseTitle')}</div>
-          <p className="mt-0.5 text-[11px] text-paper-500">
+          <div className="font-display text-xl font-semibold tracking-wider text-paper-50">{t('auth.phraseTitle')}</div>
+          <p className="mt-1 text-sm leading-5 text-paper-400">
             {t('auth.phraseSubtitle')}
           </p>
         </div>
@@ -573,13 +595,13 @@ function PhraseStep({
 
       {phase === 'show' && (
         <>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 min-[410px]:grid-cols-3">
             {(words ?? Array.from({ length: 12 }, () => '…')).map((w, i) => (
               <div
                 key={i}
-                className="flex items-baseline gap-1.5 rounded-sm border border-brass-700/40 bg-paper-50 px-2 py-1.5 text-night-950"
+                className="flex items-baseline gap-1.5 rounded-lg border border-night-600 bg-night-800 px-2 py-2 text-paper-50"
               >
-                <span className="font-display text-[10px] font-semibold text-brass-700">{i + 1}</span>
+                <span className="font-display text-xs font-semibold text-brass-400">{i + 1}</span>
                 <span className="select-all font-mono text-[13px] font-medium">{w}</span>
               </div>
             ))}
@@ -588,20 +610,20 @@ function PhraseStep({
             <EyeOff size={12} className="shrink-0 text-stamp-400" aria-hidden />
             {t('auth.phraseWarn')}
           </p>
-          <div className="mt-4 flex gap-2">
-            <button onClick={copyWords} className="btn-ghost shrink-0 !px-3">
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button onClick={copyWords} className="btn-ghost min-h-11 !px-1" disabled={!words}>
               <span className="flex items-center gap-1.5">
                 <Copy size={13} />
                 {copied ? t('auth.phraseCopied') : t('auth.phraseCopy')}
               </span>
             </button>
-            <button onClick={download} className="btn-ghost shrink-0 !px-3">
+            <button onClick={download} className="btn-ghost min-h-11 !px-1" disabled={!words}>
               <span className="flex items-center gap-1.5">
                 <Download size={13} />
                 {t('auth.phraseDownload')}
               </span>
             </button>
-            <button onClick={() => setPhase('quiz')} disabled={!words} className="btn-lamp min-w-0 flex-1">
+            <button onClick={() => setPhase('quiz')} disabled={!words} className="btn-lamp min-h-11 col-span-2">
               {t('auth.phraseSavedContinue')}
             </button>
           </div>
@@ -618,26 +640,35 @@ function PhraseStep({
               return <>{m[1]}<b className="text-paper-100">{m[2]}</b>{m[3]}</>;
             })()}
           </p>
-          <div className="mt-4 flex flex-col gap-2">
+          <form
+            className="mt-4 flex flex-col gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (quizOk) setPhase('saved');
+            }}
+          >
             {quiz.map((i) => (
               <label key={i} className="flex items-center gap-2 text-sm">
                 <span className="w-16 shrink-0 text-paper-500">{t('auth.phraseWordLabel', { n: i + 1 })}</span>
                 <input
+                  autoFocus={i === quiz[0]}
                   value={answers[i] ?? ''}
                   onChange={(e) => setAnswers((a) => ({ ...a, [i]: e.target.value }))}
-                  className="input font-mono"
+                  className="input min-h-11 font-mono text-base"
                   autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   spellCheck={false}
                 />
               </label>
             ))}
-          </div>
-          <button onClick={() => setPhase('saved')} disabled={!quizOk} className="btn-lamp mt-4 w-full">
-            {t('auth.phraseConfirmBtn')}
-          </button>
+            <button type="submit" disabled={!quizOk} className="btn-lamp mt-2 min-h-11 w-full">
+              {t('auth.phraseConfirmBtn')}
+            </button>
+          </form>
           <button
             onClick={() => setPhase('show')}
-            className="mt-3 w-full text-center text-xs text-paper-500 transition-colors hover:text-paper-300"
+            className="mt-3 min-h-10 w-full rounded-xl text-center text-sm text-paper-300 transition-colors hover:bg-night-800"
           >
             {t('auth.phraseBackToWords')}
           </button>
@@ -651,21 +682,23 @@ function PhraseStep({
             <b className="text-paper-100">{downloaded ? t('auth.phraseSavedFile') : t('auth.phraseSavedTyped')}</b>.
           </div>
           {error && (
-            <p className="mt-3 rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
+            <p role="alert" className="mt-3 rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
           )}
-          <button onClick={() => void finish()} disabled={busy} className="btn-lamp mt-4 w-full">
+          {retry > 0 && turnstileEnabled() && <Turnstile key={retry} onToken={setTsToken} />}
+          <button onClick={() => void finish()} disabled={busy || (turnstileEnabled() && !tsToken)} className="btn-lamp min-h-11 mt-4 w-full">
             {busy ? t('auth.phraseKeyDeriving') : t('auth.phraseStart')}
           </button>
         </>
       )}
 
       {error && phase !== 'saved' && (
-        <p className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
+        <p role="alert" className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
       )}
-      {phase !== 'saved' && (
+      {(phase !== 'saved' || error) && (
         <button
           onClick={onBack}
-          className="mt-4 w-full text-center text-xs text-paper-500 transition-colors hover:text-paper-300"
+          disabled={busy}
+          className="mt-4 min-h-10 w-full rounded-xl text-center text-sm text-paper-300 transition-colors hover:bg-night-800"
         >
           {t('auth.phraseBack')}
         </button>
@@ -709,12 +742,12 @@ function ForgotStep({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <div className="w-full rounded-lg border border-brass-700/70 bg-night-900 p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]">
+    <div className="w-full rounded-3xl border border-night-600 bg-night-900 p-4 shadow-2xl sm:p-6">
       <div className="mb-5 flex items-center gap-2.5 border-b border-night-700 pb-4">
         <KeyRound size={18} className="text-lamp-500" aria-hidden />
         <div>
-          <div className="plate !text-sm !tracking-[0.2em] text-paper-100">{t('auth.headerForgot')}</div>
-          <p className="mt-0.5 text-[11px] text-paper-500">
+          <div className="font-display text-xl font-semibold tracking-wider text-paper-50">{t('auth.headerForgot')}</div>
+          <p className="mt-1 text-sm leading-5 text-paper-400">
             {t('auth.forgotSubtitle')}
           </p>
         </div>
@@ -729,16 +762,19 @@ function ForgotStep({ onBack }: { onBack: () => void }) {
       >
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-paper-300">{t('auth.labelNick')}</span>
-          <input value={nick} onChange={(e) => setNick(e.target.value)} autoComplete="username" className="input" />
+          <input value={nick} onChange={(e) => setNick(e.target.value)} autoComplete="username" className="input min-h-11 text-base" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-paper-300">{t('auth.labelPhrase')}</span>
           <textarea
             value={wordsText}
             onChange={(e) => setWordsText(e.target.value)}
-            rows={2}
+            rows={3}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
             placeholder={t('auth.phrasePlaceholder')}
-            className="input font-mono"
+            className="input min-h-11 font-mono text-base"
             spellCheck={false}
           />
           {wordsText.trim().length > 0 && words.length !== 12 && (
@@ -747,22 +783,25 @@ function ForgotStep({ onBack }: { onBack: () => void }) {
         </label>
         <div className="flex flex-col gap-1 text-sm">
           <span className="text-paper-300">{t('auth.labelNewPassword')}</span>
-          <PasswordInput value={newPassword} onChange={setNewPassword} />
+          <PasswordInput ariaLabel={t('auth.labelNewPassword')} value={newPassword} onChange={setNewPassword} />
         </div>
         <div className="flex flex-col gap-1 text-sm">
           <span className="text-paper-300">{t('auth.labelNewPasswordRepeat')}</span>
-          <PasswordInput value={newPassword2} onChange={setNewPassword2} showStrength={false} />
+          <PasswordInput ariaLabel={t('auth.labelNewPasswordRepeat')} value={newPassword2} onChange={setNewPassword2} showStrength={false} />
+          {newPassword2 && newPassword2 !== newPassword && (
+            <span role="status" className="text-xs text-stamp-400">{t('auth.passwordMismatch')}</span>
+          )}
         </div>
         {error && (
-          <p className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
+          <p role="alert" className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
         )}
-        <button type="submit" disabled={busy || !canGo} className="btn-lamp w-full">
+        <button type="submit" disabled={busy || !canGo} className="btn-lamp min-h-11 w-full">
           {busy ? t('auth.restoring') : t('auth.resetBtn')}
         </button>
         <button
           type="button"
           onClick={onBack}
-          className="w-full text-center text-xs text-paper-500 transition-colors hover:text-paper-300"
+          className="min-h-10 w-full rounded-xl text-center text-sm text-paper-300 transition-colors hover:bg-night-800"
         >
           {t('auth.backToLogin')}
         </button>

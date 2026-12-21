@@ -41,7 +41,7 @@ export default function ConfirmDialog({
         onCancel();
         return;
       }
-      if (e.key !== 'Enter' || e.repeat) return;
+      if (danger || e.key !== 'Enter' || e.repeat) return;
       // odak bir form elemanındaysa tarayıcının click sentezi zaten tetikler —
       // keydown yolu da ateşlerse onConfirm iki kez çalışır (hesap silme vb.)
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -51,12 +51,12 @@ export default function ConfirmDialog({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onCancel, onConfirm]);
+  }, [danger, onCancel, onConfirm]);
   return (
     <Modal title={title} onClose={onCancel}>
       <div ref={wrapRef}>
         <p className="mb-4 text-sm text-paper-300">{message}</p>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <button ref={danger ? ref : undefined} onClick={onCancel} className="btn-ghost">
             {t('confirm.cancel')}
           </button>

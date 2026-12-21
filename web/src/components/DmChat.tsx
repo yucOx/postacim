@@ -235,9 +235,9 @@ export default function DmChat({ dmId }: { dmId: string }) {
           >
             <ChevronLeft size={17} />
           </button>
-          <span className="truncate font-semibold text-paper-50" title={sub ?? undefined}>
+          <h1 className="truncate font-semibold text-paper-50" title={sub ?? undefined}>
             {dm ? `@ ${title}` : <span className="inline-flex items-center gap-1.5"><Users size={15} className="shrink-0 text-brass-500" />{title}</span>}
-          </span>
+          </h1>
           {dm && isVerified(dm.peer.id) && !keyFlagged && (
             // bant dışı doğrulanmış peer — anahtar temizken kalkan rozeti
             <span className="shrink-0" title={t('dm.verifiedBadge')}>

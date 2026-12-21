@@ -21,6 +21,7 @@ export default function PasswordInput({
   value,
   onChange,
   placeholder,
+  ariaLabel,
   autoFocus,
   minLength = 6,
   showStrength = true,
@@ -29,6 +30,7 @@ export default function PasswordInput({
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  ariaLabel?: string;
   autoFocus?: boolean;
   minLength?: number;
   showStrength?: boolean;
@@ -42,6 +44,11 @@ export default function PasswordInput({
     <div className="flex flex-col gap-1">
       <div className="relative">
         <input
+          aria-label={ariaLabel ?? t('auth.labelPassword')}
+          required
+          spellCheck={false}
+          autoCorrect="off"
+          autoCapitalize="none"
           type={show ? 'text' : 'password'}
           value={value}
           autoFocus={autoFocus}
@@ -49,19 +56,19 @@ export default function PasswordInput({
           placeholder={placeholder}
           minLength={minLength}
           autoComplete={autoComplete}
-          className="input pr-10"
+          className="input min-h-11 pr-12 text-base"
         />
         <button
           type="button"
           onClick={() => setShow((s) => !s)}
           aria-label={show ? t('password.hide') : t('password.show')}
-          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-paper-500 transition-colors hover:text-paper-100"
+          className="ui-tool absolute right-0.5 top-1/2 -translate-y-1/2"
         >
-          {show ? <EyeOff size={15} /> : <Eye size={15} />}
+          {show ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>
       </div>
       {showStrength && value.length > 0 && (
-        <div className="flex items-center gap-2 text-[11px] text-paper-500">
+        <div role="status" className="flex items-center gap-2 text-xs text-paper-400">
           <div className="flex h-1 flex-1 gap-0.5" aria-hidden>
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className={`h-full flex-1 rounded-sm ${i < score ? COLORS[score] : 'bg-night-700'}`} />

@@ -15,6 +15,7 @@ export default function DeviceLockModal({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   const enroll = async (): Promise<void> => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -28,13 +29,14 @@ export default function DeviceLockModal({ onClose }: { onClose: () => void }) {
   };
 
   const decline = (): void => {
+    if (busy) return;
     declineDeviceOffer();
     onClose();
   };
 
   return (
     <Modal title={t('deviceLock.title')} onClose={decline}>
-      <div className="flex w-72 flex-col gap-3">
+      <div className="flex w-full flex-col gap-3 [overflow-wrap:anywhere]">
         <div className="flex items-center gap-2.5 rounded-md border border-lamp-600/50 bg-lamp-100/60 p-3 text-sm text-lamp-300">
           <Fingerprint size={18} className="shrink-0" />
           <p>
@@ -46,19 +48,19 @@ export default function DeviceLockModal({ onClose }: { onClose: () => void }) {
             })()}
           </p>
         </div>
-        <p className="text-[11px] text-paper-500">
+        <p className="text-sm leading-5 text-paper-300">
           {t('deviceLock.hint')}
         </p>
         {error && (
-          <p className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
+          <p role="alert" className="rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
         )}
-        <button onClick={() => void enroll()} disabled={busy} className="btn-lamp">
+        <button onClick={() => void enroll()} disabled={busy} className="btn-lamp min-h-11">
           {busy ? t('deviceLock.enrolling') : t('deviceLock.enrollBtn')}
         </button>
         <button
           onClick={decline}
           disabled={busy}
-          className="w-full text-center text-xs text-paper-500 transition-colors hover:text-paper-300"
+          className="btn-ghost min-h-11 w-full"
         >
           {t('deviceLock.later')}
         </button>

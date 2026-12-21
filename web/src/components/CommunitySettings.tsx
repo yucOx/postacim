@@ -6,6 +6,8 @@ import { processAvatarFile } from '../lib/avatar';
 import { onServerEvent } from '../ws/socket';
 import CommunityAvatar from './CommunityAvatar';
 import Modal from './Modal';
+import ConfirmDialog from './ConfirmDialog';
+import { Ban, Image, Link, Lock, UserPlus } from 'lucide-react';
 import { toast } from './Toast';
 import { useT } from '../i18n/I18nProvider';
 
@@ -29,8 +31,13 @@ interface InviteRow {
   expires_at: number | null;
 }
 
-const storedLinks = (): Record<string, string> =>
-  JSON.parse(localStorage.getItem('pgv_invite_links') ?? '{}') as Record<string, string>;
+const storedLinks = (): Record<string, string> => {
+  try {
+    return JSON.parse(localStorage.getItem('pgv_invite_links') ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+};
 
 // Genel bakış: ad + profil fotoğrafı. Ad ve fotoğraf düz sunucu metadata'sı
 // (kanal adları gibi) — E2EE'ye dokunmaz. Düzenleme yalnız staff'ta açık;
@@ -42,17 +49,12 @@ function OverviewTab({ communityId }: { communityId: string }) {
   const setCommunityAvatar = useAppStore((s) => s.setCommunityAvatar);
   const isStaff = community?.role === 'owner' || community?.role === 'admin';
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const [name, setName] = useState(community?.name ?? '');
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = draft ?? community?.name ?? '';
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-
-  // bootstrap yenilenince (başka cihazda ad değişmiş olabilir) input'u eşle —
-  // kullanıcının yazmadığı sürece
-  useEffect(() => {
-    setName((prev) => (prev === '' || prev === community?.name ? (community?.name ?? '') : prev));
-  }, [community?.name]);
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = e.target.files?.[0];
@@ -64,7 +66,7 @@ function OverviewTab({ communityId }: { communityId: string }) {
       const processed = await processAvatarFile(file);
       setPreview(processed.dataUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'işlenemedi');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -82,7 +84,7 @@ function OverviewTab({ communityId }: { communityId: string }) {
       const processed = await processAvatarFile(file);
       setPreview(processed.dataUrl);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'işlenemedi');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -97,7 +99,7 @@ function OverviewTab({ communityId }: { communityId: string }) {
       setPreview(null);
       setMsg(t('community.avatarSaved'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'kaydedilemedi');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -110,7 +112,7 @@ function OverviewTab({ communityId }: { communityId: string }) {
       await setCommunityAvatar(communityId, null);
       setMsg(t('community.avatarRemoved'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'silinemedi');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -118,15 +120,16 @@ function OverviewTab({ communityId }: { communityId: string }) {
 
   const rename = async (): Promise<void> => {
     const trimmed = name.trim();
-    if (!trimmed || trimmed === community?.name) return;
+    if (busy || !trimmed || trimmed === community?.name) return;
     setBusy(true);
     setError(null);
     setMsg(null);
     try {
       await renameCommunity(communityId, trimmed);
+      setDraft(null);
       setMsg(t('community.renamed'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'kaydedilemedi');
+      setError(err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -135,7 +138,7 @@ function OverviewTab({ communityId }: { communityId: string }) {
   if (!community) return null;
   return (
     <div className="flex flex-col gap-3" onPaste={isStaff ? onPaste : undefined}>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 rounded-xl bg-night-800 p-3">
         {preview ? (
           <img src={preview} alt="" width={56} height={56} className="shrink-0 rounded-md object-cover" />
         ) : (
@@ -157,12 +160,16 @@ function OverviewTab({ communityId }: { communityId: string }) {
             onChange={(e) => void onFile(e)}
             className="hidden"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              disabled={busy}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) void rename();
+              }}
+              onChange={(e) => setDraft(e.target.value)}
               maxLength={64}
-              className="input flex-1"
+              className="input min-w-0 flex-1"
               aria-label={t('community.nameLabel')}
             />
             <button
@@ -182,6 +189,7 @@ function OverviewTab({ communityId }: { communityId: string }) {
                 {t('community.avatarSave')}
               </button>
             )}
+            {preview && <button className="btn-ghost" disabled={busy} onClick={() => setPreview(null)}>{t('confirm.cancel')}</button>}
             {!!community.avatar_updated_at && !preview && (
               <button
                 onClick={() => void clearAvatar()}
@@ -195,8 +203,8 @@ function OverviewTab({ communityId }: { communityId: string }) {
           <p className="text-[11px] text-paper-500">{t('community.pasteHint')}</p>
         </>
       )}
-      {msg && <p className="text-sm text-verify-400">{msg}</p>}
-      {error && <p className="text-sm text-stamp-400">{error}</p>}
+      {msg && <p role="status" className="text-sm text-verify-400">{msg}</p>}
+      {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
     </div>
   );
 }
@@ -218,7 +226,7 @@ function InvitesTab({ communityId }: { communityId: string }) {
     setInvites(res.invites);
   };
   useEffect(() => {
-    void load();
+    void load().catch((err) => setError(err instanceof Error ? err.message : t('common.error')));
   }, [communityId]);
 
   const submit = async (): Promise<void> => {
@@ -228,7 +236,7 @@ function InvitesTab({ communityId }: { communityId: string }) {
       const link = await createInvite(communityId, {
         targetNick: mode === 'targeted' ? targetNick.trim() : undefined,
         maxUses: maxUses.trim() ? Number(maxUses) : undefined,
-        ttlHours: ttlHours.trim() ? Number(ttlHours) : undefined,
+        ttlHours: ttlHours.trim() ? Number(ttlHours.replace(',', '.')) : undefined,
       });
       setFreshLink(link);
       await load();
@@ -240,45 +248,73 @@ function InvitesTab({ communityId }: { communityId: string }) {
   };
 
   const revoke = async (inviteId: string): Promise<void> => {
-    await api(`/communities/${communityId}/invites/${inviteId}`, { method: 'DELETE' });
-    await load();
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/communities/${communityId}/invites/${inviteId}`, { method: 'DELETE' });
+      setInvites((rows) => rows?.filter((item) => item.id !== inviteId) ?? null);
+      if (freshLink === storedLinks()[inviteId]) setFreshLink(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('common.error'));
+    } finally {
+      setBusy(false);
+    }
   };
 
+  const copy = async (link: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success(t('message.copied'));
+    } catch {
+      setFreshLink(link);
+      toast.error(t('common.failed'));
+    }
+  };
+  const links = storedLinks();
+
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex gap-2 text-xs">
-        <button onClick={() => setMode('open')} className={`flex-1 rounded px-2 py-1 text-xs transition-colors ${mode === 'open' ? 'bg-paper-50 font-semibold text-night-950' : 'bg-night-800 text-paper-500 hover:text-paper-100'}`}>
-          {t('community.openInvite')}
+    <div className="flex min-w-0 flex-col gap-3">
+      <form className="grid min-w-0 grid-cols-1 gap-3" onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy && (mode === 'open' || targetNick.trim())) void submit();
+      }}>
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-night-950 p-1">
+          {(['open', 'targeted'] as const).map((value) => (
+            <button type="button" key={value} aria-pressed={mode === value} disabled={busy}
+              onClick={() => { setMode(value); setError(null); setFreshLink(null); }}
+              className="min-h-10 rounded-lg px-2 text-sm text-paper-300 hover:bg-night-700 aria-pressed:bg-lamp-100 aria-pressed:text-lamp-300">
+              {t(value === 'open' ? 'community.openInvite' : 'community.targetedInvite')}
+            </button>
+          ))}
+        </div>
+        {mode === 'targeted' && (
+          <input required value={targetNick} onChange={(e) => setTargetNick(e.target.value)}
+            aria-label={t('community.targetPlaceholder')} placeholder={t('community.targetPlaceholder')} maxLength={24} className="input" />
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid min-w-0 gap-1 text-xs text-paper-300">
+            {t('community.maxUsesPlaceholder')}
+            <input type="number" min={1} step={1} value={maxUses} onChange={(e) => setMaxUses(e.target.value)}
+              inputMode="numeric" placeholder="∞" className="input min-w-0" />
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs text-paper-300">
+            {t('community.ttlPlaceholder')}
+            <input type="text" inputMode="decimal" pattern="(0*[1-9][0-9]*([.,][0-9]+)?|0*[.,][0-9]*[1-9][0-9]*)"
+              value={ttlHours} onChange={(e) => setTtlHours(e.target.value)} placeholder="∞" className="input min-w-0" />
+          </label>
+        </div>
+        <button type="submit" disabled={busy || (mode === 'targeted' && !targetNick.trim())} className="btn-lamp">
+          {busy ? t('community.generating') : t('community.generate')}
         </button>
-        <button onClick={() => setMode('targeted')} className={`flex-1 rounded px-2 py-1 text-xs transition-colors ${mode === 'targeted' ? 'bg-paper-50 font-semibold text-night-950' : 'bg-night-800 text-paper-500 hover:text-paper-100'}`}>
-          {t('community.targetedInvite')}
-        </button>
-      </div>
-      {mode === 'targeted' && (
-        <input value={targetNick} onChange={(e) => setTargetNick(e.target.value)} placeholder={t('community.targetPlaceholder')} maxLength={24}
-          className="input" />
-      )}
-      <div className="flex gap-2">
-        <input value={maxUses} onChange={(e) => setMaxUses(e.target.value.replace(/\D/g, ''))} placeholder={t('community.maxUsesPlaceholder')} inputMode="numeric"
-          className="input w-1/2" />
-        <input value={ttlHours} onChange={(e) => setTtlHours(e.target.value.replace(/[^\d.]/g, ''))} placeholder={t('community.ttlPlaceholder')} inputMode="decimal"
-          className="input w-1/2" />
-      </div>
-      <button onClick={() => void submit()} disabled={busy || (mode === 'targeted' && !targetNick.trim())}
-        className="btn-lamp">
-        {busy ? t('community.generating') : t('community.generate')}
-      </button>
-      {error && <p className="text-sm text-stamp-400">{error}</p>}
+      </form>
+      {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
       {freshLink && (
         <div className="rounded-md border border-lamp-600/50 bg-lamp-100/60 p-2">
           <p className="mb-1 text-[11px] text-lamp-300">{t('community.freshLinkHint')}</p>
-          <div className="flex items-center gap-2">
-            <input readOnly value={freshLink} className="input flex-1 truncate !py-1 !text-xs" onFocus={(e) => e.target.select()} />
+          <div className="flex flex-wrap items-center gap-2">
+            <input readOnly aria-label={t('community.freshLinkHint')} value={freshLink} className="input min-w-0 flex-1 truncate !py-1 !text-xs" onFocus={(e) => e.target.select()} />
             <button
-              onClick={() => {
-                void navigator.clipboard.writeText(freshLink);
-                toast.success(t('message.copied'));
-              }}
+              onClick={() => void copy(freshLink)}
               className="btn-ghost !px-2 !py-1 !text-xs"
             >
               {t('community.copy')}
@@ -288,24 +324,25 @@ function InvitesTab({ communityId }: { communityId: string }) {
       )}
       <div className="mt-1">
         <h3 className="plate mb-1">{t('community.existingInvites')}</h3>
+        {invites === null && !error && <p role="status" className="text-sm text-paper-500">{t('community.loading')}</p>}
         {invites?.length === 0 && <p className="text-sm text-paper-500">{t('community.noInvites')}</p>}
         {invites?.map((inv) => {
-          const link = storedLinks()[inv.id];
+          const link = links[inv.id];
           return (
-            <div key={inv.id} className="flex items-center gap-2 py-1 text-sm">
-              <span className="w-24 truncate font-mono text-xs text-paper-100">{inv.code}</span>
-              <span className="flex-1 text-xs text-paper-500">
+            <div key={inv.id} className="flex flex-wrap items-center gap-2 border-b border-night-700 py-3 text-sm">
+              <span className="w-full truncate font-mono text-xs text-paper-100">{inv.code}</span>
+              <span className="min-w-0 flex-[1_1_10rem] break-words text-xs text-paper-300">
                 {inv.target_nick ? `→ ${inv.target_nick}` : t('community.inviteOpen')} · {inv.uses}/{inv.max_uses ?? '∞'}
-                {inv.expires_at ? ` · ${new Date(inv.expires_at).toLocaleString('tr-TR')}` : ''}
+                {inv.expires_at ? ` · ${new Date(inv.expires_at).toLocaleString()}` : ''}
               </span>
               {link ? (
-                <button onClick={() => void navigator.clipboard.writeText(link)} className="btn-ghost !px-1.5 !py-0.5 !text-[11px]" title={link}>
+                <button onClick={() => void copy(link)} className="btn-ghost text-xs">
                   {t('community.inviteCopy')}
                 </button>
               ) : (
-                <span className="text-[10px] text-paper-700">{t('community.inviteNotInBrowser')}</span>
+                <span className="text-[10px] text-paper-500">{t('community.inviteNotInBrowser')}</span>
               )}
-              <button onClick={() => void revoke(inv.id)} className="text-xs text-paper-500 transition-colors hover:text-stamp-400">{t('community.revoke')}</button>
+              <button disabled={busy} onClick={() => void revoke(inv.id)} className="btn-ghost text-xs text-stamp-400">{t('community.revoke')}</button>
             </div>
           );
         })}
@@ -323,12 +360,13 @@ function RequestsTab({ communityId }: { communityId: string }) {
   const load = async (): Promise<void> => {
     const res = await api<{ requests: JoinRequestRow[] }>(`/communities/${communityId}/join-requests`);
     setRequests(res.requests);
+    setError(null);
   };
   useEffect(() => {
-    void load();
+    void load().catch((err) => setError(err instanceof Error ? err.message : t('common.error')));
     return onServerEvent((e) => {
-      if (e.type === 'join_request:new' && e.community_id === communityId) void load();
-      if (e.type === 'community:member_added' && e.community_id === communityId) void load();
+      if (e.type === 'join_request:new' && e.community_id === communityId) void load().catch(() => setError(t('common.error')));
+      if (e.type === 'community:member_added' && e.community_id === communityId) void load().catch(() => setError(t('common.error')));
     });
   }, [communityId]);
 
@@ -357,9 +395,12 @@ function RequestsTab({ communityId }: { communityId: string }) {
 
   const deny = async (r: JoinRequestRow): Promise<void> => {
     setBusyId(r.user_id);
+    setError(null);
     try {
       await api(`/communities/${communityId}/join-requests/${r.user_id}/deny`, { method: 'POST' });
       await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('community.requestError'));
     } finally {
       setBusyId(null);
     }
@@ -367,29 +408,29 @@ function RequestsTab({ communityId }: { communityId: string }) {
 
   return (
     <div>
-      {requests === null && <p className="text-sm text-paper-500">{t('community.loading')}</p>}
+      {requests === null && !error && <p role="status" className="text-sm text-paper-500">{t('community.loading')}</p>}
       {requests?.length === 0 && <p className="text-sm text-paper-500">{t('community.noRequests')}</p>}
-      {error && <p className="mb-2 text-sm text-stamp-400">{error}</p>}
+      {error && <p role="alert" className="mb-2 text-sm text-stamp-400">{error}</p>}
       {requests?.map((r) => (
-        <div key={r.user_id} className="flex items-center gap-2 py-1">
-          <span className="flex-1 truncate text-sm text-paper-100">{r.nick}</span>
+        <div key={r.user_id} className="flex flex-wrap items-center gap-2 border-b border-night-700 py-2">
+          <span className="min-w-0 flex-[1_1_8rem] break-words text-sm text-paper-100">{r.nick}</span>
           <button
             onClick={() => void approve(r)}
-            disabled={busyId === r.user_id}
+            disabled={busyId !== null}
             className="btn-ghost !text-xs"
           >
             {t('community.approve')}
           </button>
           <button
             onClick={() => void deny(r)}
-            disabled={busyId === r.user_id}
+            disabled={busyId !== null}
             className="btn-ghost !px-1.5 !py-0.5 !text-[11px]"
           >
             {t('community.deny')}
           </button>
         </div>
       ))}
-      <p className="mt-2 text-[11px] text-paper-700">{t('community.approveHint')}</p>
+      <p className="mt-2 text-[11px] text-paper-500">{t('community.approveHint')}</p>
     </div>
   );
 }
@@ -399,8 +440,9 @@ function PasswordTab({ communityId }: { communityId: string }) {
   const setJoinPassword = useAppStore((s) => s.setJoinPassword);
   const removeJoinPassword = useAppStore((s) => s.removeJoinPassword);
   const hasPassword = useAppStore(
-    (s) => s.communities.find((c) => c.id === s.activeCommunityId)?.has_join_password ?? false,
+    (s) => s.communities.find((c) => c.id === communityId)?.has_join_password ?? false,
   );
+  const [removing, setRemoving] = useState(false);
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
@@ -442,26 +484,40 @@ function PasswordTab({ communityId }: { communityId: string }) {
           if (!busy && pw.length >= 4) void submit();
         }}
       >
-        <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={t('community.passwordPlaceholder')} minLength={4}
+        <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" required aria-label={t('community.passwordPlaceholder')} placeholder={t('community.passwordPlaceholder')} minLength={4}
           className="input" />
-        <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder={t('community.passwordAgain')} minLength={4}
+        <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" required aria-label={t('community.passwordAgain')} placeholder={t('community.passwordAgain')} minLength={4}
           className="input" />
-        {error && <p className="text-sm text-stamp-400">{error}</p>}
-        {msg && <p className="text-sm text-verify-400">{msg}</p>}
-        <div className="flex gap-2">
-          <button type="submit" disabled={busy || pw.length < 4}
+        {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
+        {msg && <p role="status" className="text-sm text-verify-400">{msg}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" disabled={busy || pw.length < 4 || !pw2}
             className="btn-lamp flex-1">
             {busy ? t('nav.creating') : hasPassword ? t('community.passwordChange') : t('community.passwordSetup')}
           </button>
           {hasPassword && (
-            <button type="button" onClick={() => void removeJoinPassword(communityId).then(() => setMsg(t('community.passwordRemoved')))}
+            <button type="button" disabled={busy} onClick={() => setRemoving(true)}
               className="btn-ghost">
               {t('community.passwordRemove')}
             </button>
           )}
         </div>
       </form>
-      <p className="text-[11px] text-paper-700">
+      {removing && (
+        <ConfirmDialog title={t('members.confirmTitle')} message={`${t('community.tabPassword')} · ${t('community.passwordRemove')}`}
+          danger confirmLabel={t('community.passwordRemove')} onCancel={() => setRemoving(false)}
+          onConfirm={() => {
+            setRemoving(false);
+            setBusy(true);
+            setError(null);
+            setMsg(null);
+            void removeJoinPassword(communityId)
+              .then(() => { setPw(''); setPw2(''); setMsg(t('community.passwordRemoved')); })
+              .catch((err) => setError(err instanceof Error ? err.message : t('common.error')))
+              .finally(() => setBusy(false));
+          }} />
+      )}
+      <p className="text-xs text-paper-500">
         {t('community.passwordRotatedHint')}
       </p>
     </div>
@@ -470,29 +526,44 @@ function PasswordTab({ communityId }: { communityId: string }) {
 
 export default function CommunitySettings({ communityId, onClose }: { communityId: string; onClose: () => void }) {
   const { t } = useT();
-  const myRole = useAppStore((s) => s.communities.find((c) => c.id === s.activeCommunityId)?.role);
-  const pendingCount = useAppStore((s) => s.communities.find((c) => c.id === s.activeCommunityId)?.pending_join_requests ?? 0);
+  const myRole = useAppStore((s) => s.communities.find((c) => c.id === communityId)?.role);
+  const pendingCount = useAppStore((s) => s.communities.find((c) => c.id === communityId)?.pending_join_requests ?? 0);
   const isOwner = myRole === 'owner';
   const [tab, setTab] = useState<'overview' | 'requests' | 'invites' | 'bans' | 'password'>('overview');
+  const [banError, setBanError] = useState<string | null>(null);
+  const [unbanning, setUnbanning] = useState(false);
   const [bans, setBans] = useState<BanRow[] | null>(null);
 
   useEffect(() => {
     if (tab === 'bans' && bans === null) {
-      void api<{ bans: BanRow[] }>(`/communities/${communityId}/bans`).then((res) => setBans(res.bans));
+      setBanError(null);
+      void api<{ bans: BanRow[] }>(`/communities/${communityId}/bans`)
+        .then((res) => setBans(res.bans))
+        .catch((err) => setBanError(err instanceof Error ? err.message : t('common.error')));
     }
   }, [tab, bans, communityId]);
 
   const unban = async (userId: string): Promise<void> => {
-    await api(`/communities/${communityId}/bans/${userId}`, { method: 'DELETE' });
-    setBans((prev) => prev?.filter((b) => b.user_id !== userId) ?? null);
+    setBanError(null);
+    setUnbanning(true);
+    try {
+      await api(`/communities/${communityId}/bans/${userId}`, { method: 'DELETE' });
+      setBans((prev) => prev?.filter((b) => b.user_id !== userId) ?? null);
+    } catch (err) {
+      setBanError(err instanceof Error ? err.message : t('common.error'));
+    } finally {
+      setUnbanning(false);
+    }
   };
 
   return (
-    <Modal title={t('community.title')} onClose={onClose}>
-      <div className="flex flex-col gap-4">
-        <div className="flex gap-2 text-xs">
+    <Modal title={t('community.title')} onClose={onClose} wide>
+      <div className="flex flex-col gap-4 md:min-h-[min(400px,60dvh)] md:flex-row">
+        <div className="grid grid-cols-2 content-start gap-1 border-b border-night-700 pb-3 sm:grid-cols-3 md:w-44 md:shrink-0 md:grid-cols-1 md:border-r md:border-b-0 md:pr-3">
           {(['overview', 'requests', 'invites', 'bans', ...(isOwner ? (['password'] as const) : [])] as const).map((tabKey) => (
-            <button key={tabKey} onClick={() => setTab(tabKey)} className={`flex-1 rounded px-2 py-1 text-xs transition-colors ${tab === tabKey ? 'bg-paper-50 font-semibold text-night-950' : 'bg-night-800 text-paper-500 hover:text-paper-100'}`}>
+            <button key={tabKey} onClick={() => setTab(tabKey)} aria-pressed={tab === tabKey}
+              className="flex min-h-10 items-center gap-2 rounded-xl px-2 py-2 text-left text-xs text-paper-300 [overflow-wrap:anywhere] hover:bg-night-700 aria-pressed:bg-lamp-100 aria-pressed:text-lamp-300 md:text-sm [&>svg]:shrink-0">
+              {{ overview: <Image size={15} />, requests: <UserPlus size={15} />, invites: <Link size={15} />, bans: <Ban size={15} />, password: <Lock size={15} /> }[tabKey]}
               {tabKey === 'requests'
                 ? pendingCount
                   ? t('community.requestsCount', { n: pendingCount })
@@ -507,27 +578,27 @@ export default function CommunitySettings({ communityId, onClose }: { communityI
             </button>
           ))}
         </div>
-        {tab === 'overview' && <OverviewTab communityId={communityId} />}
-        {tab === 'requests' && <RequestsTab communityId={communityId} />}
-        {tab === 'invites' && <InvitesTab communityId={communityId} />}
-        {tab === 'password' && isOwner && <PasswordTab communityId={communityId} />}
-        {tab === 'bans' && (
-          <div>
-            {bans === null && <p className="text-sm text-paper-500">{t('community.loading')}</p>}
-            {bans?.length === 0 && <p className="text-sm text-paper-500">{t('community.noBans')}</p>}
-            {bans?.map((b) => (
-              <div key={b.user_id} className="flex items-center gap-2 py-1">
-                <span className="flex-1 truncate text-sm text-paper-100">{b.nick}</span>
-                <button onClick={() => void unban(b.user_id)} className="btn-ghost !px-1.5 !py-0.5 !text-[11px]">
-                  {t('community.unban')}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        <p className="text-xs text-paper-700">
-          {myRole === 'owner' ? t('community.memberOpsHintOwner') : t('community.memberOpsHint')}
-        </p>
+        <div className="min-w-0 flex-1">
+          {tab === 'overview' && <OverviewTab communityId={communityId} />}
+          {tab === 'requests' && <RequestsTab communityId={communityId} />}
+          {tab === 'invites' && <InvitesTab communityId={communityId} />}
+          {tab === 'password' && isOwner && <PasswordTab communityId={communityId} />}
+          {tab === 'bans' && (
+            <div>
+              {banError && <p role="alert" className="text-sm text-stamp-400">{banError}</p>}
+              {bans === null && !banError && <p className="text-sm text-paper-500">{t('community.loading')}</p>}
+              {bans?.length === 0 && <p className="text-sm text-paper-500">{t('community.noBans')}</p>}
+              {bans?.map((b) => (
+                <div key={b.user_id} className="flex flex-wrap items-center gap-2 border-b border-night-700 py-2">
+                  <span className="min-w-0 flex-[1_1_8rem] break-words text-sm text-paper-100">{b.nick}</span>
+                  <button disabled={unbanning} onClick={() => void unban(b.user_id)} className="btn-ghost !px-1.5 !py-0.5 !text-[11px]">
+                    {t('community.unban')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </Modal>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Ban, Crown, Key, ShieldCheck, Star, UserPlus, X } from 'lucide-react';
+import { Ban, Crown, Key, MoreHorizontal, ShieldCheck, Star, UserPlus, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
 import { ensurePinned, isVerified, setVerified } from '../lib/keypins';
@@ -22,12 +22,13 @@ export default function MemberList() {
   const banMember = useAppStore((s) => s.banMember);
   const setRole = useAppStore((s) => s.setRole);
   const me = useAuthStore((s) => s.user);
+  const [managingId, setManagingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [nick, setNick] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // hooks stay above the early return — community can disappear mid-session
-  const [pendingAct, setPendingAct] = useState<{ fn: () => Promise<void>; text: string } | null>(null);
+  const [pendingAct, setPendingAct] = useState<{ fn: () => Promise<void>; text: string; label: string } | null>(null);
   const [fingerprint, setFingerprint] = useState<{ id: string; nick: string; keyB64?: string } | null>(null);
   const [card, setCard] = useState<{ id: string; nick: string } | null>(null);
   const [keyFlagged, setKeyFlagged] = useState<Set<string>>(new Set());
@@ -48,9 +49,12 @@ export default function MemberList() {
   const myRole = community.role;
   const isOwner = myRole === 'owner';
   const isStaff = isOwner || myRole === 'admin';
+  const canManage = (m: (typeof community.members)[number]) =>
+    isStaff && m.id !== me?.id && m.role !== 'owner' && (isOwner || m.role !== 'admin');
+  const managing = community.members.find((m) => m.id === managingId && canManage(m));
 
   const submit = async (): Promise<void> => {
-    if (busy) return; // Enter tuş tekrarı → davet iki kez gönderilmesin
+    if (busy || !nick.trim()) return; // Enter tuş tekrarı → davet iki kez gönderilmesin
     setBusy(true);
     setError(null);
     try {
@@ -75,26 +79,23 @@ export default function MemberList() {
       setPendingAct(null);
     }
   };
-  const act = (fn: () => Promise<void>, confirmText?: string): void => {
-    if (confirmText) {
-      setPendingAct({ fn, text: confirmText });
-      return;
-    }
-    void runAct(fn);
+  const act = (fn: () => Promise<void>, label: string, text: string): void => {
+    setManagingId(null);
+    setPendingAct({ fn, label, text });
   };
 
   return (
-    <div className="flex w-56 shrink-0 flex-col border-l border-night-700 bg-night-900/50">
+    <div className="flex w-[min(18rem,calc(100vw-16px))] shrink-0 xl:w-64 flex-col border-l border-night-700 bg-night-900/50">
       <div className="plate flex h-14 shrink-0 items-center justify-between border-b border-night-700 px-4">
         {t('members.roster', { n: community.members.length })}
         {isStaff && (
           <button
-            onClick={() => setAdding(true)}
+            onClick={() => { setError(null); setNick(''); setAdding(true); }}
             className="ui-tool"
             title={t('members.addMember')}
             aria-label={t('members.addMember')}
           >
-            <UserPlus size={13} />
+            <UserPlus size={17} />
           </button>
         )}
       </div>
@@ -103,26 +104,26 @@ export default function MemberList() {
         {[...community.members]
           .sort((a, b) => Number(!!online[b.id]) - Number(!!online[a.id]))
           .map((m) => {
-          const canActOn =
-            isStaff && m.id !== me?.id && m.role !== 'owner' && !(myRole === 'admin' && m.role === 'admin');
           return (
-            <div key={m.id} className="group flex items-center gap-2 rounded px-2 py-1.5 hover:bg-night-800">
+            <div key={m.id} className="flex items-center gap-0.5 rounded-xl px-1 py-1 hover:bg-night-800 focus-within:bg-night-800">
               <button
                 onClick={() => setCard({ id: m.id, nick: m.nick })}
-                className="relative shrink-0 rounded-sm transition-transform hover:scale-105"
+                className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg text-left"
                 title={t('members.memberCardTitle', { name: m.nick })}
                 aria-label={t('members.memberCard', { name: m.nick })}
               >
-                <Avatar userId={m.id} label={m.nick} size={28} />
-                <OnlineDot online={!!online[m.id]} />
+                <span className="relative shrink-0">
+                  <Avatar userId={m.id} label={m.nick} size={32} />
+                  <OnlineDot online={!!online[m.id]} />
+                </span>
+                <span
+                  className={`min-w-0 flex-1 truncate text-sm ${
+                    m.id === me?.id ? 'text-paper-100' : online[m.id] ? 'text-paper-300' : 'text-paper-500'
+                  }`}
+                >
+                  {m.nick}
+                </span>
               </button>
-              <span
-                className={`flex-1 truncate text-sm ${
-                  m.id === me?.id ? 'text-paper-100' : online[m.id] ? 'text-paper-300' : 'text-paper-500'
-                }`}
-              >
-                {m.nick}
-              </span>
               {isVerified(m.id) && !keyFlagged.has(m.id) && (
                 // bant dışı doğrulanmış üye — kalkan rozeti
                 <span className="shrink-0" title={t('members.verifiedBadge')}>
@@ -138,7 +139,7 @@ export default function MemberList() {
                   title={t('members.fingerprint')}
                   aria-label={t('members.fingerprintOf', { name: m.nick })}
                 >
-                  <Key size={11} />
+                  <Key size={15} />
                   {keyFlagged.has(m.id) && (
                     <span
                       className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-stamp-500"
@@ -147,40 +148,52 @@ export default function MemberList() {
                   )}
                 </button>
               )}
-              {canActOn && (
-                <div className="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex coarse-flex">
-                  {isOwner && (
-                    <button
-                      onClick={() => void act(() => setRole(community.id, m.id, m.role === 'member'))}
-                      className="rounded p-1 text-paper-500 transition-colors hover:text-brass-400"
-                      title={m.role === 'member' ? t('members.makeAdmin') : t('members.removeAdmin')}
-                      aria-label={m.role === 'member' ? t('members.makeAdmin') : t('members.removeAdmin')}
-                    >
-                      <Star size={11} />
-                    </button>
-                  )}
-                  <button
-                    onClick={() => void act(() => banMember(community.id, m.id), t('members.kickBanConfirm', { name: m.nick }))}
-                    className="rounded p-1 text-paper-500 transition-colors hover:text-stamp-400"
-                    title={t('members.kickBan')}
-                    aria-label={t('members.kickBan')}
-                  >
-                    <Ban size={11} />
-                  </button>
-                  <button
-                    onClick={() => void act(() => removeMember(community.id, m.id), t('members.kickConfirm', { name: m.nick }))}
-                    className="rounded p-1 text-paper-500 transition-colors hover:text-stamp-400"
-                    title={t('members.kick')}
-                    aria-label={t('members.kick')}
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
+              {canManage(m) && (
+                <button
+                  className="ui-tool"
+                  aria-haspopup="dialog"
+                  aria-label={`${m.nick} · ${t('nav.settings')}`}
+                  title={t('nav.settings')}
+                  onClick={() => setManagingId(m.id)}
+                >
+                  <MoreHorizontal size={17} />
+                </button>
               )}
             </div>
           );
         })}
       </div>
+
+      {managing && (
+        <Modal title={managing.nick} onClose={() => setManagingId(null)}>
+          <div className="grid gap-2">
+            {isOwner && (
+              <button
+                className="btn-ghost justify-start"
+                onClick={() => {
+                  const label = t(managing.role === 'member' ? 'members.makeAdmin' : 'members.removeAdmin');
+                  act(() => setRole(community.id, managing.id, managing.role === 'member'), label, `${managing.nick} · ${label}`);
+                }}
+              >
+                <Star size={16} />
+                {t(managing.role === 'member' ? 'members.makeAdmin' : 'members.removeAdmin')}
+              </button>
+            )}
+            <button
+              className="btn-ghost justify-start"
+              onClick={() => act(() => removeMember(community.id, managing.id), t('members.kick'), t('members.kickConfirm', { name: managing.nick }))}
+            >
+              <X size={16} /> {t('members.kick')}
+            </button>
+            <button
+              className="btn-ghost justify-start text-stamp-400"
+              onClick={() => act(() => banMember(community.id, managing.id), t('members.kickBan'), t('members.kickBanConfirm', { name: managing.nick }))}
+            >
+              <Ban size={16} /> {t('members.kickBan')}
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {adding && (
         <Modal title={t('members.addTitle')} onClose={() => setAdding(false)}>
@@ -190,6 +203,7 @@ export default function MemberList() {
               value={nick}
               onChange={(e) => setNick(e.target.value)}
               onKeyDown={(e) => nick.trim() && e.key === 'Enter' && !e.nativeEvent.isComposing && void submit()}
+              aria-label={t('members.nickPlaceholder')}
               placeholder={t('members.nickPlaceholder')}
               maxLength={24}
               className="input"
@@ -197,7 +211,7 @@ export default function MemberList() {
             <p className="text-xs text-paper-500">
               {t('members.addHint')}
             </p>
-            {error && <p className="text-sm text-stamp-400">{error}</p>}
+            {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
             <button onClick={() => void submit()} disabled={busy || !nick.trim()} className="btn-lamp">
               {busy ? t('members.adding') : t('members.add')}
             </button>
@@ -229,7 +243,7 @@ export default function MemberList() {
           title={t('members.confirmTitle')}
           message={pendingAct.text}
           danger
-          confirmLabel={t('members.confirmYes')}
+          confirmLabel={pendingAct.label}
           onConfirm={() => void runAct(pendingAct.fn)}
           onCancel={() => setPendingAct(null)}
         />

@@ -20,12 +20,12 @@ export default function ReportModal({
 }): React.ReactNode {
   const { t } = useT();
   const reportUser = useAppStore((s) => s.reportUser);
-  const [reason, setReason] = useState<ReportReason>('spam');
+  const [reason, setReason] = useState<ReportReason | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (): Promise<void> => {
-    if (busy) return;
+    if (busy || !reason) return;
     setBusy(true);
     setError(null);
     try {
@@ -46,29 +46,29 @@ export default function ReportModal({
 
   return (
     <Modal title={t('profile.reportTitle')} onClose={onClose}>
-      <div className="flex w-72 flex-col gap-3">
-        <p className="text-[11px] text-paper-500">{t('profile.reportIntro', { name: nick })}</p>
-        <div className="flex flex-col gap-1">
+      <div className="flex w-full min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
+        <p className="text-sm leading-relaxed text-paper-300">{t('profile.reportIntro', { name: nick })}</p>
+        <fieldset disabled={busy} aria-label={t('profile.reportTitle')} className="flex min-w-0 flex-col gap-1.5">
           {options.map((o) => (
             <label
               key={o.key}
-              className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-paper-300 transition-colors hover:bg-night-800"
+              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-night-700 px-3 py-2 text-sm text-paper-200 transition-colors hover:bg-night-800 has-checked:border-lamp-500 has-checked:bg-lamp-100 has-checked:text-lamp-300"
             >
               <input
                 type="radio"
                 name={`report-reason-${userId}`}
                 checked={reason === o.key}
                 onChange={() => setReason(o.key)}
-                className="accent-lamp-500"
+                className="size-4 shrink-0 accent-lamp-500"
               />
               {o.label}
             </label>
           ))}
-        </div>
-        {error && <p className="text-sm text-stamp-400">{error}</p>}
-        <button onClick={() => void submit()} disabled={busy} className="btn-stamp">
+        </fieldset>
+        {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+        <button onClick={() => void submit()} disabled={busy || !reason} aria-busy={busy} className="btn-stamp min-h-11 disabled:opacity-50">
           <Flag size={13} className="inline" />
-          {busy ? '…' : t('profile.reportSubmit')}
+          {busy ? t('confirm.busy') : t('profile.reportSubmit')}
         </button>
       </div>
     </Modal>

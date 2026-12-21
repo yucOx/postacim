@@ -45,44 +45,44 @@ export default function Modal({
     if (panel) modalStack.push(panel);
     // odak yönetimi: açılışta panel'e gir, kapanışta eski odağa dön
     const prevFocus = document.activeElement as HTMLElement | null;
-    panel?.focus({ preventScroll: true });
+    if (!panel?.contains(prevFocus)) panel?.focus({ preventScroll: true });
     if (scrollLocks === 0) {
       prevOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
     }
     scrollLocks++;
     const onKey = (e: KeyboardEvent): void => {
+      if (e.defaultPrevented || document.querySelector('[data-incoming-call]')) return;
+      if (!panel || modalStack.at(-1) !== panel) return;
       if (e.key === 'Escape') {
-        // gelen arama örtüsü en üst katman — modal onu kapatmasın
-        if (document.querySelector('[data-incoming-call]')) return;
-        // En üstteki modal dışında alttaki modallar Escape tuşuyla kapanmasın
-        if (modalStack.length > 0 && modalStack[modalStack.length - 1] !== panelRef.current) {
-          return;
-        }
         e.stopPropagation();
         onCloseRef.current();
         return;
       }
       // keep Tab inside the panel while it is open
       if (e.key !== 'Tab' || !panelRef.current) return;
-      const focusables = panelRef.current.querySelectorAll<HTMLElement>(
+      const focusables = Array.from(panel.querySelectorAll<HTMLElement>(
         'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"]):not(:disabled)',
-      );
-      if (focusables.length === 0) return;
+      )).filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0);
+      if (!focusables.length) {
+        e.preventDefault();
+        panel.focus();
+        return;
+      }
       const first = focusables[0]!;
       const last = focusables[focusables.length - 1]!;
-      if (e.shiftKey && document.activeElement === first) {
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === panel || !panel.contains(document.activeElement))) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
         e.preventDefault();
         first.focus();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      if (panelRef.current) {
-        const idx = modalStack.indexOf(panelRef.current);
+      if (panel) {
+        const idx = modalStack.indexOf(panel);
         if (idx !== -1) modalStack.splice(idx, 1);
       }
       window.removeEventListener('keydown', onKey);
@@ -115,7 +115,7 @@ export default function Modal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky -top-5 -mx-5 -mt-5 z-10 mb-4 flex items-center justify-between border-b border-night-700 bg-night-900 px-5 py-3">
-          <h2 className="plate !text-sm !tracking-[0.2em] text-paper-100">{title}</h2>
+          <h2 className="min-w-0 text-base font-semibold text-paper-100 [overflow-wrap:anywhere]">{title}</h2>
           <button
             onClick={onClose}
             aria-label={t('modal.close')}

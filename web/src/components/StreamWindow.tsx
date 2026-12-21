@@ -77,9 +77,9 @@ export default function StreamWindow({
       >
         {/* başlık: yayıncı adı + kapatma */}
         <div className="flex shrink-0 items-center justify-between border-b border-night-700 px-4 py-2.5">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <span className="h-2 w-2 animate-pulse rounded-full bg-stamp-500" aria-hidden />
-            <span className="font-display text-xs font-semibold uppercase tracking-[0.18em] text-paper-100">
+            <span className="truncate font-display text-xs font-semibold uppercase tracking-[0.18em] text-paper-100">
               {t('stream.windowTitle', { name: nickFor(trackRef.participant.identity) })}
             </span>
             {/* kaç kişi izliyor + tıklayınca kimler (StreamWatchers kapsülü) */}
@@ -89,7 +89,7 @@ export default function StreamWindow({
             type="button"
             onClick={onClose}
             aria-label={t('stream.windowClose')}
-            className="rounded p-1 text-paper-500 transition-colors hover:bg-night-800 hover:text-paper-100"
+            className="ui-tool shrink-0 text-paper-500 transition-colors hover:bg-night-800 hover:text-paper-100"
           >
             <X size={16} />
           </button>
@@ -123,7 +123,7 @@ export default function StreamWindow({
                 setShareVolume(Number(e.target.value) / 100);
                 if (shareMuted) toggleShareMuted();
               }}
-              className="w-40 accent-lamp-500"
+              className="min-w-0 w-40 accent-lamp-500"
               aria-label={t('stream.volLabel')}
             />
           </div>

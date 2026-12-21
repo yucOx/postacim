@@ -9,7 +9,7 @@
 //   {turnstileEnabled() && <Turnstile onToken={setTsToken} />}
 //   ...disabled={turnstileEnabled() && !tsToken} on submit
 //   ...include tsToken as turnstile_token in the register/login body.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/I18nProvider';
 
 const SITEKEY = (import.meta.env.VITE_TURNSTILE_SITEKEY as string | undefined) ?? '';
@@ -64,6 +64,8 @@ interface TurnstileProps {
 
 export default function Turnstile({ onToken }: TurnstileProps) {
   const { t } = useT();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const onTokenRef = useRef(onToken);
 
@@ -74,22 +76,34 @@ export default function Turnstile({ onToken }: TurnstileProps) {
 
   useEffect(() => {
     if (SITEKEY === '') return;
+    onTokenRef.current(null);
     let widgetId: string | null = null;
     let cancelled = false;
+    const fail = () => {
+      if (cancelled) return;
+      onTokenRef.current(null);
+      setFailed(true);
+    };
     loadTurnstileApi(t('turnstile.loadNoApi'), t('turnstile.loadFail'))
       .then((ts) => {
         if (cancelled || !containerRef.current) return;
         widgetId = ts.render(containerRef.current, {
           sitekey: SITEKEY,
-          callback: (token: string) => onTokenRef.current(token),
+          size: containerRef.current.clientWidth < 300 ? 'compact' : 'flexible',
+          callback: (token: string) => {
+            if (cancelled) return;
+            setFailed(false);
+            onTokenRef.current(token);
+          },
           'expired-callback': () => {
+            if (cancelled) return;
             onTokenRef.current(null);
             ts.reset(widgetId ?? undefined); // fresh challenge for the next submit
           },
-          'error-callback': () => onTokenRef.current(null),
+          'error-callback': fail,
         });
       })
-      .catch(() => onTokenRef.current(null));
+      .catch(fail);
     return () => {
       cancelled = true;
       if (widgetId !== null && window.turnstile) {
@@ -100,8 +114,28 @@ export default function Turnstile({ onToken }: TurnstileProps) {
         }
       }
     };
-  }, []);
+  }, [attempt]);
 
   if (SITEKEY === '') return null;
-  return <div ref={containerRef} />;
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <div className="w-full" ref={containerRef} />
+      {failed && (
+        <div role="alert" className="text-sm text-stamp-400">
+          {t('turnstile.loadFail')}
+          <button
+            type="button"
+            className="btn-ghost ml-2"
+            onClick={() => {
+              if (!window.turnstile) apiPromise = null;
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            {t('join.continueBtn')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }

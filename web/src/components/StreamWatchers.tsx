@@ -74,7 +74,7 @@ export default function StreamWatchers({ streamer }: { streamer: string }): Reac
         <div
           role="dialog"
           aria-label={t('stream.watchersTitle', { n: watchers.length })}
-          className="absolute left-0 top-full z-30 mt-1.5 w-52 rounded-md border border-night-700 bg-night-900 p-1.5 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]"
+          className="absolute left-0 top-full z-30 mt-1.5 max-h-[45dvh] w-52 overflow-y-auto overscroll-contain rounded-md border border-night-700 bg-night-900 p-1.5 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]"
         >
           <div className="px-1.5 pb-1 pt-0.5 font-display text-[10px] font-semibold uppercase tracking-[0.12em] text-paper-500">
             {t('stream.watchersTitle', { n: watchers.length })}

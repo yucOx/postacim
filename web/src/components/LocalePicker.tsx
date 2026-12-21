@@ -28,14 +28,22 @@ export default function LocalePicker({ variant = 'icon' }: { variant?: 'icon' | 
   }, [open]);
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative"
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen(false);
+          ref.current?.querySelector('button')?.focus();
+        }
+      }}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        aria-haspopup="listbox"
         aria-expanded={open}
         title={t('settings.language')}
-        aria-label={t('settings.language')}
+        aria-label={variant === 'full' ? [t('settings.language'), LOCALE_LABEL[locale]].join(' ') : t('settings.language')}
         className={variant === 'full' ? 'btn-ghost px-2 py-1 text-xs' : 'ui-tool'}
       >
         <Globe size={variant === 'full' ? 14 : 18} />
@@ -44,8 +52,8 @@ export default function LocalePicker({ variant = 'icon' }: { variant?: 'icon' | 
       </button>
       {open && (
         <ul
-          role="listbox"
-          className="absolute right-0 top-full z-50 mt-1 min-w-[10rem] overflow-hidden rounded-md border border-brass-600/70 bg-night-900 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.85)]"
+          aria-label={t('settings.language')}
+          className="absolute right-0 top-full z-50 mt-1 max-h-[min(18rem,65dvh)] min-w-[10rem] overflow-y-auto rounded-xl border border-brass-600/70 bg-night-900 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.85)]"
         >
           {LOCALES.map((l) => (
             <LocaleOption
@@ -54,6 +62,7 @@ export default function LocalePicker({ variant = 'icon' }: { variant?: 'icon' | 
               active={locale === l}
               onPick={(c) => {
                 setLocale(c);
+                ref.current?.querySelector('button')?.focus();
                 setOpen(false);
               }}
             />
@@ -77,10 +86,9 @@ function LocaleOption({
     <li>
       <button
         type="button"
-        role="option"
-        aria-selected={active}
+        aria-pressed={active}
         onClick={() => onPick(code)}
-        className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm transition-colors ${
+        className={`flex min-h-10 w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm transition-colors ${
           active ? 'bg-lamp-100/40 text-paper-50' : 'text-paper-300 hover:bg-night-800 hover:text-paper-100'
         }`}
       >

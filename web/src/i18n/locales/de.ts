@@ -323,7 +323,7 @@ export default {
   auth: {
     tagline: 'tauben fliegen nachts — auch deine nachricht reist verborgen',
     featureE2ee: 'nachrichten und anrufe sind ende-zu-ende verschlüsselt',
-    featureNoServer: 'der server sieht nie den inhalt — nur versiegelte boxen',
+    featureNoServer: 'Nachrichten werden auf deinem Gerät verschlüsselt und verschlüsselt auf dem Server gespeichert',
     featureNoRead: 'lesebestätigungen verlassen nie dein gerät',
     headerLogin: 'ANMELDUNG',
     headerRegister: 'REGISTRIERUNG',
@@ -342,7 +342,7 @@ export default {
     labelPhrase: 'wiederherstellungssatz (12 wörter)',
     nickPlaceholder: 'taube',
     passwordMismatch: 'passwörter stimmen nicht überein',
-    ackLabel: 'Wenn ich mein Passwort verliere, {bold}sind mein Konto und mein gesamter Verlauf nicht wiederherstellbar{/bold} — ich werde einen Wiederherstellungssatz speichern.',
+    ackLabel: 'Wenn ich mein Passwort vergesse, brauche ich meinen {bold}Wiederherstellungssatz aus 12 Wörtern{/bold}. Ich bewahre ihn sicher auf.',
     ackWait: 'einen moment…',
     passkeyBtn: 'mit passkey öffnen',
     passkeyFail: 'passkey konnte nicht geöffnet werden — du kannst dich mit deinem passwort anmelden',
@@ -924,7 +924,9 @@ export default {
     heroSub:
       'jede schicht ist absichtlich blind — ein netz-lausher stößt auf TLS, der server auf verschlüsselung, der medien-server auf SFrame. Hier ist der echte weg einer nachricht vom tippen bis zum lesen.',
     jTitle: 'die reise einer nachricht',
-    jHint: 'die schritte spielen automatisch — oder klicke auf die punkte',
+    pause: 'Pause',
+    play: 'Abspielen',
+    jHint: 'Wähle einen Schritt, um die Animation anzuhalten.',
     cardAlice: 'schreibt & versiegelt',
     cardServerName: 'postamt',
     cardServer: 'trägt, kann nicht öffnen',

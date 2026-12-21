@@ -50,6 +50,7 @@ export default function Avatar({ userId, label, size = 32, className = '', srcOv
     <div
       className={`flex shrink-0 items-center justify-center rounded-[30%] border border-night-600 bg-night-800 font-display font-bold ${className}`}
       style={{ width: dim, height: dim, color: nickColor(label), fontSize: Math.round(size * 0.45) }}
+      role="img"
       aria-label={t('avatar.avatar')}
     >
       {label[0]?.toLocaleUpperCase('tr-TR')}

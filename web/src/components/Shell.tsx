@@ -361,7 +361,7 @@ export default function Shell() {
             onClick={() => setProfileModal(true)}
             className="ui-tool sm:mr-1 sm:px-2"
             title={t('shell.profile')}
-            aria-label={t('shell.profile')}
+            aria-label={[t('shell.profile'), user?.nick].join(' ')}
           >
             {user && <Avatar userId={user.id} label={user.nick} size={28} srcOverride={user.avatar_updated_at ? undefined : null} />}
             <span className="hidden max-w-36 truncate sm:inline">{user?.nick}</span>
@@ -455,7 +455,7 @@ export default function Shell() {
 
       <div className="flex min-h-0 flex-1">
         {/* desktop rails */}
-        <div className="hidden min-[900px]:flex">
+        <div role="navigation" aria-label={t('shell.drawerLabel')} className="hidden min-[900px]:flex">
           <ServerRail onOpenSettings={() => setSettingsModal(true)} />
           {view === 'community' && <ChannelSidebar />}
           {view === 'dm' && <DmSidebar />}
@@ -474,7 +474,7 @@ export default function Shell() {
                   chat={
                     activeDm ? (
                       // mobilde tam ekran katman (Discord mobile gibi), masaüstünde yan panel
-                      <div className="absolute inset-0 z-10 flex w-full flex-col bg-night-950 md:static md:z-auto md:w-80 md:shrink-0 md:border-l md:border-night-700">
+                      <div className="absolute inset-x-0 top-14 bottom-0 z-30 flex min-w-0 w-full flex-col bg-night-950 md:static md:z-auto md:w-80 md:shrink-0 md:border-l md:border-night-700">
                         {/* key: DM değişince taslak/reply/scroll state'i taşımasın */}
                         <DmChat key={activeDm.id} dmId={activeDm.id} />
                       </div>
@@ -507,7 +507,7 @@ export default function Shell() {
           </main>
         )}
         {view === 'community' && (
-          <div className="hidden xl:flex">
+          <div role="complementary" aria-label={t('dmHome.members')} className="hidden xl:flex">
             <MemberList />
           </div>
         )}

@@ -40,6 +40,13 @@ export default function ParticipantMenu({
   const toggleMic = useVoiceStore((s) => s.toggleMic);
   const toggleCam = useVoiceStore((s) => s.toggleCam);
   const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    ref.current?.focus();
+    return () => {
+      if (previous instanceof HTMLElement && document.activeElement === document.body) previous.focus();
+    };
+  }, []);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent): void => {
@@ -62,10 +69,12 @@ export default function ParticipantMenu({
   return (
     <div
       ref={ref}
-      role="menu"
+      role="dialog"
+      tabIndex={-1}
       aria-label={nick}
-      className="animate-seal-in fixed z-50 w-60 rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]"
+      className="animate-seal-in fixed z-50 w-60 overflow-y-auto rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]"
       style={{
+        maxHeight: Math.min(window.innerHeight - 16, hasShare ? 292 : isSelf ? 212 : 132),
         left: Math.max(8, Math.min(x, (window.innerWidth ?? 0) - 248)),
         top: Math.max(8, Math.min(y, (window.innerHeight ?? 0) - (hasShare ? 300 : isSelf ? 220 : 140))),
       }}
@@ -97,7 +106,7 @@ export default function ParticipantMenu({
               max={100}
               value={shareMuted ? 0 : Math.round(shareVolume * 100)}
               onChange={(e) => setShareVolume(Number(e.target.value) / 100)}
-              className="flex-1 accent-lamp-500"
+              className="min-w-0 flex-1 accent-lamp-500"
               aria-label={t('ctx.shareVolume')}
             />
           </div>
@@ -121,7 +130,7 @@ export default function ParticipantMenu({
           max={100}
           value={muted ? 0 : Math.round(level * 100)}
           onChange={(e) => setUserVolume(identity, Number(e.target.value) / 100)}
-          className="flex-1 accent-lamp-500"
+          className="min-w-0 flex-1 accent-lamp-500"
           aria-label={t('ctx.userVolume')}
         />
       </div>

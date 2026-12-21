@@ -115,7 +115,7 @@ function FileAttachment({ scope, meta, keyB64, sentAt }: { scope: MsgScope; meta
       <FileIcon size={18} className="shrink-0 text-brass-400" aria-hidden />
       <div className="min-w-0">
         <p className="truncate text-sm text-paper-100" title={meta.name}>{meta.name}</p>
-        <p className="font-mono text-[10px] text-paper-500">
+        <p className="shrink-0 font-mono text-[11px] text-paper-500">
           {formatBytes(meta.size)}
           {daysLeft !== null && <span className="ml-1.5">· {t('chat.attachmentRemaining', { n: daysLeft })}</span>}
         </p>
@@ -192,7 +192,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') setCtxMenu(null);
     };
-    const onScroll = (): void => setCtxMenu(null);
+    const onScroll = (e: Event): void => { if (!menuRef.current?.contains(e.target as Node)) setCtxMenu(null); };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     document.addEventListener('scroll', onScroll, true);
@@ -218,7 +218,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
         setCtxMenu(null);
         fn();
       }}
-      className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors ${
+      className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors ${
         danger ? 'text-stamp-400 hover:bg-stamp-500 hover:text-white' : 'text-paper-300 hover:bg-night-700 hover:text-paper-50'
       }`}
     >
@@ -232,7 +232,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
   const file = readable && m.body!.startsWith(FILE_MARKER) ? parseFileBody(m.body!) : null;
 
   return (
-    <div className={`group flex gap-3 px-4 ${grouped ? 'py-0.5' : 'pt-3 pb-0.5'}`} onContextMenu={openMenu}>
+    <div className={`message-line group flex gap-3 px-4 ${grouped ? 'py-0.5' : 'pt-3 pb-0.5'}`} onContextMenu={openMenu}>
       <div className="w-9 shrink-0">
         {!grouped && (
           <button
@@ -261,13 +261,13 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
           <div className="flex items-baseline gap-2">
             <button
               onClick={() => setUserCard(true)}
-              className="text-sm font-semibold transition-opacity hover:opacity-80"
+              className="min-w-0 truncate text-sm font-semibold transition-opacity hover:opacity-80"
               style={{ color }}
             >
               {m.nick}
             </button>
             {/* client clock wins: the server-forged sent_at stays cosmetic-only */}
-            <span className="font-mono text-[10px] text-paper-500">{formatTime(m.clientSentAt ?? m.sentAt)}</span>
+            <span className="shrink-0 font-mono text-[11px] text-paper-500">{formatTime(m.clientSentAt ?? m.sentAt)}</span>
             {m.editedAt != null && (
               <span
                 className="font-mono text-[10px] italic text-paper-500/70"
@@ -293,7 +293,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
         ) : file ? (
           <FileAttachment scope={scopeOf(m.channelId)} meta={file.meta} keyB64={file.key} sentAt={m.sentAt} />
         ) : (
-          <div className="space-y-1 text-sm leading-relaxed text-paper-100">
+          <div className="space-y-1 text-sm leading-relaxed text-paper-100 [overflow-wrap:anywhere]">
             {renderMarkdown(m.body!, { plain: (t) => (myNick ? renderBodyWithMentions(t, myNick) : t) })}
           </div>
         )}
@@ -303,7 +303,7 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
               <button
                 key={r.emoji}
                 onClick={() => onToggleReaction?.(r.emoji, r.me)}
-                className={`flex items-center gap-1 rounded-full border px-1.5 py-px text-xs transition-colors ${
+                className={`inline-flex min-h-8 items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs transition-colors ${
                   r.me
                     ? 'border-lamp-500/70 bg-lamp-100/60 text-lamp-300'
                     : 'border-night-600 bg-night-800 text-paper-300 hover:border-brass-600'
@@ -321,10 +321,10 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
       {ctxMenu && (
         <div
           ref={menuRef}
-          className="animate-seal-in fixed z-50 w-52 rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]"
+          className="animate-seal-in fixed z-50 max-h-[calc(100dvh-24px)] w-52 overflow-y-auto rounded-xl border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]"
           style={{
             left: Math.min(ctxMenu.x, (window.innerWidth ?? 0) - 224),
-            top: Math.min(ctxMenu.y, (window.innerHeight ?? 0) - 264),
+            top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 306)),
           }}
           onClick={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}

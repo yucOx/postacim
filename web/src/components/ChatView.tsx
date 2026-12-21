@@ -148,9 +148,9 @@ export default function ChatView({ channelId, channelName }: { channelId: string
       {/* rota plakası — channel header */}
       <div className="chat-bar">
         <Hash size={18} className="shrink-0 text-brass-400" aria-hidden />
-        <span className="truncate font-semibold text-paper-50">
+        <h1 className="truncate font-semibold text-paper-50">
           {channelName}
-        </span>
+        </h1>
         <span className="sealed-band">
           <ShieldCheck size={11} />
           {t('chat.sealed')}

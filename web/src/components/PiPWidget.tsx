@@ -62,7 +62,7 @@ export default function PiPWidget(): React.ReactNode {
 
   const snapToCorner = useCallback((): void => {
     if (typeof window === 'undefined') return;
-    setPipPos({ x: window.innerWidth - widgetWidth - MARGIN, y: window.innerHeight - widgetHeight - MARGIN });
+    setPipPos({ x: Math.max(0, window.innerWidth - widgetWidth - MARGIN), y: Math.max(0, window.innerHeight - widgetHeight - MARGIN) });
   }, [setPipPos, widgetWidth, widgetHeight]);
 
   // compute effective position: -1 sentinel → snap to bottom-right based on viewport
@@ -110,13 +110,14 @@ export default function PiPWidget(): React.ReactNode {
   // re-clamp on viewport resize so a dragged widget never gets stranded offscreen
   useEffect(() => {
     const onResize = (): void => {
-      if (pipPos.x < 0 || pipPos.y < 0) return;
+      if (pipPos.x < 0 || pipPos.y < 0) return snapToCorner();
       const next = clamp(pos.x, pos.y);
       if (next.x !== pipPos.x || next.y !== pipPos.y) setPipPos(next);
     };
+    onResize();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [clamp, pos.x, pos.y, pipPos.x, pipPos.y, setPipPos]);
+  }, [snapToCorner, clamp, pos.x, pos.y, pipPos.x, pipPos.y, setPipPos]);
 
   if (!isDmCall && !joinedVoiceChannel) return null;
   if (isDmCall && !callState) return null;
@@ -154,7 +155,7 @@ export default function PiPWidget(): React.ReactNode {
         if ((e.target as HTMLElement).closest('button')) return;
         snapToCorner();
       }}
-      className={`fixed cursor-grab select-none overflow-hidden rounded-xl border border-brass-600/70 bg-night-950 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.9)] transition-all duration-200 active:cursor-grabbing ${
+      className={`fixed cursor-grab select-none max-w-full max-h-dvh overflow-y-auto rounded-xl border border-brass-600/70 bg-night-950 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.9)] transition-all duration-200 active:cursor-grabbing ${
         pipPinned ? 'z-[60]' : 'z-40'
       } ${expanded ? 'w-[460px]' : 'w-[310px]'}`}
       style={{ left: pos.x, top: pos.y, touchAction: 'none' }}

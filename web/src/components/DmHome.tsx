@@ -297,7 +297,7 @@ export default function DmHome() {
         <div className="friends-create">
           {friends.length > 0 && (
             <button type="button" className="ui-tool" onClick={() => setNewGroup(true)}
-              title={t('dmHome.newGroupTitle')} aria-label={t('dmHome.newGroupTitle')}>
+              title={t('dmHome.newGroupTitle')} aria-label={t('dmHome.newGroup')}>
               <Users size={17} /><span>{t('dmHome.newGroup')}</span>
             </button>
           )}

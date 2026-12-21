@@ -6,9 +6,11 @@ import { sasEmojiPair } from '../lib/sas';
 import { getSignKeys } from '../lib/signkeys';
 import { ensurePinned, pinKey, type PinStatus } from '../lib/keypins';
 import Modal from './Modal';
+import { toast } from './Toast';
 import { useT } from '../i18n/I18nProvider';
 
-/** fingerprint value block + copy button */function CopyBlock({
+/** fingerprint value block + copy button */
+function CopyBlock({
   copyText,
   className = '',
   children,
@@ -25,17 +27,17 @@ import { useT } from '../i18n/I18nProvider';
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // clipboard blocked (non-secure context) — the value stays selectable
+      toast.error(t('common.failed'));
     }
   };
   return (
     <div className="flex flex-col gap-1">
       <div
-        className={`rounded border border-brass-700/40 bg-night-950/70 px-3 py-2 font-mono font-semibold text-lamp-300 ${className}`}
+        dir="ltr" className={`select-all rounded-xl border border-brass-700/40 bg-night-950/70 px-3 py-2 font-mono font-semibold text-lamp-300 ${className}`}
       >
         {children}
       </div>
-      <button onClick={() => void copy()} className="btn-ghost self-end !py-0.5 !text-xs">
+      <button onClick={() => void copy()} aria-live="polite" className="btn-ghost self-end !py-0.5 !text-xs">
         {copied ? t('fingerprint.copied') : t('fingerprint.copy')}
       </button>
     </div>
@@ -53,22 +55,22 @@ function EmojiSas({ emojis }: { emojis: string[] }): ReactNode {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // pano engelliyse düğme sessiz kalır
+      toast.error(t('common.failed'));
     }
   };
   return (
     <div className="flex flex-col gap-1">
       <div
-        aria-hidden
-        className="flex select-none flex-wrap justify-center gap-x-2 rounded border border-brass-700/40 bg-night-950/70 px-3 py-2.5 text-3xl leading-none tracking-[0.1em]"
+        dir="ltr"
+        className="flex select-none flex-wrap justify-center gap-x-2 rounded-xl border border-brass-700/40 bg-night-950/70 px-3 py-2.5 text-3xl leading-none tracking-[0.1em]"
       >
         {emojis.map((e, i) => (
           <span key={i}>{e}</span>
         ))}
       </div>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] text-paper-500">{t('fingerprint.emojiHint')}</p>
-        <button onClick={() => void copy()} className="btn-ghost shrink-0 !py-0.5 !text-xs">
+        <p className="text-xs leading-relaxed text-paper-300">{t('fingerprint.emojiHint')}</p>
+        <button onClick={() => void copy()} aria-live="polite" className="btn-ghost shrink-0 !py-0.5 !text-xs">
           {copied ? t('fingerprint.copied') : t('fingerprint.copyEmojis')}
         </button>
       </div>
@@ -105,6 +107,11 @@ export default function KeyFingerprintModal({
   const [sas, setSas] = useState<string[] | null>(null);
 
   useEffect(() => {
+    setStatus('loading');
+    setPeerKeyB64(null);
+    setShort(null);
+    setFull(null);
+    setSas(null);
     if (!myPublicKey) {
       setStatus('error');
       return;
@@ -154,11 +161,11 @@ export default function KeyFingerprintModal({
 
   return (
     <Modal title={t('fingerprint.title')} onClose={onClose}>
-      <div className="flex w-80 flex-col gap-3">
-        <p className="text-[11px] text-paper-500">{t('fingerprint.withPeer', { name: peerNick })}</p>
+      <div className="flex w-full min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
+        <p className="text-xs leading-relaxed text-paper-300">{t('fingerprint.withPeer', { name: peerNick })}</p>
 
-        {status === 'loading' && <p className="text-sm text-paper-500">{t('fingerprint.loading')}</p>}
-        {status === 'error' && <p className="text-sm text-stamp-400">{t('fingerprint.keyError')}</p>}
+        {status === 'loading' && <p role="status" className="text-sm text-paper-400">{t('fingerprint.loading')}</p>}
+        {status === 'error' && <p role="alert" className="text-sm text-red-300">{t('fingerprint.keyError')}</p>}
 
         {sas && <EmojiSas emojis={sas} />}
 
@@ -179,14 +186,14 @@ export default function KeyFingerprintModal({
         )}
 
         {status === 'changed' && (
-          <div className="rounded border border-stamp-500/70 bg-night-950/70 p-3">
+          <div role="alert" className="rounded-xl border border-stamp-500/70 bg-night-950/70 p-3">
             <p className="text-sm font-semibold text-stamp-400">
               {t('fingerprint.changed')}
             </p>
-            <p className="mt-1 text-[11px] text-paper-500">
+            <p className="mt-1 text-xs leading-relaxed text-paper-300">
               {t('fingerprint.changedHint')}
             </p>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 flex flex-wrap gap-2">
               <button
                 onClick={trust}
                 className="btn-ghost hover:!border-stamp-500/70 hover:!text-stamp-400"
@@ -201,7 +208,7 @@ export default function KeyFingerprintModal({
         )}
 
         {status === 'same' && full && (
-          <p className="text-[11px] text-paper-500">
+          <p className="text-xs leading-relaxed text-paper-300">
             {t('fingerprint.same')}
           </p>
         )}

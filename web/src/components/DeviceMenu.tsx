@@ -51,9 +51,10 @@ export default function DeviceMenu(): React.ReactNode {
         (k) => {
           const Icon = ICONS[k];
           const rows = devices[k];
+          const defaultId = rows.find((row) => row.deviceId === 'default')?.deviceId ?? rows[0]?.deviceId;
           const activeId = k === 'audioinput' ? selected.mic : k === 'videoinput' ? selected.cam : selected.speaker;
           return (
-            <div key={k} className="flex flex-col gap-1">
+            <div key={k} role="group" aria-label={t(TITLES[k])} aria-busy={busy === k} className="flex flex-col gap-1.5">
               <span className="flex items-center gap-1.5 font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
                 <Icon size={12} aria-hidden />
                 {t(TITLES[k])}
@@ -63,30 +64,30 @@ export default function DeviceMenu(): React.ReactNode {
                   {permissionDenied ? t('devices.denied') : t('devices.empty')}
                 </p>
               ) : (
-                rows.map((d, i) => {
-                  // seçim yokken ilk satır sistem varsayılanıdır
-                  const isDefault = activeId ? d.deviceId === activeId : i === 0;
+                rows.map((d) => {
+                  const isDefault = d.deviceId === defaultId;
+                  const isSelected = d.deviceId === (activeId || defaultId);
                   return (
                     <button
                       key={d.deviceId}
                       type="button"
                       disabled={busy !== null}
                       onClick={() => void pick(k, isDefault ? '' : d.deviceId)}
-                      aria-pressed={isDefault}
+                      aria-pressed={isSelected}
                       title={d.label}
-                      className={`flex items-center gap-2.5 rounded border px-2.5 py-1.5 text-left text-sm transition-colors disabled:opacity-50 ${
-                        isDefault
+                      className={`flex min-h-11 items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-sm transition-colors disabled:opacity-50 ${
+                        isSelected
                           ? 'border-lamp-500/70 bg-lamp-100/40 text-paper-50'
                           : 'border-night-700 text-paper-300 hover:border-brass-600 hover:bg-night-800'
                       }`}
                     >
-                      <span className="flex-1 truncate">
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                         {d.label}
-                        {!activeId && i === 0 && (
+                        {isDefault && (
                           <span className="ml-1.5 text-[10px] text-paper-500">({t('devices.systemDefault')})</span>
                         )}
                       </span>
-                      {isDefault && <Check size={14} className="shrink-0 text-lamp-300" aria-hidden />}
+                      {isSelected && <Check size={14} className="shrink-0 text-lamp-300" aria-hidden />}
                     </button>
                   );
                 })
@@ -95,7 +96,7 @@ export default function DeviceMenu(): React.ReactNode {
           );
         },
       )}
-      {inCall && <p className="text-[11px] text-paper-700">{t('devices.liveHint')}</p>}
+      {inCall && <p className="text-xs text-paper-400">{t('devices.liveHint')}</p>}
     </div>
   );
 }

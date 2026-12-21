@@ -323,7 +323,7 @@ export default {
   auth: {
     tagline: 'les pigeons volent de nuit — ton message voyage aussi caché',
     featureE2ee: 'les messages et appels sont chiffrés de bout en bout',
-    featureNoServer: 'le serveur ne voit jamais le contenu — seulement des boîtes scellées',
+    featureNoServer: 'les messages sont chiffrés sur ton appareil et stockés sous forme chiffrée sur le serveur',
     featureNoRead: 'les accusés de lecture ne quittent jamais ton appareil',
     headerLogin: 'CONNEXION',
     headerRegister: 'INSCRIPTION',
@@ -342,7 +342,7 @@ export default {
     labelPhrase: 'phrase de récupération (12 mots)',
     nickPlaceholder: 'pigeon',
     passwordMismatch: 'les mots de passe ne correspondent pas',
-    ackLabel: 'Si je perds mon mot de passe, {bold}mon compte et tout mon historique sont irrécupérables{/bold} — je vais enregistrer une phrase de récupération.',
+    ackLabel: 'Si j’oublie mon mot de passe, il me faudra ma {bold}phrase de récupération de 12 mots{/bold} pour retrouver mon compte. Je la garderai en lieu sûr.',
     ackWait: 'un instant…',
     passkeyBtn: 'ouvrir avec passkey',
     passkeyFail: 'la passkey n a pas pu s ouvrir — tu peux te connecter avec ton mot de passe',
@@ -924,7 +924,9 @@ export default {
     heroSub:
       'chaque couche est aveugle par conception — un écouteur réseau bute sur TLS, le serveur sur le chiffrement, le serveur média sur SFrame. Voici le vrai chemin d\'un message, de l\'écriture à la lecture.',
     jTitle: 'le voyage d\'un message',
-    jHint: 'les étapes défilent automatiquement — ou clique les points pour naviguer',
+    pause: 'Pause',
+    play: 'Lire',
+    jHint: 'Choisis une étape pour mettre en pause.',
     cardAlice: 'écrit & scelle',
     cardServerName: 'poste',
     cardServer: 'transporte, ne peut pas ouvrir',

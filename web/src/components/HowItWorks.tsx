@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowLeft, Headphones, KeyRound, Lock, Mic, Server, User, UserCheck } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Pause, Play, Headphones, KeyRound, Lock, Mic, Server, User, UserCheck } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 import LocalePicker from './LocalePicker';
 import { PigeonMark, SealMark } from './Brand';
@@ -74,12 +74,12 @@ export default function HowItWorks({ onBack }: { onBack: () => void }): React.Re
   const { t } = useT();
   const [step, setStep] = useState(0);
 
-  // adımlar kendiliğinden oynar; kullanıcı bir noktaya tıklayınca seçer,
-  // sayaç kaldığı yerden döngüye devam eder
+  const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
+    if (!playing) return;
     const id = setInterval(() => setStep((s) => (s + 1) % STEP_KEYS.length), STEP_MS);
     return () => clearInterval(id);
-  }, []);
+  }, [playing]);
 
   const steps = STEP_KEYS.map((k) => ({
     title: t(`how.${k}t`),
@@ -99,17 +99,17 @@ export default function HowItWorks({ onBack }: { onBack: () => void }): React.Re
 
   return (
     <div className="min-h-screen bg-night-950 text-paper-100">
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-night-700 bg-night-950/90 px-4 py-3 backdrop-blur">
+      <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-night-700 bg-night-950/90 px-3 py-3 backdrop-blur">
         <button onClick={onBack} className="btn-ghost !px-3 !py-1.5 !text-xs">
           <span className="flex items-center gap-1.5">
             <ArrowLeft size={14} />
             {t('how.back')}
           </span>
         </button>
-        <div className="text-brass-400" aria-hidden>
+        <div className="hidden text-brass-400 sm:block" aria-hidden>
           <SealMark size={26} />
         </div>
-        <span className="plate !text-sm">{t('how.title')}</span>
+        <span className="plate hidden !text-sm sm:inline">{t('how.title')}</span>
         <div className="ml-auto">
           <LocalePicker variant="full" />
         </div>
@@ -130,7 +130,13 @@ export default function HowItWorks({ onBack }: { onBack: () => void }): React.Re
         {/* 1 — mesajın yolculuğu: tel üzerinde kayan zarf */}
         <section className="flex flex-col gap-4">
           <SectionTitle num="01">{t('how.jTitle')}</SectionTitle>
-          <p className="text-[11px] text-paper-500">{t('how.jHint')}</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-paper-400">{t('how.jHint')}</p>
+            <button type="button" className="btn-ghost shrink-0" onClick={() => setPlaying(!playing)}>
+              {playing ? <Pause size={15} /> : <Play size={15} />}
+              {t(playing ? 'how.pause' : 'how.play')}
+            </button>
+          </div>
           <div className="overflow-x-auto pb-1">
             <div className="min-w-[520px]">
               {/* tel + zarf */}
@@ -155,14 +161,14 @@ export default function HowItWorks({ onBack }: { onBack: () => void }): React.Re
             </div>
           </div>
           {/* adım seçimi + açıklama */}
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-5 gap-1 [overflow-wrap:anywhere]">
             {steps.map((s, i) => (
               <button
                 key={i}
                 type="button"
-                onClick={() => setStep(i)}
+                onClick={() => { setStep(i); setPlaying(false); }}
                 aria-pressed={step === i}
-                className={`group flex flex-col items-center gap-1.5 rounded-md border px-1 py-2 text-center transition-colors ${
+                className={`group flex min-w-0 flex-col items-center gap-1.5 rounded-md border px-1 py-2 text-center transition-colors ${
                   step === i ? 'border-lamp-500/60 bg-lamp-100/40' : 'border-transparent hover:border-night-700'
                 }`}
               >

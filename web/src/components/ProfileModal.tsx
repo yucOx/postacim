@@ -69,7 +69,8 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
       await logout();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'silinemedi');
+      setConfirmDelete(false);
+      setError(err instanceof Error ? err.message : t('common.failed'));
       setBusy(false);
     }
   };
@@ -144,7 +145,7 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
 
   return (
     <Modal title={t('profile.title')} onClose={onClose}>
-      <div className="flex w-80 flex-col gap-4" onPaste={onPaste}>
+      <div className="flex w-full min-w-0 flex-col gap-3 [overflow-wrap:anywhere]" onPaste={onPaste}>
         <div className="flex items-center gap-3">
           {preview ? (
             <img
@@ -152,16 +153,16 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
               alt=""
               width={64}
               height={64}
-              className="shrink-0 rounded-sm border border-brass-700/40 object-cover"
+              className="shrink-0 rounded-[30%] border border-night-600 object-cover"
             />
           ) : (
             <Avatar userId={user.id} label={user.nick} size={64} srcOverride={hasAvatar ? undefined : null} />
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-base font-semibold uppercase tracking-[0.08em] text-paper-50">
+            <p className="truncate text-lg font-semibold text-paper-50">
               {user.nick}
             </p>
-            <p className="text-[11px] text-paper-500">
+            <p className="text-xs text-paper-400">
               {preview
                 ? t('profile.avatarSize', { kb: (previewBytes / 1024).toFixed(1) })
                 : hasAvatar
@@ -179,39 +180,44 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
           className="hidden"
         />
 
+        <div className="flex flex-wrap gap-2">
+          <button onClick={onPick} disabled={busy} className="btn-ghost min-h-10 flex-1">
+            {t('profile.pickFile')}
+          </button>
+          {preview && (
+            <button type="button" className="btn-ghost min-h-10 flex-1" disabled={busy} onClick={() => { setPreview(null); setError(null); }}>
+              {t('confirm.cancel')}
+            </button>
+          )}
+          {preview && (
+            <button onClick={() => void onSave()} disabled={busy} className="btn-lamp min-h-11 w-full">
+              {busy ? t('profile.saving') : t('profile.save')}
+            </button>
+          )}
+          {hasAvatar && !preview && (
+            <button onClick={() => void onClear()} disabled={busy} className="btn-ghost min-h-10 flex-1 hover:!border-stamp-500/70 hover:!text-stamp-400">
+              {t('profile.removeAvatar')}
+            </button>
+          )}
+        </div>
+
+        <p className="text-xs text-paper-400">
+          {t('profile.pasteHint')}
+        </p>
+
         {keylogStamp && (
-          <div className="rounded-sm border border-brass-700/40 bg-night-950/70 px-3 py-2">
+          <div className="rounded-xl border border-night-600 bg-night-950/70 px-3 py-2">
             <p className="font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-paper-500">
               {t('profile.keylogStamp')}
             </p>
             <p className="select-all font-mono text-sm font-semibold tracking-[0.08em] text-lamp-300">
               {keylogStamp}
             </p>
-            <p className="mt-0.5 text-[11px] text-paper-500">
+            <p className="mt-0.5 text-xs text-paper-400">
               {t('profile.keylogHint')}
             </p>
           </div>
         )}
-
-        <div className="flex flex-wrap gap-2">
-          <button onClick={onPick} disabled={busy} className="btn-ghost">
-            {t('profile.pickFile')}
-          </button>
-          {preview && (
-            <button onClick={() => void onSave()} disabled={busy} className="btn-lamp">
-              {busy ? t('profile.saving') : t('profile.save')}
-            </button>
-          )}
-          {hasAvatar && !preview && (
-            <button onClick={() => void onClear()} disabled={busy} className="btn-ghost hover:!border-stamp-500/70 hover:!text-stamp-400">
-              {t('profile.removeAvatar')}
-            </button>
-          )}
-        </div>
-
-        <p className="text-[11px] text-paper-500">
-          {t('profile.pasteHint')}
-        </p>
 
         {deviceSupported && deviceActive !== null && (
           <div className="mt-2 border-t border-night-700 pt-3">
@@ -221,29 +227,29 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
               disabled={deviceBusy}
               className={
                 deviceActive
-                  ? 'w-full rounded border border-stamp-500/60 px-3 py-1.5 text-xs text-stamp-400 transition-colors hover:bg-stamp-100'
-                  : 'w-full rounded border border-lamp-600/50 bg-lamp-100/60 px-3 py-1.5 text-xs text-lamp-300 transition-colors hover:bg-lamp-100'
+                  ? 'w-full min-h-11 rounded-xl border border-stamp-500/60 px-3 py-1.5 text-xs text-red-300 transition-colors hover:bg-stamp-100'
+                  : 'w-full min-h-11 rounded-xl border border-lamp-600/50 bg-lamp-100/60 px-3 py-1.5 text-xs text-lamp-300 transition-colors hover:bg-lamp-100'
               }
             >
               {deviceBusy ? t('profile.deviceBusy') : deviceActive ? t('profile.deviceRemove') : t('profile.deviceEnroll')}
             </button>
-            <p className="mt-1 text-[11px] text-paper-500">
+            <p className="mt-1 text-xs text-paper-400">
               {deviceActive
                 ? t('profile.deviceRemoveHint')
                 : t('profile.deviceEnrollHint')}
             </p>
-            {deviceError && <p className="mt-1 text-xs text-stamp-400">{deviceError}</p>}
+            {deviceError && <p role="alert" className="mt-1 text-xs text-red-300">{deviceError}</p>}
           </div>
         )}
         <button
           type="button"
           onClick={() => setConfirmDelete(true)}
           disabled={busy}
-          className="mt-2 w-full rounded border border-stamp-500/60 px-3 py-1.5 text-xs text-stamp-400 transition-colors hover:bg-stamp-100"
+          className="mt-2 w-full min-h-11 rounded-xl border border-stamp-500/60 px-3 py-1.5 text-xs text-red-300 transition-colors hover:bg-stamp-100"
         >
           {t('profile.deleteAccount')}
         </button>
-        {error && <p className="text-sm text-stamp-400">{error}</p>}
+        {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         {confirmDelete && (
           <ConfirmDialog
             title={t('profile.deleteTitle')}

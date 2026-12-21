@@ -51,7 +51,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
   const voiceChannels = community.channels.filter((c) => c.type === 'voice');
 
   const submit = async (): Promise<void> => {
-    if (!modalType) return;
+    if (!modalType || !name.trim()) return;
     if (busy) return; // Enter tuş tekrarı → kanal iki kez oluşturulmasın
     setBusy(true);
     setError(null);
@@ -100,7 +100,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
       onChange={(e) => setEditName(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submitRename();
-        else if (e.key === 'Escape') setEditingId(null);
+        else if (e.key === 'Escape') { e.stopPropagation(); setEditingId(null); }
       }}
       onBlur={() => setEditingId(null)}
       onFocus={(e) => e.target.select()}
@@ -119,19 +119,19 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           setEditingId(id);
           setEditName(chName);
         }}
-        className="rounded p-0.5 text-paper-500 transition-colors hover:text-lamp-300"
+        className="grid size-8 place-items-center rounded-lg text-paper-400 hover:bg-night-600 hover:text-lamp-300"
         title={t('nav.renameChannel')}
-        aria-label={t('nav.renameChannel')}
+        aria-label={`${t('nav.renameChannel')} · ${chName}`}
       >
-        <Pencil size={11} />
+        <Pencil size={14} />
       </button>
       <button
         onClick={() => setConfirmChannel({ id, name: chName })}
-        className="rounded p-0.5 text-paper-500 transition-colors hover:text-stamp-400"
+        className="grid size-8 place-items-center rounded-lg text-paper-400 hover:bg-stamp-100 hover:text-stamp-400"
         title={t('nav.deleteChannel')}
-        aria-label={t('nav.deleteChannel')}
+        aria-label={`${t('nav.deleteChannel')} · ${chName}`}
       >
-        <Trash2 size={11} />
+        <Trash2 size={14} />
       </button>
     </div>
   );
@@ -185,7 +185,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           title={t('nav.communityMenu')}
           aria-label={t('nav.communityMenu')}
         >
-          <MoreVertical size={15} />
+          <MoreVertical size={18} />
           {(community.pending_join_requests ?? 0) > 0 && (
             <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-2 border-night-900 bg-lamp-500 px-0.5 font-display text-[9px] font-bold text-night-950">
               {community.pending_join_requests}
@@ -198,7 +198,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           {t('nav.textRooms')}
           {isOwner && (
             <button
-              onClick={() => setModalType('text')}
+              onClick={() => { setError(null); setName(''); setModalType('text'); }}
               className="ui-tool"
               title={t('nav.addTextRoom')}
               aria-label={t('nav.addTextRoom')}
@@ -213,7 +213,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           {t('nav.voiceRooms')}
           {isOwner && (
             <button
-              onClick={() => setModalType('voice')}
+              onClick={() => { setError(null); setName(''); setModalType('voice'); }}
               className="ui-tool"
               title={t('nav.addVoiceRoom')}
               aria-label={t('nav.addVoiceRoom')}
@@ -302,7 +302,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
                   setMenu(false);
                   setSettings(true);
                 }}
-                className="btn-ghost"
+                className="btn-ghost justify-start"
               >
                 <Settings size={14} />
                 {t('nav.settings')}
@@ -310,18 +310,19 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
             )}
             <button
               onClick={() => toggleCommunityMute(community.id)}
-              className="btn-ghost"
+              aria-pressed={muted}
+              className="btn-ghost justify-start"
               title={t('nav.muteToggleTitle')}
             >
               {muted ? <BellOff size={14} /> : <Bell size={14} />}
               {muted ? t('nav.muteOn') : t('nav.muteOff')}
             </button>
             {isOwner ? (
-              <button onClick={() => setConfirm('delete')} className="btn-stamp">
+              <button onClick={() => setConfirm('delete')} className="btn-ghost mt-3 justify-start text-stamp-400">
                 {t('nav.deleteCommunity')}
               </button>
             ) : (
-              <button onClick={() => setConfirm('leave')} className="btn-stamp">
+              <button onClick={() => setConfirm('leave')} className="btn-ghost mt-3 justify-start text-stamp-400">
                 {t('nav.leaveCommunity')}
               </button>
             )}
@@ -337,7 +338,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           confirmLabel={t('nav.leaveConfirm')}
           onConfirm={() => {
             setConfirm(null);
-            void leaveCommunity(community.id).catch(() => {});
+            void leaveCommunity(community.id).catch((err) => toast.error(err instanceof Error ? err.message : t('common.error')));
           }}
           onCancel={() => setConfirm(null)}
         />
@@ -366,7 +367,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
           confirmLabel={t('nav.deleteConfirm')}
           onConfirm={() => {
             setConfirm(null);
-            void deleteCommunity(community.id).catch(() => {});
+            void deleteCommunity(community.id).catch((err) => toast.error(err instanceof Error ? err.message : t('common.error')));
           }}
           onCancel={() => setConfirm(null)}
         />
@@ -397,11 +398,12 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => name.trim() && e.key === 'Enter' && !e.nativeEvent.isComposing && void submit()}
+              aria-label={t('nav.channelNamePlaceholder')}
               placeholder={t('nav.channelNamePlaceholder')}
               maxLength={64}
               className="input"
             />
-            {error && <p className="text-sm text-stamp-400">{error}</p>}
+            {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
             <button onClick={() => void submit()} disabled={busy || !name.trim()} className="btn-lamp">
               {busy ? t('nav.creating') : t('nav.createChannel')}
             </button>

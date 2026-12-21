@@ -325,10 +325,10 @@ export default function ServerRail({
           );
         })}
       </div>
-      <button onClick={() => setCreating(true)} title={t('nav.createCommunity')} className={tag(false) + ' text-lamp-500'}>
+      <button onClick={() => { setError(null); setCreating(true); }} aria-label={t('nav.createCommunity')} title={t('nav.createCommunity')} className={tag(false) + ' text-lamp-500'}>
         <Plus size={19} />
       </button>
-      <button onClick={() => setJoining(true)} title={t('nav.joinWithInvite')} className={tag(false)}>
+      <button onClick={() => { setError(null); setApplyMsg(null); setJoining(true); }} aria-label={t('nav.joinWithInvite')} title={t('nav.joinWithInvite')} className={tag(false)}>
         <ArrowUpRight size={18} />
       </button>
 
@@ -384,7 +384,7 @@ export default function ServerRail({
           type="button"
           onClick={() => setDock((v) => !v)}
           title={me?.nick}
-          aria-label={t('shell.profile')}
+          aria-label={[t('shell.profile'), me?.nick].join(' ')}
           className={tag(false)}
         >
           {me && <Avatar userId={me.id} label={me.nick} size={36} />}
@@ -400,16 +400,11 @@ export default function ServerRail({
       {joining && (
         <Modal title={t('nav.joinSubmit')} onClose={() => setJoining(false)}>
           <div className="flex flex-col gap-3">
-            <input
-              autoFocus
-              value={inviteLink}
-              onChange={(e) => setInviteLink(e.target.value)}
-              placeholder={t('nav.invitePlaceholder')}
-              className="input"
-            />
-            <button
-              onClick={() => {
-                if (!parseInviteLink(inviteLink)) {
+            <form
+              className="grid min-w-0 grid-cols-1 gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!parseInviteLink(inviteLink.trim())) {
                   setError(t('nav.invalidInvite'));
                   return;
                 }
@@ -417,29 +412,36 @@ export default function ServerRail({
                 const idx = inviteLink.indexOf('#/davet/');
                 setJoining(false);
                 setInviteLink('');
-                location.hash = inviteLink.slice(idx);
+                onNavigate?.();
+                location.hash = inviteLink.slice(idx).trim();
               }}
-              disabled={!inviteLink.trim()}
-              className="btn-lamp"
             >
-              {t('nav.joinSubmit')}
-            </button>
+              <input
+                autoFocus
+                value={inviteLink}
+                onChange={(e) => setInviteLink(e.target.value)}
+                aria-label={t('nav.invitePlaceholder')}
+                placeholder={t('nav.invitePlaceholder')}
+                className="input"
+              />
+              <button
+                type="submit"
+                disabled={!inviteLink.trim()}
+                className="btn-lamp"
+              >
+                {t('nav.joinSubmit')}
+              </button>
+            </form>
             <div className="my-1 flex items-center gap-3">
               <div className="perf flex-1" aria-hidden />
               <span className="plate">{t('nav.or')}</span>
               <div className="perf flex-1" aria-hidden />
             </div>
-            <input
-              value={applyName}
-              onChange={(e) => setApplyName(e.target.value)}
-              placeholder={t('nav.applyPlaceholder')}
-              maxLength={64}
-              className="input"
-            />
-            {applyMsg && <p className="text-sm text-lamp-300">{applyMsg}</p>}
-            <button
-              onClick={async () => {
-                if (applyBusy) return; // çift tık → iki katılma talebi oluşmasın
+            <form
+              className="grid min-w-0 grid-cols-1 gap-2"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                if (applyBusy || !applyName.trim()) return; // çift tık → iki katılma talebi oluşmasın
                 setApplyBusy(true);
                 setError(null);
                 setApplyMsg(null);
@@ -454,12 +456,25 @@ export default function ServerRail({
                   setApplyBusy(false);
                 }
               }}
-              disabled={!applyName.trim() || applyBusy}
-              className="btn-ghost"
             >
-              {t('nav.applySubmit')}
-            </button>
-            {error && <p className="text-sm text-stamp-400">{error}</p>}
+              <input
+                value={applyName}
+                onChange={(e) => setApplyName(e.target.value)}
+                aria-label={t('nav.applyPlaceholder')}
+                placeholder={t('nav.applyPlaceholder')}
+                maxLength={64}
+                className="input"
+              />
+              {applyMsg && <p role="status" className="text-sm text-lamp-300">{applyMsg}</p>}
+              <button
+                type="submit"
+                disabled={!applyName.trim() || applyBusy}
+                className="btn-ghost"
+              >
+                {t('nav.applySubmit')}
+              </button>
+            </form>
+            {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
           </div>
         </Modal>
       )}
@@ -467,11 +482,16 @@ export default function ServerRail({
       {creating && (
         <Modal title={t('nav.newCommunity')} onClose={() => setCreating(false)}>
           <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-3 rounded-xl bg-night-800 p-3">
+              <CommunityAvatar communityId="" version={null} name={name.trim() || t('nav.newCommunity')} size={46} className="bg-night-950" />
+              <span className="min-w-0 truncate font-semibold text-paper-100">{name.trim() || t('nav.newCommunity')}</span>
+            </div>
             <input
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => name.trim() && e.key === 'Enter' && !e.nativeEvent.isComposing && void submit()}
+              aria-label={t('nav.newCommunityPlaceholder')}
               placeholder={t('nav.newCommunityPlaceholder')}
               maxLength={64}
               className="input"
@@ -479,7 +499,7 @@ export default function ServerRail({
             <p className="text-xs text-paper-500">
               {t('nav.newCommunityHint')}
             </p>
-            {error && <p className="text-sm text-stamp-400">{error}</p>}
+            {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
             <button onClick={() => void submit()} disabled={busy || !name.trim()} className="btn-lamp">
               {busy ? t('nav.creating') : t('nav.create')}
             </button>

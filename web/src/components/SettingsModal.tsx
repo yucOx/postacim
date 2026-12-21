@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   Ban,
   Bell,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
+import Avatar from './Avatar';
 import ProfileModal from './ProfileModal';
 import CallQualityPicker from './CallQualityPicker';
 import { DeviceSettingsBlock } from './DeviceMenu';
@@ -53,66 +54,72 @@ type Tab = 'account' | 'security' | 'devices' | 'notifications' | 'media';
 export default function SettingsModal({ onClose }: { onClose: () => void }): React.ReactNode {
   const { t } = useT();
   const [tab, setTab] = useState<Tab>('account');
+  const baseId = useId();
+  const tabs = [
+    { id: 'account', icon: User, content: <AccountTab /> },
+    { id: 'security', icon: ShieldCheck, content: <SecurityTab /> },
+    { id: 'devices', icon: Monitor, content: <DevicesTab /> },
+    { id: 'notifications', icon: Bell, content: <NotificationsTab /> },
+    { id: 'media', icon: Video, content: <MediaTab /> },
+  ] as const;
+  const moveTab = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const index = tabs.findIndex(({ id }) => id === tab);
+    let next: number;
+    switch (e.key) {
+      case 'Home': next = 0; break;
+      case 'End': next = tabs.length - 1; break;
+      case 'ArrowLeft':
+      case 'ArrowUp': next = (index + tabs.length - 1) % tabs.length; break;
+      case 'ArrowRight':
+      case 'ArrowDown': next = (index + 1) % tabs.length; break;
+      default: return;
+    }
+    e.preventDefault();
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+    setTab(tabs[next]!.id);
+  };
   return (
     <Modal title={t('settings.title')} onClose={onClose} wide>
       <div className="flex flex-col gap-4 md:min-h-[min(460px,60dvh)] md:flex-row">
-        <div className="grid grid-cols-2 content-start gap-1 border-b border-night-700 pb-3 sm:grid-cols-3 md:w-44 md:shrink-0 md:grid-cols-1 md:border-r md:border-b-0 md:pr-3">
-          <TabBtn id="account" current={tab} onPick={setTab} icon={<User size={13} />}>
-            {t('settings.tabs.account')}
-          </TabBtn>
-          <TabBtn id="security" current={tab} onPick={setTab} icon={<ShieldCheck size={13} />}>
-            {t('settings.tabs.security')}
-          </TabBtn>
-          <TabBtn id="devices" current={tab} onPick={setTab} icon={<Monitor size={13} />}>
-            {t('settings.tabs.devices')}
-          </TabBtn>
-          <TabBtn id="notifications" current={tab} onPick={setTab} icon={<Bell size={13} />}>
-            {t('settings.tabs.notifications')}
-          </TabBtn>
-          <TabBtn id="media" current={tab} onPick={setTab} icon={<Video size={13} />}>
-            {t('settings.tabs.media')}
-          </TabBtn>
+        <div
+          role="tablist"
+          aria-label={t('settings.title')}
+          aria-orientation="vertical"
+          onKeyDown={moveTab}
+          className="grid grid-cols-2 content-start gap-1 border-b border-night-700 pb-3 sm:grid-cols-3 md:sticky md:top-14 md:w-44 md:shrink-0 md:grid-cols-1 md:self-start md:border-r md:border-b-0 md:pr-3"
+        >
+          {tabs.map(({ id, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`${baseId}-tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls={`${baseId}-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => setTab(id)}
+              className="flex min-h-11 items-center gap-2 rounded-xl px-2 py-2 text-left text-xs text-paper-300 transition-colors hover:bg-night-700 hover:text-paper-50 aria-selected:bg-lamp-100 aria-selected:font-semibold aria-selected:text-lamp-300 md:text-sm"
+            >
+              <Icon size={16} className="shrink-0" aria-hidden />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{t(`settings.tabs.${id}`)}</span>
+            </button>
+          ))}
         </div>
-        <div className="min-w-0 flex-1">
-          {tab === 'account' && <AccountTab />}
-          {tab === 'security' && <SecurityTab />}
-          {tab === 'devices' && <DevicesTab />}
-          {tab === 'notifications' && <NotificationsTab />}
-          {tab === 'media' && <MediaTab />}
-        </div>
+        {tabs.map(({ id, content }) => (
+          <div
+            key={id}
+            role="tabpanel"
+            tabIndex={0}
+            id={`${baseId}-panel-${id}`}
+            aria-labelledby={`${baseId}-tab-${id}`}
+            hidden={tab !== id}
+            className="min-w-0 flex-1 rounded-xl [overflow-wrap:anywhere]"
+          >
+            {tab === id && content}
+          </div>
+        ))}
       </div>
     </Modal>
-  );
-}
-
-function TabBtn({
-  id,
-  current,
-  onPick,
-  icon,
-  children,
-}: {
-  id: Tab;
-  current: Tab;
-  onPick: (t: Tab) => void;
-  icon: React.ReactNode;
-  children: React.ReactNode;
-}): React.ReactNode {
-  const active = id === current;
-  return (
-    <button
-      type="button"
-      onClick={() => onPick(id)}
-      aria-pressed={active}
-      className={`flex min-h-10 items-center gap-2 rounded-xl px-2 py-2 text-left text-xs transition-colors md:text-sm [&>svg]:shrink-0 ${
-        active
-          ? 'bg-lamp-100 font-semibold text-lamp-300'
-          : 'text-paper-300 hover:bg-night-700 hover:text-paper-50'
-      }`}
-    >
-      {icon}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
-    </button>
   );
 }
 
@@ -131,29 +138,22 @@ function AccountTab(): React.ReactNode {
   const [profileOpen, setProfileOpen] = useState(false);
   return (
     <div className="flex flex-col gap-3">
-      <div className="rounded-md border border-night-700 bg-night-900 p-3 text-sm text-paper-200">
-        <div className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
-          {t('settings.account.profileBtn')}
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-night-600 bg-night-800 p-3">
+        {user && <Avatar userId={user.id} label={user.nick} size={46} />}
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-semibold text-paper-50">{user?.nick}</div>
+          <p className="mt-1 text-xs text-paper-400">{t('settings.account.profileHint')}</p>
         </div>
-        <p className="mt-0.5 text-xs text-paper-500">{t('settings.account.profileHint')}</p>
-        <div className="mt-2 flex items-center gap-2 text-sm text-paper-200">
-          <User size={14} className="text-paper-500" />
-          <span className="font-mono">{user?.nick}</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setProfileOpen(true)}
-          className="btn-ghost mt-3 !text-xs"
-        >
+        <button type="button" onClick={() => setProfileOpen(true)} className="btn-ghost min-h-10 max-sm:w-full">
           {t('settings.account.profileBtn')}
         </button>
       </div>
-      <div className="rounded-md border border-night-700 bg-night-900 p-3 text-sm">
+      <div className="rounded-xl border border-night-700 bg-night-850 p-3 text-sm">
         <div className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
           {t('presence.title')}
         </div>
         <p className="mt-0.5 text-xs text-paper-500">{t('presence.hint')}</p>
-        {presenceErr && <p className="mt-1 text-xs text-stamp-400">{t('presence.saveFail')}</p>}
+        {presenceErr && <p role="alert" className="mt-1 text-xs text-red-300">{t('presence.saveFail')}</p>}
         <button
           type="button"
           onClick={() => {
@@ -166,12 +166,12 @@ function AccountTab(): React.ReactNode {
           {presenceHidden ? t('presence.hidden') : t('presence.visible')}
         </button>
       </div>
-      <div className="rounded-md border border-night-700 bg-night-900 p-3 text-sm">
+      <div className="rounded-xl border border-night-700 bg-night-850 p-3 text-sm">
         <div className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
           {t('settings.account.keylogTitle')}
         </div>
         {keylogWarning ? (
-          <p className="mt-1 text-xs text-stamp-400">{keylogWarning}</p>
+          <p role="alert" className="mt-1 text-xs text-red-300">{keylogWarning}</p>
         ) : (
           <p className="mt-1 text-xs text-lamp-300">
             {keylogStamp ? t('settings.account.keylogOk') : '—'}
@@ -184,7 +184,7 @@ function AccountTab(): React.ReactNode {
           {t('settings.language')}
         </span>
         <span className="text-xs text-paper-500">{t('settings.languageHint')}</span>
-        <div className="mt-1 flex flex-col gap-1">
+        <div className="mt-1 grid grid-cols-1 gap-1 sm:grid-cols-2">
           {LOCALES.map((l) => (
             <LocaleRow key={l} code={l} active={locale === l} onPick={setLocale} />
           ))}
@@ -281,18 +281,18 @@ function PasskeyBlock(): React.ReactNode {
   };
 
   return (
-    <div className="rounded-md border border-night-700 bg-night-900 p-3">
+    <div className="rounded-xl border border-night-700 bg-night-850 p-3">
       <div className="flex items-start gap-2.5">
         <Fingerprint size={18} className="mt-0.5 shrink-0 text-lamp-500" />
         <div className="flex-1">
           <div className="text-sm text-paper-100">{t('settings.security.passkeyTitle')}</div>
-          <p className="mt-0.5 text-[11px] text-paper-500">
+          <p className="mt-0.5 text-xs text-paper-400">
             {t('settings.security.passkeyHint')}
           </p>
         </div>
       </div>
       {supported === false && (
-        <p className="mt-2 text-[11px] text-paper-500">{t('settings.security.passkeyUnsupported')}</p>
+        <p className="mt-2 text-xs text-paper-400">{t('settings.security.passkeyUnsupported')}</p>
       )}
       {supported && (
         <div className="mt-3 flex items-center gap-2">
@@ -317,7 +317,7 @@ function PasskeyBlock(): React.ReactNode {
         </div>
       )}
       {error && (
-        <p className="mt-2 rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-stamp-400">
+        <p role="alert" className="mt-2 rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-red-300">
           {error}
         </p>
       )}
@@ -368,12 +368,12 @@ function DhIdBlock(): React.ReactNode {
   };
 
   return (
-    <div className="rounded-md border border-night-700 bg-night-900 p-3">
+    <div className="rounded-xl border border-night-700 bg-night-850 p-3">
       <div className="flex items-start gap-2.5">
         <RefreshCcw size={18} className="mt-0.5 shrink-0 text-lamp-500" />
         <div className="flex-1">
           <div className="text-sm text-paper-100">{t('settings.security.dhIdTitle')}</div>
-          <p className="mt-0.5 text-[11px] text-paper-500">{t('settings.security.dhIdHint')}</p>
+          <p className="mt-0.5 text-xs text-paper-400">{t('settings.security.dhIdHint')}</p>
         </div>
       </div>
       {sent != null && (
@@ -382,7 +382,7 @@ function DhIdBlock(): React.ReactNode {
         </p>
       )}
       {error && (
-        <p className="mt-2 rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-stamp-400">
+        <p role="alert" className="mt-2 rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-red-300">
           {error}
         </p>
       )}
@@ -439,16 +439,16 @@ function BlockedBlock(): React.ReactNode {
   };
 
   return (
-    <div className="rounded-md border border-night-700 bg-night-900 p-3">
+    <div className="rounded-xl border border-night-700 bg-night-850 p-3">
       <div className="flex items-start gap-2.5">
         <Ban size={18} className="mt-0.5 shrink-0 text-stamp-400" />
         <div className="flex-1">
           <div className="text-sm text-paper-100">{t('settings.blockedTitle')}</div>
-          <p className="mt-0.5 text-[11px] text-paper-500">{t('settings.blockedHint')}</p>
+          <p className="mt-0.5 text-xs text-paper-400">{t('settings.blockedHint')}</p>
         </div>
       </div>
       {blocks.length === 0 ? (
-        <p className="mt-2 text-[11px] text-paper-500">{t('settings.blockedEmpty')}</p>
+        <p className="mt-2 text-xs text-paper-400">{t('settings.blockedEmpty')}</p>
       ) : (
         <div className="mt-2 flex flex-col gap-1">
           {blocks.map((b) => (
@@ -469,7 +469,7 @@ function BlockedBlock(): React.ReactNode {
         </div>
       )}
       {error && (
-        <p className="mt-2 rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-stamp-400">
+        <p role="alert" className="mt-2 rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-red-300">
           {error}
         </p>
       )}
@@ -581,7 +581,7 @@ function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
           <button onClick={onBack} className="btn-lamp">{t('recovery.ok')}</button>
         </>
       )}
-      {error && <p className="text-sm text-stamp-400">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     </div>
   );
 }
@@ -663,7 +663,7 @@ function PasswordInline({ onBack }: { onBack: () => void }): React.ReactNode {
             minLength={6}
             className="input"
           />
-          {error && <p className="text-sm text-stamp-400">{error}</p>}
+          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
           <button
             type="submit"
             disabled={busy || !oldPw || newPw.length < 6}
@@ -692,9 +692,21 @@ function DevicesTab(): React.ReactNode {
   const [revoking, setRevoking] = useState<DeviceInfo | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const [loading, setLoading] = useState(devices.length === 0);
   useEffect(() => {
-    if (devices.length === 0) void loadDevices();
-  }, [devices.length, loadDevices]);
+    if (devices.length) {
+      setLoading(false);
+      return;
+    }
+    let alive = true;
+    setLoading(true);
+    void loadDevices().catch(() => {
+      if (alive) setError(t('common.failed'));
+    }).finally(() => {
+      if (alive) setLoading(false);
+    });
+    return () => { alive = false; };
+  }, [devices.length, loadDevices, t]);
 
   // primary onay/red modalı otomatik açılır
   useEffect(() => {
@@ -703,18 +715,18 @@ function DevicesTab(): React.ReactNode {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="rounded-md border border-night-700 bg-night-900 p-3 text-sm">
+      <div className="rounded-xl border border-night-700 bg-night-850 p-3 text-sm">
         <div className="flex items-start gap-2.5">
           <Monitor size={18} className="mt-0.5 shrink-0 text-lamp-500" />
           <div className="flex-1">
             <div className="text-sm text-paper-100">{t('settings.devices.title')}</div>
-            <p className="mt-0.5 text-[11px] text-paper-500">{t('settings.devices.hint')}</p>
+            <p className="mt-0.5 text-xs text-paper-400">{t('settings.devices.hint')}</p>
           </div>
         </div>
       </div>
 
       {error && (
-        <p className="rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-stamp-400">
+        <p role="alert" className="rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-red-300">
           {error}
         </p>
       )}
@@ -725,8 +737,10 @@ function DevicesTab(): React.ReactNode {
       )}
 
       <div className="flex flex-col gap-1.5">
-        {devices.length === 0 ? (
-          <p className="px-2 py-3 text-center text-xs text-paper-500">{t('settings.devices.noDevices')}</p>
+        {loading ? (
+          <p role="status" className="px-2 py-3 text-center text-sm text-paper-400">{t('shell.loading')}</p>
+        ) : devices.length === 0 ? (
+          !error && <p className="px-2 py-3 text-center text-xs text-paper-500">{t('settings.devices.noDevices')}</p>
         ) : (
           devices.map((d) => (
             <DeviceRow
@@ -985,13 +999,13 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
     // primary onay modu
     return (
       <Modal title={t('settings.devices.linkRequestTitle')} onClose={onClose}>
-        <div className="flex w-80 flex-col gap-3 text-sm text-paper-200">
+        <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
           <p>{t('settings.devices.linkRequestBody', { name: pendingLink.device_name })}</p>
-          <p className="text-[11px] text-paper-500">{t('settings.devices.linkEmojiHint')}</p>
+          <p className="text-xs text-paper-400">{t('settings.devices.linkEmojiHint')}</p>
           {linkSas && (
             <div
               aria-hidden
-              className="flex select-none justify-center gap-2 rounded border border-brass-700/40 bg-night-950 px-3 py-2 text-xl leading-none"
+              className="flex flex-wrap select-none justify-center gap-2 rounded border border-brass-700/40 bg-night-950 px-3 py-2 text-xl leading-none"
             >
               {linkSas.map((e, i) => (
                 <span key={i}>{e}</span>
@@ -1019,8 +1033,8 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
   if (phase === 'idle') {
     return (
       <Modal title={t('settings.devices.linkBtn')} onClose={onClose}>
-        <div className="flex w-80 flex-col gap-3 text-sm text-paper-200">
-          <p className="text-[11px] text-paper-500">{t('settings.devices.linkIntro')}</p>
+        <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
+          <p className="text-xs text-paper-400">{t('settings.devices.linkIntro')}</p>
           <button onClick={() => void start()} className="btn-lamp">{t('settings.devices.linkBtn')}</button>
           <button onClick={onClose} className="btn-ghost">{t('settings.devices.linkDecline')}</button>
         </div>
@@ -1030,19 +1044,19 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
   if (phase === 'starting' || phase === 'waiting') {
     return (
       <Modal title={t('settings.devices.linkBtn')} onClose={onClose}>
-        <div className="flex w-80 flex-col gap-3 text-sm text-paper-200">
+        <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
           <p>{t('settings.devices.linkInProgress')}…</p>
           {linkSas && (
             <>
               <div
                 aria-hidden
-                className="flex select-none justify-center gap-2 rounded border border-brass-700/40 bg-night-950 px-3 py-2 text-xl leading-none"
+                className="flex flex-wrap select-none justify-center gap-2 rounded border border-brass-700/40 bg-night-950 px-3 py-2 text-xl leading-none"
               >
                 {linkSas.map((e, i) => (
                   <span key={i}>{e}</span>
                 ))}
               </div>
-              <p className="text-[11px] text-paper-500">{t('settings.devices.linkCompareHint')}</p>
+              <p className="text-xs text-paper-400">{t('settings.devices.linkCompareHint')}</p>
             </>
           )}
         </div>
@@ -1052,7 +1066,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
   if (phase === 'completed') {
     return (
       <Modal title={t('settings.devices.linkApprovedTitle')} onClose={onClose}>
-        <div className="flex w-80 flex-col gap-3 text-sm text-paper-200">
+        <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
           <p className="text-lamp-300">{t('settings.devices.linkApprovedBody', { name: 'new device' })}</p>
           <button onClick={onClose} className="btn-lamp">{t('common.ok')}</button>
         </div>
@@ -1122,14 +1136,17 @@ function SoundKeyList(): React.ReactNode {
         <div className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
           {t('settings.sounds')}
         </div>
-        <p className="text-[11px] text-paper-500">{t('settings.soundsHint')}</p>
+        <p className="text-xs text-paper-400">{t('settings.soundsHint')}</p>
       </div>
       {SOUND_ROWS.map(({ key, label }) => (
         <div key={key} className="flex items-center gap-2">
           <button
             type="button"
+            role="switch"
+            aria-checked={soundKeys[key]}
+            aria-label={t(label)}
             onClick={() => toggleSoundKey(key)}
-            className="flex flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition-colors hover:bg-night-800"
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm transition-colors hover:bg-night-800"
           >
             {soundKeys[key] ? (
               <Volume2 size={15} className="shrink-0 text-lamp-500" />
@@ -1148,11 +1165,11 @@ function SoundKeyList(): React.ReactNode {
           <button
             type="button"
             onClick={() => playSound(key, true)}
-            className="btn-ghost shrink-0 !px-2 !py-1 !text-[10px]"
+            className="ui-tool"
             title={t('settings.sndTest')}
-            aria-label={t('settings.sndTest')}
+            aria-label={`${t('settings.sndTest')} · ${t(label)}`}
           >
-            <Play size={11} />
+            <Play size={16} />
           </button>
         </div>
       ))}
@@ -1264,7 +1281,9 @@ function NotificationsTab(): React.ReactNode {
   const toggleSound = useSettingsStore((s) => s.toggleSound);
   const [error, setError] = useState<string | null>(null);
 
+  const [requesting, setRequesting] = useState(false);
   const toggleDesktop = async (): Promise<void> => {
+    if (requesting) return;
     setError(null);
     if (desktopOn) {
       useSettingsStore.getState().disableDesktop();
@@ -1278,16 +1297,26 @@ function NotificationsTab(): React.ReactNode {
       setError(t('settings.notifDenied'));
       return;
     }
-    const perm = await Notification.requestPermission();
-    if (perm === 'granted') useSettingsStore.getState().enableDesktop();
-    else setError(t('settings.notifDeclined'));
+    setRequesting(true);
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') useSettingsStore.getState().enableDesktop();
+      else setError(t(perm === 'denied' ? 'settings.notifDenied' : 'settings.notifDeclined'));
+    } catch {
+      setError(t('settings.notifUnsupported'));
+    } finally {
+      setRequesting(false);
+    }
   };
 
   return (
     <div className="flex flex-col gap-3">
       <button
+        role="switch"
+        aria-checked={soundOn}
+        aria-label={t('settings.sound')}
         onClick={toggleSound}
-        className="flex items-center gap-2.5 rounded px-2 py-2 text-left transition-colors hover:bg-night-800"
+        className="flex min-h-12 items-center gap-2.5 rounded-xl border border-night-700 px-3 py-2 text-left transition-colors hover:bg-night-800"
       >
         {soundOn ? <Bell size={16} className="text-lamp-500" /> : <BellOff size={16} className="text-paper-500" />}
         <span className="flex-1 text-sm text-paper-100">{t('settings.sound')}</span>
@@ -1299,10 +1328,14 @@ function NotificationsTab(): React.ReactNode {
           {soundOn ? t('settings.on') : t('settings.off')}
         </span>
       </button>
-      {soundOn && <SoundKeyList />}
       <button
+        role="switch"
+        aria-checked={desktopOn}
+        aria-label={t('settings.desktop')}
+        disabled={requesting}
+        aria-busy={requesting}
         onClick={() => void toggleDesktop()}
-        className="flex items-center gap-2.5 rounded px-2 py-2 text-left transition-colors hover:bg-night-800"
+        className="flex min-h-12 items-center gap-2.5 rounded-xl border border-night-700 px-3 py-2 text-left transition-colors hover:bg-night-800"
       >
         <MonitorUp size={16} className={desktopOn ? 'text-lamp-500' : 'text-paper-500'} />
         <span className="flex-1 text-sm text-paper-100">
@@ -1317,8 +1350,9 @@ function NotificationsTab(): React.ReactNode {
           {desktopOn ? t('settings.on') : t('settings.off')}
         </span>
       </button>
-      {error && <p className="text-sm text-stamp-400">{error}</p>}
-      <p className="text-xs text-paper-700">{t('settings.perCommunityHint')}</p>
+      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      <p className="text-xs text-paper-400">{t('settings.perCommunityHint')}</p>
+      {soundOn && <SoundKeyList />}
     </div>
   );
 }
@@ -1337,7 +1371,7 @@ function LocaleRow({
       type="button"
       onClick={() => onPick(code)}
       aria-pressed={active}
-      className={`flex items-center gap-2.5 rounded border px-2.5 py-1.5 text-left text-sm transition-colors ${
+      className={`flex min-h-11 items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-left text-sm transition-colors ${
         active
           ? 'border-lamp-500/70 bg-lamp-100/40 text-paper-50'
           : 'border-night-700 text-paper-300 hover:border-brass-600 hover:bg-night-800'

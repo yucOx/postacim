@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useJoinStore } from '../state/joinStore';
 import type { ParsedInvite } from '../crypto/invite';
 import { useT } from '../i18n/I18nProvider';
+import PasswordInput from './PasswordInput';
 import { PigeonMark } from './Brand';
 
 export default function JoinScreen({ invite }: { invite: ParsedInvite }) {
@@ -27,15 +28,15 @@ export default function JoinScreen({ invite }: { invite: ParsedInvite }) {
   }, [status]);
 
   return (
-    <div className="flex h-screen items-center justify-center bg-night-950 px-4 text-paper-100">
-      <div className="w-full max-w-96 rounded-lg border border-brass-700/70 bg-night-900 p-6 text-center shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]">
+    <div className="flex min-h-dvh items-center justify-center bg-night-950 px-4 py-6 text-paper-100">
+      <div className="w-full max-w-96 rounded-3xl border border-night-600 bg-night-900 p-4 text-center [overflow-wrap:anywhere] sm:p-6 shadow-[0_18px_50px_-12px_rgba(0,0,0,0.8)]">
         <div className="mb-5 flex items-center justify-center gap-2.5 border-b border-night-700 pb-4">
           <PigeonMark size={22} className="text-lamp-500" />
           <span className="plate !text-sm !tracking-[0.2em] text-paper-100">{t('join.title')}</span>
         </div>
-        {status === 'loading' && <p className="mt-4 text-sm text-paper-500">{t('join.loading')}</p>}
+        {status === 'loading' && <p role="status" className="mt-4 text-sm text-paper-300">{t('join.loading')}</p>}
         {status === 'idle' && error && (
-          <p className="mt-4 rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
+          <p role="alert" className="mt-4 rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>
         )}
         {(status === 'ready' || status === 'joining') && (
           <div className="mt-4 flex flex-col gap-4">
@@ -45,48 +46,56 @@ export default function JoinScreen({ invite }: { invite: ParsedInvite }) {
             <p className="text-xs text-paper-500">
               {t('join.joinHint')}
             </p>
-            {error && <p className="text-sm text-stamp-400">{error}</p>}
-            <button onClick={() => void complete()} disabled={status === 'joining'} className="btn-lamp w-full">
+            {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
+            <button onClick={() => void complete()} disabled={status === 'joining'} className="btn-lamp min-h-11 w-full">
               {status === 'joining' ? t('join.joining') : t('join.joinBtn')}
             </button>
           </div>
         )}
         {status === 'needs_password' && (
-          <div className="mt-4 flex flex-col gap-3">
+          <form
+            className="mt-4 flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (pwBusy || !password) return;
+              setPwBusy(true);
+              void submitPassword(password).finally(() => setPwBusy(false));
+            }}
+          >
             <p className="text-sm">
               {t('join.needsPassword', { name: communityName ?? '' })}
             </p>
-            <input
-              type="password"
+            <PasswordInput
               autoFocus
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onKeyDown={(e) =>
-                password &&
-                e.key === 'Enter' &&
-                !e.nativeEvent.isComposing &&
-                !pwBusy &&
-                void (async () => {
-                  setPwBusy(true);
-                  await submitPassword(password);
-                  setPwBusy(false);
-                })()
-              }
+              onChange={setPassword}
               placeholder={t('join.pwPlaceholder')}
-              className="input"
+              ariaLabel={t('join.pwPlaceholder')}
+              autoComplete="current-password"
+              minLength={1}
+              showStrength={false}
             />
-            {error && <p className="text-sm text-stamp-400">{error}</p>}
+            {error && <p role="alert" className="text-sm text-stamp-400">{error}</p>}
             <button
-              onClick={() => {
-                setPwBusy(true);
-                void submitPassword(password).finally(() => setPwBusy(false));
-              }}
+              type="submit"
               disabled={pwBusy || !password}
-              className="btn-lamp w-full"
+              className="btn-lamp min-h-11 w-full"
             >
               {pwBusy ? t('join.validating') : t('join.continueBtn')}
             </button>
-          </div>
+          </form>
+        )}
+        {status !== 'joined' && (
+          <button
+            className="btn-ghost mt-3 min-h-11 w-full"
+            disabled={pwBusy || status === 'joining' || status === 'loading'}
+            onClick={() => {
+              useJoinStore.getState().reset();
+              location.hash = '';
+            }}
+          >
+            {t('confirm.cancel')}
+          </button>
         )}
       </div>
     </div>

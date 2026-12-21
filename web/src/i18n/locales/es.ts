@@ -323,7 +323,7 @@ export default {
   auth: {
     tagline: 'las palomas vuelan de noche — tu mensaje también viaja oculto',
     featureE2ee: 'los mensajes y llamadas están cifrados de extremo a extremo',
-    featureNoServer: 'el servidor nunca ve el contenido — solo cajas selladas',
+    featureNoServer: 'los mensajes se cifran en tu dispositivo y se guardan cifrados en el servidor',
     featureNoRead: 'los acuses de recibo nunca salen de tu dispositivo',
     headerLogin: 'INICIAR SESIÓN',
     headerRegister: 'REGISTRO',
@@ -342,7 +342,7 @@ export default {
     labelPhrase: 'frase de recuperación (12 palabras)',
     nickPlaceholder: 'paloma',
     passwordMismatch: 'las contraseñas no coinciden',
-    ackLabel: 'Si pierdo mi contraseña, {bold}mi cuenta y todo mi historial son irrecuperables{/bold} — guardaré una frase de recuperación para ello.',
+    ackLabel: 'Si olvido mi contraseña, necesitaré mi {bold}frase de recuperación de 12 palabras{/bold} para recuperar mi cuenta. La guardaré en un lugar seguro.',
     ackWait: 'un momento…',
     passkeyBtn: 'abrir con passkey',
     passkeyFail: 'no se pudo abrir con passkey — puedes iniciar sesión con tu contraseña',
@@ -924,7 +924,9 @@ export default {
     heroSub:
       'cada capa es ciega por diseño — un oyente de red choca con TLS, el servidor con el cifrado, el servidor de medios con SFrame. Abajo está el camino real de un mensaje, desde escribirlo hasta leerlo.',
     jTitle: 'el viaje de un mensaje',
-    jHint: 'los pasos avanzan solos — o haz clic en los puntos para navegar',
+    pause: 'Pausar',
+    play: 'Reproducir',
+    jHint: 'Elige un paso para pausar la animación.',
     cardAlice: 'escribe y sella',
     cardServerName: 'correos',
     cardServer: 'transporta, no puede abrir',

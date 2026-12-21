@@ -44,6 +44,7 @@ export default function CommunityAvatar({
     return (
       <img
         src={src}
+        onError={() => setSrc(null)}
         alt={t('community.avatarAlt', { name })}
         width={size}
         height={size}
@@ -63,7 +64,7 @@ export default function CommunityAvatar({
       }}
       aria-hidden
     >
-      {name.slice(0, 2).toLocaleUpperCase('tr-TR')}
+      {Array.from(name).slice(0, 2).join('').toLocaleUpperCase('tr-TR')}
     </span>
   );
 }

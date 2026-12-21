@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 
 export interface Toast {
@@ -20,7 +20,7 @@ export const useToastStore = create<ToastState>((set) => ({
   push: (text, kind = 'info') => {
     const id = nextId++;
     set((s) => ({ toasts: [...s.toasts.slice(-4), { id, text, kind }] }));
-    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 4000);
+    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), kind === 'error' ? 8000 : 5000);
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));
@@ -32,32 +32,36 @@ export const toast = {
 };
 
 const STYLES: Record<Toast['kind'], string> = {
-  error: 'border-stamp-500/70 bg-stamp-100 text-stamp-400',
+  error: 'border-stamp-500/70 bg-stamp-100 text-red-200',
   info: 'border-brass-600/70 bg-night-850 text-paper-100',
-  success: 'border-lamp-600/70 bg-lamp-100 text-lamp-300',
+  success: 'border-verify-400/40 bg-night-850 text-verify-400',
 };
+
+const ICONS = { error: CircleAlert, info: Info, success: CircleCheck };
 
 export function ToastContainer(): React.JSX.Element {
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
   const { t } = useT();
   return (
-    <div className="pointer-events-none fixed right-4 top-12 z-[70] flex flex-col gap-2" role="status" aria-live="polite">
-      {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          className={`animate-seal-in pointer-events-auto flex items-center gap-2 rounded-md border px-3 py-2 text-sm shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)] ${STYLES[toast.kind]}`}
-        >
-          <span className="max-w-72">{toast.text}</span>
-          <button
-            onClick={() => dismiss(toast.id)}
-            aria-label={t('toast.close')}
-            className="rounded p-0.5 opacity-60 transition-opacity hover:opacity-100"
+    <div className="pointer-events-none fixed inset-x-3 top-16 z-[70] flex flex-col items-end gap-2 sm:left-auto sm:w-96">
+      {toasts.map((toast) => {
+        const Icon = ICONS[toast.kind];
+        return (
+          <div
+            key={toast.id}
+            className={`animate-seal-in pointer-events-auto flex w-full items-center gap-2.5 rounded-2xl border py-1.5 pr-1.5 pl-3.5 text-sm shadow-lg ${STYLES[toast.kind]}`}
           >
-            <X size={13} />
-          </button>
-        </div>
-      ))}
+            <Icon size={18} className="shrink-0" aria-hidden />
+            <span role={toast.kind === 'error' ? 'alert' : 'status'} className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              {toast.text}
+            </span>
+            <button type="button" onClick={() => dismiss(toast.id)} aria-label={t('toast.close')} className="ui-tool">
+              <X size={17} />
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

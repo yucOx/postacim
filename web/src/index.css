@@ -31,8 +31,8 @@
   --color-brass-400: #c9a45c;
 
   /* kağıt — text ink, warm not gray */
-  --color-paper-700: #6e6757;
-  --color-paper-500: #9c927d;
+  --color-paper-700: #9e9584;
+  --color-paper-500: #aba08c;
   --color-paper-400: #b5ab94;
   --color-paper-300: #cdc3ac;
   --color-paper-200: #d9cfb9;
@@ -42,7 +42,7 @@
   /* damga — reserved for official marks and danger */
   --color-stamp-600: #a33327;
   --color-stamp-500: #c24141;
-  --color-stamp-400: #d66a5a;
+  --color-stamp-400: #ed8274;
   --color-stamp-100: #3a1512;
 
   /* teyit — canlı durum yeşili: konuşma halkası, doğrulanmış yayıncı,
@@ -590,6 +590,7 @@ body {
   .group:not(:hover):not(:focus-within) > .message-tools[data-open=false] { opacity: 0; pointer-events: none; }
 }
 @media (hover: none), (pointer: coarse) {
+  .message-line { padding-right: 3rem; }
   .message-tools { flex-direction: row-reverse; right: 6px; }
   .message-tools[data-open=false] .message-shortcuts { display: none; }
   .message-tools[data-open=true] .message-more { background: var(--color-night-700); }

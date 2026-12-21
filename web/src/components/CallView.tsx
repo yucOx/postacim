@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { RoomContext } from '@livekit/components-react';
-import { Maximize2, MessageSquare, Minimize2, Phone } from 'lucide-react';
+import { MessageSquare, Phone } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 import { useAppStore } from '../state/appStore';
 import { useVoiceStore } from '../state/voiceStore';
@@ -33,13 +33,6 @@ export default function CallView({
   const recallCall = useVoiceStore((s) => s.recallCall);
   const dms = useAppStore((s) => s.dms);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isFullscreen, setIsFullscreen] = useState(Boolean(document.fullscreenElement));
-  useEffect(() => {
-    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
-
   const toggleFullscreen = async () => {
     try {
       if (document.fullscreenElement) {
@@ -85,44 +78,30 @@ export default function CallView({
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-night-950"
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="relative z-20 flex shrink-0 items-center gap-2.5 border-b border-night-700 bg-night-900/60 px-3 py-2 max-md:bg-night-900">
-        <span className="plate">{t('call.plate')}</span>
-        <span className="font-display text-base font-semibold uppercase tracking-[0.08em] text-paper-50">{peerNick}</span>
-        <span className="sealed-band">{status}</span>
+      <div className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-night-700 bg-night-900/60 px-3 py-2 max-md:bg-night-900">
+        <span className="plate hidden lg:inline">{t('call.plate')}</span>
+        <h1 title={peerNick} className="min-w-0 truncate font-display text-base font-semibold uppercase tracking-[0.08em] text-paper-50">{peerNick}</h1>
+        <span role="status" className="sealed-band max-w-[40%] truncate">{status}</span>
         <button
           type="button"
           onClick={onToggleChat}
-          className={`btn-ghost ml-auto !px-2 !py-1 ${showChat ? 'border-brass-600 bg-night-800 text-paper-50' : ''}`}
+          className={`btn-ghost ml-auto min-h-10 min-w-10 shrink-0 !px-2 ${showChat ? 'border-brass-600 bg-night-800 text-paper-50' : ''}`}
           title={showChat ? t('call.chatHide') : t('call.chatShow')}
           aria-label={showChat ? t('call.chatHide') : t('call.chatShow')}
           aria-pressed={showChat}
         >
-          <MessageSquare size={14} />
-          <span className="hidden sm:inline text-xs">{showChat ? t('call.chatHide') : t('call.chatShow')}</span>
-        </button>
-        <button
-          onClick={() => void toggleFullscreen()}
-          className="btn-ghost !px-2 !py-1"
-          title={isFullscreen ? t('call.fullscreenExit') : t('call.fullscreenEnter')}
-          aria-label={isFullscreen ? t('call.fullscreenExit') : t('call.fullscreenEnter')}
-        >
-          {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-        </button>
-        <button
-          onClick={() => setPip(true)}
-          className="btn-ghost !px-2 !py-1"
-          title={t('call.minimizeTitle')}
-          aria-label={t('call.minimizeAria')}
-        >
-          <Minimize2 size={14} />
-          {t('call.minimize')}
+          <MessageSquare size={18} />
+          <span className="hidden lg:inline text-xs">{showChat ? t('call.chatHide') : t('call.chatShow')}</span>
         </button>
       </div>
       {error && <div className="shrink-0 border-b border-stamp-500/50 bg-stamp-100 px-4 py-2 text-sm text-stamp-400">{error}</div>}
       {!room ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-paper-500">
           <PigeonMark size={30} className="text-brass-600" />
-          <p className="text-sm">{t('call.connecting')}</p>
+          <p role="status" className="text-sm">{callState.phase === 'ended' ? status : t('call.connecting')}</p>
+          <button type="button" className="btn-ghost min-h-10" onClick={() => void cancelCall()}>
+            {t(callState.phase === 'ended' ? 'call.close' : 'call.end')}
+          </button>
         </div>
       ) : (
         <RoomContext.Provider value={room}>
@@ -134,7 +113,7 @@ export default function CallView({
             <CallStage dockH={DOCK_H} />
           </div>
           {callState.phase === 'ended' ? (
-            <div className="absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-center gap-2 border-t border-night-700 bg-night-900/90 px-4 py-3 backdrop-blur-sm">
+            <div className={`absolute inset-x-0 bottom-0 z-20 flex ${showChat ? 'max-md:hidden' : ''} flex-wrap items-center justify-center gap-2 border-t border-night-700 bg-night-900/90 px-4 py-3 backdrop-blur-sm`}>
               <span className="text-xs text-paper-500">
                 {callState.note ?? t('call.statusEnded')}
               </span>
@@ -161,7 +140,7 @@ export default function CallView({
             // örtmesin (z-20 yarı saydam örtü tıklamayı yutuyordu). Mobilde
             // sohbet katmanı açıkken dock gizli (Discord mobile mantığı).
             <div className={`absolute inset-x-0 bottom-0 z-20 ${showChat ? 'max-md:hidden' : ''}`}>
-              <CallControls variant="call" onEnd={() => void cancelCall()} endLabel={t('call.end')} onMinimize={() => setPip(true)} />
+              <CallControls variant="call" onEnd={() => void cancelCall()} endLabel={t('call.end')} onFullscreen={toggleFullscreen} onMinimize={() => setPip(true)} />
             </div>
           )}
         </RoomContext.Provider>

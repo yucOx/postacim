@@ -24,7 +24,7 @@ export default function ReplyBar({
       </span>
       <button
         onClick={onCancel}
-        className="rounded p-0.5 text-paper-500 transition-colors hover:text-paper-100"
+        className="ui-tool"
         title={t('reply.cancel')}
         aria-label={t('reply.cancel')}
       >

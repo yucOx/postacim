@@ -299,7 +299,7 @@ export default function Composer({
           <span className="min-w-0 flex-1 truncate text-xs text-paper-300">{t('message.editing')}</span>
           <button
             onClick={cancelEdit}
-            className="rounded p-0.5 text-paper-500 transition-colors hover:text-paper-100"
+            className="ui-tool"
             title={t('message.cancelEdit')}
             aria-label={t('message.cancelEdit')}
           >
@@ -317,7 +317,7 @@ export default function Composer({
           </span>
           <button
             onClick={() => setStaged(null)}
-            className="rounded p-0.5 text-paper-500 transition-colors hover:text-paper-100"
+            className="ui-tool"
             title={t('composer.remove')}
             aria-label={t('composer.remove')}
           >
@@ -380,7 +380,7 @@ export default function Composer({
             <div
               role="listbox"
               aria-label={t('composer.mentionAria')}
-              className="animate-seal-in absolute bottom-full left-0 z-20 mb-1 w-64 max-w-full rounded-md border border-night-700 bg-night-950/95 p-1 shadow-lg"
+              className="animate-seal-in absolute bottom-full left-0 z-20 mb-1 w-64 max-h-[35dvh] max-w-full overflow-y-auto rounded-md border border-night-700 bg-night-950/95 p-1 shadow-lg"
             >
               {mentionList.map((m, i) => (
                 <button
@@ -422,7 +422,7 @@ export default function Composer({
             <Smile size={18} />
           </button>
           {emojiOpen && (
-            <EmojiPicker onPick={insertEmoji} className="animate-seal-in absolute bottom-full left-0 z-20 mb-2 max-w-full" />
+            <EmojiPicker onPick={insertEmoji} className="animate-seal-in absolute bottom-full right-0 z-20 mb-2 max-w-full" />
           )}
         </div>
         {channelId && !editing && (
@@ -439,7 +439,7 @@ export default function Composer({
               <Timer size={18} />
             </button>
             {ttlOpen && (
-              <div className="animate-seal-in absolute bottom-full left-0 z-20 mb-1 w-36 rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]">
+              <div className="animate-seal-in absolute bottom-full right-0 z-20 mb-1 w-36 rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]">
                 {ttlOption(TTL_OFF, 'ttl.off')}
                 {TTL_OPTIONS.map((o) => ttlOption(o.seconds, o.key))}
               </div>

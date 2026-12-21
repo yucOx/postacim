@@ -39,10 +39,12 @@ export default function CallControls({
   onEnd,
   endLabel,
   onMinimize,
+  onFullscreen,
 }: {
   variant: 'call' | 'room';
   onEnd: () => void;
   endLabel: string;
+  onFullscreen?: () => Promise<void>;
   onMinimize?: () => void;
 }) {
   const micOn = useVoiceStore((s) => s.micOn);
@@ -84,7 +86,7 @@ export default function CallControls({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const toggleFullscreen = async () => {
+  const toggleFullscreen = onFullscreen ?? (async () => {
     try {
       if (document.fullscreenElement) {
         await document.exitFullscreen();
@@ -94,7 +96,7 @@ export default function CallControls({
     } catch {
       // fullscreen denied or unsupported
     }
-  };
+  });
 
   // ekran paylaşımı öncesi detaylı yayın diyaloğu (Discord Go Live akışı):
   // kaynak ipucu + çözünürlük + fps + ses, sonra tarayıcıdan kaynak seçimi

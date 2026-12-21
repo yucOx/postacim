@@ -328,7 +328,7 @@ export default {
   auth: {
     tagline: 'pigeons fly by night — your message travels hidden, too',
     featureE2ee: 'messages and calls are end-to-end encrypted',
-    featureNoServer: 'the server can never see content — only sealed boxes',
+    featureNoServer: 'messages are encrypted on your device and stored encrypted on the server',
     featureNoRead: 'read receipts never leave your device',
     headerLogin: 'LOGIN',
     headerRegister: 'REGISTER',
@@ -347,7 +347,7 @@ export default {
     labelPhrase: 'recovery phrase (12 words)',
     nickPlaceholder: 'pigeon',
     passwordMismatch: 'passwords do not match',
-    ackLabel: 'If I lose my password, {bold}my account and all my history are unrecoverable{/bold} — I will save a recovery phrase for this.',
+    ackLabel: 'If I forget my password, I’ll need my {bold}12-word recovery phrase{/bold} to recover my account. I’ll keep it somewhere safe.',
     ackWait: 'take a moment…',
     passkeyBtn: 'unlock with passkey',
     passkeyFail: 'passkey could not open — you can log in with your password',
@@ -929,7 +929,9 @@ export default {
     heroSub:
       'every layer is blind by design — a network listener hits TLS, the server hits encryption, the media server hits SFrame. Below is the real path of a message, from typing to reading.',
     jTitle: 'a message\'s journey',
-    jHint: 'steps play automatically — or click the dots to browse',
+    pause: 'Pause',
+    play: 'Play',
+    jHint: 'Select a step to pause the walkthrough.',
     cardAlice: 'writes & seals',
     cardServerName: 'post office',
     cardServer: 'carries, can\'t open',

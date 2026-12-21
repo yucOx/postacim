@@ -57,7 +57,7 @@ export default function EmojiPicker({
       type="button"
       onClick={() => pick(emoji)}
       aria-label={emoji}
-      className="rounded p-0.5 text-lg leading-none transition-transform hover:scale-125 hover:bg-night-800"
+      className="min-h-8 rounded-lg p-0.5 text-lg leading-none transition-transform hover:scale-125 hover:bg-night-800"
     >
       {emoji}
     </button>
@@ -67,7 +67,7 @@ export default function EmojiPicker({
     <div
       role="dialog"
       aria-label={t('composer.emojiTitle')}
-      className={`flex w-72 flex-col gap-1.5 rounded-md border border-night-700 bg-night-950/95 p-2 shadow-lg ${className}`}
+      className={`flex max-h-[min(28rem,55dvh)] w-72 flex-col gap-1.5 overflow-y-auto overscroll-contain rounded-xl border border-night-700 bg-night-950/95 p-2 shadow-lg ${className}`}
     >
       <span className="plate px-0.5 text-brass-400">{t('composer.emojiTitle')}</span>
       <div className="flex gap-0.5">
@@ -81,7 +81,7 @@ export default function EmojiPicker({
               title={t(CAT_LABEL[c.id]!)}
               aria-label={t(CAT_LABEL[c.id]!)}
               aria-pressed={cat === c.id}
-              className={`flex-1 rounded p-1 transition-colors ${
+              className={`min-h-8 flex-1 rounded-lg p-1 transition-colors ${
                 cat === c.id ? 'bg-night-800 text-lamp-400' : 'text-paper-500 hover:bg-night-800 hover:text-paper-100'
               }`}
             >
@@ -90,7 +90,7 @@ export default function EmojiPicker({
           );
         })}
       </div>
-      <div className="grid max-h-72 grid-cols-8 gap-0.5 overflow-y-auto py-0.5">{emojis.map(cell)}</div>
+      <div className="grid max-h-72 min-h-20 grid-cols-8 gap-0.5 overflow-y-auto py-0.5">{emojis.map(cell)}</div>
       {recent.length > 0 && (
         // son kullanılanlar — altta sabit bölüm, kaydırma alanının dışında
         <div className="border-t border-night-700/60 pt-1.5">

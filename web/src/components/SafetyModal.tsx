@@ -20,6 +20,8 @@ export default function SafetyModal({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    setDigits(null);
+    setError(null);
     if (!publicKey) {
       setError(t('safety.noKey'));
       return;
@@ -28,7 +30,10 @@ export default function SafetyModal({
     void (async () => {
       try {
         const res = await fetch(`/api/users/${peerId}/pubkey`, { credentials: 'same-origin' });
-        if (!res.ok) throw new Error(t('safety.pubkeyFail'));
+        if (!res.ok) {
+          if (alive) setError(t('safety.pubkeyFail'));
+          return;
+        }
         const { public_key } = (await res.json()) as { public_key: string };
         const n = await safetyNumber(b64(publicKey), public_key);
         if (alive) setDigits(n);
@@ -43,18 +48,18 @@ export default function SafetyModal({
 
   return (
     <Modal title={t('safety.title')} onClose={onClose}>
-      <div className="flex w-80 flex-col gap-3">
-        <p className="text-[11px] text-paper-500">{t('safety.intro', { nick: peerNick })}</p>
+      <div className="flex w-full min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
+        <p className="text-sm leading-relaxed text-paper-300">{t('safety.intro', { nick: peerNick })}</p>
         {digits ? (
-          <div className="rounded border border-brass-700/40 bg-night-950/70 px-3 py-3 text-center font-mono text-xl font-semibold tracking-[0.12em] text-lamp-300">
+          <div role="status" dir="ltr" className="select-all rounded-xl border border-brass-700/40 bg-night-950 px-3 py-3 text-center font-mono text-lg leading-relaxed font-semibold tracking-[0.08em] text-lamp-300 [overflow-wrap:normal]">
             {digits}
           </div>
         ) : error ? (
-          <p className="text-sm text-stamp-400">{error}</p>
+          <p role="alert" className="text-sm text-red-300">{error}</p>
         ) : (
-          <p className="text-sm text-paper-500">{t('safety.loading')}</p>
+          <p role="status" className="text-sm text-paper-400">{t('safety.loading')}</p>
         )}
-        <p className="text-[11px] text-paper-500">
+        <p className="text-sm leading-relaxed text-paper-300">
           {t('safety.hint')}
         </p>
         <span className="sealed-band self-start">{t('safety.sealedBand')}</span>

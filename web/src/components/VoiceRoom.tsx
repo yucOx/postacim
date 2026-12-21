@@ -51,9 +51,9 @@ export default function VoiceRoom({ channelId, channelName }: { channelId: strin
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-3 border-b border-night-700 bg-night-900/40 px-4 py-2.5">
         <Volume2 size={17} className="text-brass-500" aria-hidden />
-        <span className="font-display text-lg font-semibold uppercase tracking-[0.08em] text-paper-50">
+        <h1 title={channelName} className="min-w-0 truncate font-display text-lg font-semibold uppercase tracking-[0.08em] text-paper-50">
           {channelName}
-        </span>
+        </h1>
         <span className="sealed-band">{t('call.roomE2EE')}</span>
       </div>
       {needsRekey && (
