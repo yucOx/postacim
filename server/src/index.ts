@@ -14,6 +14,7 @@ import {
   pruneSessions,
 } from './auth/sessions.js';
 import { authRoutes } from './routes/auth.js';
+import { profileRoutes } from './routes/profile.js';
 import { bootstrapRoutes } from './routes/bootstrap.js';
 import { communityRoutes } from './routes/communities.js';
 import { channelRoutes } from './routes/channels.js';
@@ -115,6 +116,7 @@ app.addHook('onRequest', async (req, reply) => {
 app.get('/api/health', async () => ({ ok: true }));
 
 await app.register(authRoutes, { prefix: '/api' });
+await app.register(profileRoutes, { prefix: '/api' });
 await app.register(noiseRoutes, { prefix: '/api' });
 await app.register(bootstrapRoutes, { prefix: '/api' });
 await app.register(communityRoutes, { prefix: '/api' });

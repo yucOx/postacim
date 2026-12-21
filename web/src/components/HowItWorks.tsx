@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowLeft, Pause, Play, Headphones, KeyRound, Lock, Mic, Server, User, UserCheck } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Phone, MessagesSquare, Pause, Play, Headphones, KeyRound, Lock, Mic, Server, User, UserCheck } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 import LocalePicker from './LocalePicker';
 import { PigeonMark, SealMark } from './Brand';
@@ -57,10 +57,10 @@ function FlowCard({
 }): React.ReactNode {
   return (
     <div
-      className={`relative z-[5] flex w-24 flex-col items-center gap-1.5 rounded-lg border p-3 text-center transition-all duration-500 sm:w-36 sm:p-4 ${
+      className={`relative z-[5] flex min-w-0 w-24 flex-col items-center gap-1.5 rounded-lg border p-1.5 text-center transition-all duration-500 sm:w-36 sm:p-4 ${
         on
           ? 'border-lamp-500/70 bg-night-800 shadow-[0_0_28px_-8px_rgba(244,191,84,0.35)]'
-          : 'border-night-700 bg-night-900 opacity-45'
+          : 'border-night-700 bg-night-900'
       }`}
     >
       <span className={on ? 'text-lamp-400' : 'text-paper-500'}>{icon}</span>
@@ -115,17 +115,28 @@ export default function HowItWorks({ onBack }: { onBack: () => void }): React.Re
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-3xl flex-col gap-12 px-4 py-10 sm:py-14">
+      <main className="mx-auto flex max-w-4xl flex-col gap-9 px-4 py-10 sm:py-10">
         {/* hero — postane vaadi */}
         <section className="flex flex-col items-center gap-4 text-center">
           <div className="animate-seal-in text-brass-400" aria-hidden>
-            <SealMark size={80} />
+            <SealMark size={62} />
           </div>
           <h1 className="max-w-xl font-display text-2xl font-bold uppercase leading-snug tracking-[0.05em] text-paper-50 sm:text-3xl">
             {t('how.hero')}
           </h1>
           <p className="max-w-lg text-sm leading-relaxed text-paper-400">{t('how.heroSub')}</p>
         </section>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          {([['start', KeyRound], ['chat', MessagesSquare], ['call', Phone]] as const).map(([key, Icon]) =>
+            <article key={key} className="rounded-2xl border border-night-700 bg-night-900 p-4">
+              <h2 className="mb-2 flex items-center gap-2 font-semibold text-paper-50">
+                <Icon size={18} className="text-lamp-400" />{t(`how.${key}Title`)}
+              </h2>
+              <p className="text-sm leading-relaxed text-paper-300">{t(`how.${key}Body`)}</p>
+            </article>
+          )}
+        </div>
 
         {/* 1 — mesajın yolculuğu: tel üzerinde kayan zarf */}
         <section className="flex flex-col gap-4">

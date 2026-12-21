@@ -743,3 +743,36 @@ body {
 @media (pointer: coarse) {
   .compose-text:placeholder-shown { height: 42px; }
 }
+
+:root[data-theme="amoled"] {
+  --color-night-950: #000;
+  --color-night-900: #050505;
+  --color-night-850: #0c0c0c;
+  --color-night-800: #141414;
+  --color-night-700: #262626;
+  --color-night-600: #373737;
+}
+:root[data-theme="ocean"] {
+  --color-night-950: #07151e;
+  --color-night-900: #0a1e2b;
+  --color-night-850: #0e2332;
+  --color-night-800: #122c3a;
+  --color-night-700: #1e3c4b;
+  --color-night-600: #305565;
+  --color-lamp-500: #54d3be;
+  --color-lamp-400: #75e1d4;
+  --color-lamp-300: #a1ede2;
+  --color-lamp-600: #389d95;
+  --color-lamp-100: #103c40;
+  --color-paper-50: #ecf8ff;
+  --color-paper-100: #d7effa;
+  --color-paper-300: #bbd4df;
+  --color-paper-400: #a4c0cf;
+  --color-paper-500: #93afbd;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-tool, .call-key, .btn-lamp, .btn-ghost { transition: background-color .15s, border-color .15s, scale .12s; }
+  :is(.ui-tool,.call-key,.btn-lamp,.btn-ghost):active:not(:disabled) { scale: .96; }
+  .message-line button[aria-pressed=true] { animation: reaction-pop .18s ease-out; }
+  @keyframes reaction-pop { 50% { scale: 1.07; } }
+}

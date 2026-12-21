@@ -1,3 +1,4 @@
+import { ProfileDetails } from './ProfileDetails';
 import { useState } from 'react';
 import { Ban, Crown, Flag, Key, MessageCircle, Star, UserPlus, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
@@ -94,6 +95,7 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
     <>
       <Modal title={t('userCard.title')} onClose={onClose}>
         <div className="mb-3 flex flex-col items-center gap-1.5 rounded-2xl border border-night-700 bg-night-800 p-4">
+          {!isBlocked && <ProfileDetails key={userId} id={userId} />}
           <Avatar userId={userId} label={nick} size={64} className="!border-2" />
           <span className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-1.5 text-lg font-semibold text-paper-50 [overflow-wrap:anywhere]">
             {nick}

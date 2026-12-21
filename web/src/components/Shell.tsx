@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RoomContext, AudioTrack, useTracks } from '@livekit/components-react';
 import type { TrackReference } from '@livekit/components-react';
 import { Track } from 'livekit-client';
-import { Bell, LogOut, Menu, Users, X, Settings as SettingsIcon } from 'lucide-react';
+import { Bell, LogOut, Menu, Search, Users, X, Settings as SettingsIcon } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
 import { wsConnect, wsDisconnect, onWsStatus, lastCloseInfo, type WsStatus } from '../ws/socket';
@@ -34,6 +34,9 @@ import { useTypingStore } from '../state/typingStore';
 import { useUnreadStore, unreadCount } from '../state/unreadStore';
 import { useSettingsStore } from '../state/settingsStore';
 import { useT } from '../i18n/I18nProvider';
+import QuickSwitcher from './QuickSwitcher';
+import { quickSwitchCopy } from '../i18n/quickSwitch';
+import { useI18nStore } from '../i18n/store';
 import { hasOpenModal } from './Modal';
 import { useVoiceStore } from '../state/voiceStore';
 import { useSecurityStore } from '../state/securityStore';
@@ -74,7 +77,7 @@ function GlobalCallAudio(): React.ReactNode {
             <AudioTrack
               key={id}
               trackRef={t}
-              volume={muted ? 0 : (userVolumes[id] ?? volume)}
+              volume={muted ? 0 : volume * (userVolumes[id] ?? 1)}
               muted={muted}
             />
           );
@@ -141,9 +144,35 @@ export default function Shell() {
   const [profileModal, setProfileModal] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
   const [deviceOffer, setDeviceOffer] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const switchLabel = quickSwitchCopy[useI18nStore((s) => s.locale)].title;
   const [drawer, setDrawer] = useState<'nav' | 'members' | null>(null);
   const navOpen = drawer === 'nav';
   const closeNav = () => setDrawer(null);
+  const openSwitcher = () => {
+    setDrawer(null);
+    setSwitching(true);
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
+      if (event.defaultPrevented || event.isComposing || hasOpenModal() || document.querySelector('[data-incoming-call]')) return;
+      event.preventDefault();
+      if (!event.repeat) openSwitcher();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const switchButton = (
+    <button type="button" onClick={openSwitcher} aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k"
+      className="flex min-h-9 min-w-0 items-center gap-2 rounded-xl border border-night-600 bg-night-950 px-3 text-sm text-paper-300 hover:border-brass-500 hover:text-paper-50">
+      <Search size={15} className="shrink-0" />
+      <span className="truncate">{switchLabel}</span>
+      <kbd className="ml-2 hidden rounded-md bg-night-700 px-1.5 py-0.5 text-[11px] text-paper-300 sm:block">
+        {/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}
+      </kbd>
+    </button>
+  );
   // mobil drawer: açılınca panele odak, Tab panelde kalır, Escape kapatır —
   // modal/gelen arama katmanları üstteyse drawer Escape'i yutamaz (Modal deseni)
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -351,6 +380,7 @@ export default function Shell() {
             </span>
           )}
         </div>
+        <div className="hidden min-w-0 sm:flex">{switchButton}</div>
         <div className="flex shrink-0 items-center gap-0.5 text-sm sm:gap-1">
           {view === 'community' && (
             <button type="button" className="ui-tool xl:hidden" onClick={() => setDrawer('members')}
@@ -488,7 +518,19 @@ export default function Shell() {
         ) : (
           <main className="flex min-w-0 flex-1 flex-col">
             {!loaded ? (
-              <div className="flex flex-1 items-center justify-center text-paper-500">{t('shell.loading')}</div>
+              <div role="status" className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden p-4 motion-safe:animate-pulse">
+                <span className="sr-only">{t('shell.loading')}</span>
+                <div aria-hidden className="h-6 w-36 shrink-0 rounded-lg bg-night-700" />
+                {[75, 40, 58, 84].map((width) => (
+                  <div key={width} aria-hidden className="flex shrink-0 gap-3">
+                    <div className="size-9 rounded-xl bg-night-700" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3 w-24 rounded bg-night-700" />
+                      <div className="h-4 rounded bg-night-800" style={{ width: `${width}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : channel ? (
               channel.type === 'text' ? (
                 // key: kanal değişince taslak/reply/scroll state'i taşımasın
@@ -524,7 +566,7 @@ export default function Shell() {
             className={`absolute inset-y-0 flex max-w-[calc(100vw-12px)] flex-col animate-seal-in bg-night-900 shadow-2xl outline-none ${navOpen ? 'left-0' : 'right-0'}`}
           >
             <div className="flex items-center justify-between border-b border-night-700 px-3 py-1">
-              <span className="font-semibold">{t(navOpen ? 'shell.brand' : 'dmHome.members')}</span>
+              {navOpen ? switchButton : <span className="font-semibold">{t('dmHome.members')}</span>}
               <button className="ui-tool" onClick={closeNav} aria-label={t('call.close')}><X size={19} /></button>
             </div>
             <div className="flex min-h-0 flex-1">
@@ -537,6 +579,7 @@ export default function Shell() {
         </div>
       )}
 
+      {switching && <QuickSwitcher onClose={() => setSwitching(false)} />}
       {profileModal && <ProfileModal onClose={() => setProfileModal(false)} />}
       {confirmLogout && (
         <ConfirmDialog

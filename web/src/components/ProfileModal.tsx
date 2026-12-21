@@ -1,3 +1,4 @@
+import { ProfileDetails } from './ProfileDetails';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { useAuthStore } from '../state/authStore';
@@ -205,6 +206,7 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
           {t('profile.pasteHint')}
         </p>
 
+        <ProfileDetails key={user.id} id={user.id} edit />
         {keylogStamp && (
           <div className="rounded-xl border border-night-600 bg-night-950/70 px-3 py-2">
             <p className="font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-paper-500">

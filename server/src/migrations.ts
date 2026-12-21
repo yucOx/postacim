@@ -450,4 +450,14 @@ CREATE TABLE reports(
 CREATE INDEX IF NOT EXISTS idx_attachments_sender ON attachments(sender_id);
 CREATE INDEX IF NOT EXISTS idx_attachments_created ON attachments(created_at);
 `,
+  // v24 — optional profile metadata shared with friends and community peers.
+  `
+CREATE TABLE profiles(
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  banner TEXT NOT NULL,
+  bio TEXT NOT NULL,
+  status TEXT NOT NULL,
+  activity TEXT NOT NULL
+);
+`,
 ];

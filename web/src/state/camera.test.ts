@@ -78,10 +78,24 @@ it('keeps audio and listed cameras when permission probing fails', async () => {
     return [{ deviceId: kind, label: kind }] as MediaDeviceInfo[];
   });
   try {
-    await useMediaStore.getState().loadDevices();
+    await useMediaStore.getState().loadDevices(true);
+    expect(list).toHaveBeenCalledWith('videoinput', true);
+    expect(list).toHaveBeenCalledWith('videoinput', false);
     const { audioinput, videoinput } = useMediaStore.getState().devices;
     expect(audioinput[0].deviceId).toBe('audioinput');
     expect(videoinput[0].deviceId).toBe('videoinput');
+  } finally {
+    list.mockRestore();
+  }
+});
+
+it('lists devices without prompting for permissions by default', async () => {
+  const list = vi.spyOn(Room, 'getLocalDevices').mockResolvedValue([]);
+  try {
+    await useMediaStore.getState().loadDevices();
+    expect(list).toHaveBeenCalledWith('audioinput', false);
+    expect(list).toHaveBeenCalledWith('videoinput', false);
+    expect(list.mock.calls.every(([, request]) => request === false)).toBe(true);
   } finally {
     list.mockRestore();
   }

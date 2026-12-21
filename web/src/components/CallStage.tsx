@@ -3,7 +3,7 @@ import { ParticipantTile, useParticipants, useTracks, useIsMuted, VideoTrack } f
 import { Track } from 'livekit-client';
 import type { Participant } from 'livekit-client';
 import type { TrackReference } from '@livekit/components-react';
-import { Eye, Maximize2, MicOff, PictureInPicture2, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
+import { Ellipsis, Eye, Maximize2, MicOff, PictureInPicture2, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { nickFor } from '../lib/nick';
 import { useT } from '../i18n/I18nProvider';
 import { useVoiceStore } from '../state/voiceStore';
@@ -16,6 +16,7 @@ import ParticipantMenu from './ParticipantMenu';
 import StreamWatchers from './StreamWatchers';
 import { hasOpenModal } from './Modal';
 import { audibleShareIds } from '../lib/callAudio';
+import './SpeakingTile.css';
 import { GRID_GAP, tileGrid } from '../lib/tileGrid';
 
 function MuteBadgeInner({ participant }: { participant: Participant }): React.ReactNode {
@@ -200,7 +201,11 @@ function SpeakingTile({
   title,
   style,
 }: SpeakingTileProps): React.ReactNode {
+  const { t } = useT();
   const isSpeaking = useSafeIsSpeaking(participant);
+  const menuLabel = participant
+    ? `${nickFor(participant.identity)} · ${t(participant.isLocal ? 'call.controls' : 'ctx.userVolume')}`
+    : '';
   // kart çerçevesi yok (Discord: video doğrudan koyu zeminde durur); konuşma
   // ve odak geri bildirimi yalnız ince bir ring olarak çizilir — VideoFit
   // matematiğiyle görüntünün dikdörtgenine oturur. ring-inset şart: dışa çizilen
@@ -220,6 +225,23 @@ function SpeakingTile({
       className={`[container-type:size] transition-all duration-150 ${aspect === undefined ? ring : ''} ${className}`}
     >
       {children}
+      {participant && onContextMenu && !isScreen && (
+        <button
+          type="button"
+          className="participant-options absolute top-1.5 left-1.5 z-20 grid size-9 place-items-center rounded-xl bg-night-950/85 text-paper-100 transition-colors hover:bg-night-700"
+          aria-haspopup="dialog"
+          aria-label={menuLabel}
+          title={menuLabel}
+          onClick={onContextMenu}
+        >
+          <Ellipsis size={18} />
+        </button>
+      )}
+      {!isScreen && isSpeaking && (
+        <span aria-hidden className="speaking-level pointer-events-none absolute top-2 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center gap-0.5 rounded-full bg-night-950/90 px-2 text-verify-400">
+          <i /><i /><i />
+        </span>
+      )}
       {ring &&
         (aspect === undefined ? null : (
           // ring yalnız görüntünün çevresinde — tıklamaları geçirir
@@ -522,9 +544,11 @@ export default function CallStage({
   const openCtx = (identity: string, nick: string, hasShare: boolean) => (e: React.MouseEvent): void => {
     e.preventDefault();
     e.stopPropagation();
+    const anchor = e.currentTarget.getBoundingClientRect();
+    const keyboard = e.clientX === 0 && e.clientY === 0;
     setCtxTarget({
-      x: e.clientX,
-      y: e.clientY,
+      x: keyboard ? anchor.left : e.clientX,
+      y: keyboard ? anchor.bottom : e.clientY,
       identity,
       nick,
       hasShare,
@@ -1040,7 +1064,7 @@ export default function CallStage({
         style={{
           background: `linear-gradient(to right, var(--color-lamp-400) ${shareMuted ? 0 : Math.round(shareVolume * 100)}%, var(--color-night-700) ${shareMuted ? 0 : Math.round(shareVolume * 100)}%)`,
         }}
-        className="vol-range w-24"
+        className="vol-range w-24 border-y-8 border-transparent bg-clip-padding [box-sizing:content-box]"
         aria-label={t('stream.volLabel')}
       />
     </div>

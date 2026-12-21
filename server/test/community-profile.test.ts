@@ -119,3 +119,17 @@ describe('friend request by user_id', () => {
     expect((await outsider.call('POST', '/friends/requests', { user_id: '11111111-1111-1111-1111-111111111111' })).status).toBe(404);
   });
 });
+
+describe('optional member profile', () => {
+  it('shares profile details with peers and saves trimmed fields', async () => {
+    const body = { banner: 'ocean', status: 'Away', bio: '  Hi ', activity: 'Reading' };
+    expect((await owner.call('PATCH', '/users/me/profile', body)).status).toBe(204);
+    const path = `/users/${owner.userId}/profile`;
+    expect(await (await owner.call('GET', path)).json()).toEqual({ ...body, bio: 'Hi' });
+    expect(await (await member.call('GET', path)).json()).toEqual({ ...body, bio: 'Hi' });
+    expect((await outsider.call('GET', path)).status).toBe(204);
+    expect((await owner.call('PATCH', '/users/me/profile', { ...body, bio: 'x'.repeat(181) })).status).toBe(400);
+    expect((await member.call('POST', `/users/${owner.userId}/block`, {})).status).toBe(204);
+    expect((await member.call('GET', path)).status).toBe(204);
+  });
+});

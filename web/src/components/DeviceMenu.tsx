@@ -4,6 +4,7 @@ import { useMediaStore, speakerSupported, type DeviceKind } from '../state/media
 import { useVoiceStore } from '../state/voiceStore';
 import { useT } from '../i18n/I18nProvider';
 import Modal from './Modal';
+import DevicePreview from './DevicePreview';
 
 const ICONS: Record<DeviceKind, typeof Mic> = {
   audioinput: Mic,
@@ -47,6 +48,7 @@ export default function DeviceMenu(): React.ReactNode {
 
   return (
     <div className="flex flex-col gap-2.5">
+      <DevicePreview key={JSON.stringify([selected.cam, selected.mic])} />
       {(['audioinput', 'videoinput', ...(speakerSupported() ? (['audiooutput'] as const) : [])] as DeviceKind[]).map(
         (k) => {
           const Icon = ICONS[k];
@@ -64,7 +66,7 @@ export default function DeviceMenu(): React.ReactNode {
                   {permissionDenied ? t('devices.denied') : t('devices.empty')}
                 </p>
               ) : (
-                rows.map((d) => {
+                rows.map((d, i) => {
                   const isDefault = d.deviceId === defaultId;
                   const isSelected = d.deviceId === (activeId || defaultId);
                   return (
@@ -82,7 +84,7 @@ export default function DeviceMenu(): React.ReactNode {
                       }`}
                     >
                       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                        {d.label}
+                        {d.label || `${t(TITLES[k])} ${i + 1}`}
                         {isDefault && (
                           <span className="ml-1.5 text-[10px] text-paper-500">({t('devices.systemDefault')})</span>
                         )}

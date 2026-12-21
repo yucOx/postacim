@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import ChatImage from './ChatImage';
+import MessageContextMenu, { type MenuAnchor } from './MessageContextMenu';
+import { useEffect, useState } from 'react';
 import type { DisplayMessage } from '../state/chatStore';
 import { useChatStore } from '../state/chatStore';
 import { formatDay, formatBytes, formatTime, nickColor, sameDay } from '../lib/format';
@@ -82,13 +84,7 @@ function FileAttachment({ scope, meta, keyB64, sentAt }: { scope: MsgScope; meta
   if (isImage && !failed && !expired && !agedOut) {
     if (url) {
       return (
-        <a href={url} target="_blank" rel="noopener noreferrer" className="block w-fit" title={meta.name}>
-          <img
-            src={url}
-            alt={meta.name}
-            className="max-h-80 cursor-zoom-in rounded border border-night-700"
-          />
-        </a>
+        <ChatImage src={url} name={meta.name} />
       );
     }
     return (
@@ -179,41 +175,23 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
   const own = amSender(m);
   const myNick = useAuthStore((s) => s.user?.nick);
   const [userCard, setUserCard] = useState(false);
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // sağ tık menüsü: dış tık, ESC, kaydırma ile kapanır — kullanım sırasında
-  // imleç satırdan çıksa bile açık kalır
-  useEffect(() => {
-    if (!ctxMenu) return;
-    const onDown = (e: PointerEvent): void => {
-      if (!menuRef.current?.contains(e.target as Node)) setCtxMenu(null);
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setCtxMenu(null);
-    };
-    const onScroll = (e: Event): void => { if (!menuRef.current?.contains(e.target as Node)) setCtxMenu(null); };
-    document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('scroll', onScroll, true);
-    return () => {
-      document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('scroll', onScroll, true);
-    };
-  }, [ctxMenu]);
-
-  // sağ tık: tarayıcı menüsü yerine mesaj menüsü — UserCard/modal içindeyse
-  // karışmayalım (kendi native menüsü kalsın)
-  const openMenu = (e: React.MouseEvent): void => {
-    if ((e.target as HTMLElement).closest('[role="dialog"]')) return;
-    e.preventDefault();
-    setCtxMenu({ x: e.clientX, y: e.clientY });
+  const [ctxMenu, setCtxMenu] = useState<MenuAnchor | null>(null);
+  const openMenu = (event: React.MouseEvent): void => {
+    const target = event.target as HTMLElement;
+    // Keep browser link, selected text and input actions available.
+    if (target.closest('[role="dialog"], a, input, textarea') || target.ownerDocument.getSelection()?.toString()) return;
+    event.preventDefault();
+    const origin = target.closest<HTMLElement>('button') ?? event.currentTarget as HTMLElement;
+    const rect = origin.getBoundingClientRect();
+    const keyboard = !event.clientX && !event.clientY;
+    setCtxMenu({ x: keyboard ? rect.left : event.clientX, y: keyboard ? rect.bottom : event.clientY, origin });
   };
 
   const item = (label: string, icon: React.ReactNode, danger: boolean, fn: () => void): React.ReactNode => (
     <button
       type="button"
+      role="menuitem"
+      tabIndex={-1}
       onClick={() => {
         setCtxMenu(null);
         fn();
@@ -232,7 +210,15 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
   const file = readable && m.body!.startsWith(FILE_MARKER) ? parseFileBody(m.body!) : null;
 
   return (
-    <div className={`message-line group flex gap-3 px-4 ${grouped ? 'py-0.5' : 'pt-3 pb-0.5'}`} onContextMenu={openMenu}>
+    <div className={`message-line group flex gap-3 px-4 ${grouped ? 'py-0.5' : 'pt-3 pb-0.5'}`} tabIndex={-1} onContextMenu={openMenu}
+      onKeyDown={(event) => {
+        if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
+        const origin = event.target as HTMLElement;
+        if (origin.closest('[role="dialog"], [role="menu"], a, input, textarea')) return;
+        event.preventDefault();
+        const rect = origin.getBoundingClientRect();
+        setCtxMenu({ x: rect.left, y: rect.bottom, origin });
+      }}>
       <div className="w-9 shrink-0">
         {!grouped && (
           <button
@@ -319,28 +305,21 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
         )}
       </div>
       {ctxMenu && (
-        <div
-          ref={menuRef}
-          className="animate-seal-in fixed z-50 max-h-[calc(100dvh-24px)] w-52 overflow-y-auto rounded-xl border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]"
-          style={{
-            left: Math.min(ctxMenu.x, (window.innerWidth ?? 0) - 224),
-            top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 306)),
-          }}
-          onClick={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          {onReply && item(t('message.ctxReply'), <Reply size={13} />, false, onReply)}
+        <MessageContextMenu anchor={ctxMenu} onClose={() => setCtxMenu(null)}>
+          {onReply && item(t('message.ctxReply'), <Reply size={16} />, false, onReply)}
           {onReact && readable && (
-            <div className="flex gap-0.5 rounded px-2 py-1">
+            <div role="group" aria-label={t('delete.react')} className="grid grid-cols-6 gap-0.5 rounded-xl bg-night-800 p-1">
               {QUICK_EMOJIS.map((emoji) => (
                 <button
                   key={emoji}
+                  role="menuitem"
+                  tabIndex={-1}
                   type="button"
                   onClick={() => {
                     setCtxMenu(null);
                     onReact(emoji);
                   }}
-                  className="rounded p-0.5 text-sm transition-transform hover:scale-125"
+                  className="min-h-9 rounded-lg text-base hover:bg-night-600"
                   aria-label={t('message.reactAria', { emoji })}
                 >
                   {emoji}
@@ -349,19 +328,19 @@ export default function MessageRow({ m, prev, replyBody, onToggleReaction, onRep
             </div>
           )}
           {readable && !file &&
-            item(t('message.ctxCopy'), <Copy size={13} />, false, () => {
+            item(t('message.ctxCopy'), <Copy size={16} />, false, async () => {
               try {
-                void navigator.clipboard.writeText(m.body!);
+                await navigator.clipboard.writeText(m.body!);
                 toast.success(t('message.copied'));
               } catch {
-                // http (localhost dışı) gibi güvenli olmayan bağlamda yok
+                toast.error(t('common.failed'));
               }
             })}
-          {onEdit && own && readable && !file && item(t('message.edit'), <Pencil size={13} />, false, onEdit)}
+          {onEdit && own && readable && !file && item(t('message.edit'), <Pencil size={16} />, false, onEdit)}
           <div className="my-1 h-px bg-night-700" aria-hidden />
-          {onDeleteForMe && item(t('message.ctxDeleteForMe'), <EyeOff size={13} />, true, onDeleteForMe)}
-          {canDeleteAll && onDeleteAll && item(t('message.ctxDeleteAll'), <Trash2 size={13} />, true, onDeleteAll)}
-        </div>
+          {onDeleteForMe && item(t('message.ctxDeleteForMe'), <EyeOff size={16} />, true, onDeleteForMe)}
+          {canDeleteAll && onDeleteAll && item(t('message.ctxDeleteAll'), <Trash2 size={16} />, true, onDeleteAll)}
+        </MessageContextMenu>
       )}
       {userCard && <UserCard userId={m.senderId} nick={m.nick} onClose={() => setUserCard(false)} />}
     </div>

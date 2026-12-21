@@ -1,3 +1,4 @@
+import ThemePicker from './ThemePicker';
 import { useEffect, useId, useState } from 'react';
 import {
   Ban,
@@ -148,6 +149,7 @@ function AccountTab(): React.ReactNode {
           {t('settings.account.profileBtn')}
         </button>
       </div>
+      <ThemePicker />
       <div className="rounded-xl border border-night-700 bg-night-850 p-3 text-sm">
         <div className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
           {t('presence.title')}

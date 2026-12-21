@@ -55,7 +55,7 @@ interface MediaState {
   selected: Persisted;
   /** izin isteyen ilk sayımda listeler boş gelir; bu bayrak UI'a "erişilemiyor" */
   permissionDenied: boolean;
-  loadDevices: () => Promise<void>;
+  loadDevices: (requestPermissions?: boolean) => Promise<void>;
   select: (kind: DeviceKind, deviceId: string) => void;
   activeId: (kind: DeviceKind) => string;
 }
@@ -65,19 +65,19 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   selected: load(),
   permissionDenied: false,
 
-  loadDevices: async () => {
+  loadDevices: async (requestPermissions = false) => {
     const kinds: DeviceKind[] = ['audioinput', 'videoinput'];
     if (speakerSupported()) kinds.push('audiooutput');
     const devices: MediaState['devices'] = { audioinput: [], videoinput: [], audiooutput: [] };
     let permissionDenied = false;
     for (const kind of kinds) {
       // A busy default camera must not hide other cameras or audio devices.
-      const list = await Room.getLocalDevices(kind, true).catch(() => {
+      const list = await Room.getLocalDevices(kind, requestPermissions).catch(() => {
         permissionDenied = true;
         return Room.getLocalDevices(kind, false).catch(() => []);
       });
       devices[kind] = list.filter(d => d.deviceId).map(d => ({
-        deviceId: d.deviceId, label: d.label || d.deviceId, kind,
+        deviceId: d.deviceId, label: d.label, kind,
       }));
     }
     set({ devices, permissionDenied });

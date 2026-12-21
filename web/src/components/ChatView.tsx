@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
 import { useChatStore, type DisplayMessage, amSender } from '../state/chatStore';
 import { useHiddenStore, NO_HIDDEN } from '../state/hiddenStore';
-import { useUnreadStore } from '../state/unreadStore';
+import { useChatScroll } from './ChatScroll';
 import { formatDay, sameDay } from '../lib/format';
 import { wsSend } from '../ws/socket';
 import { AlertTriangle, Hash, KeyRound, Lock, Search, ShieldCheck } from 'lucide-react';
@@ -81,10 +81,6 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   // düzenleme hedefi — ham plaintext Composer'a preload edilir; iki mod
   // birbirini dışlar (yanıt açarken düzenleme bırakılır, tersi de öyle)
   const [editing, setEditing] = useState<{ id: number; body: string } | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const stickToBottom = useRef(true);
-
   useEffect(() => {
     void loadHistory(channelId);
   }, [channelId, loadHistory]);
@@ -103,13 +99,6 @@ export default function ChatView({ channelId, channelName }: { channelId: string
     );
   }, [community, publicKeys]);
 
-  // active channel is read as messages arrive
-  const markRead = useUnreadStore((s) => s.markRead);
-  const lastId = messages.length ? messages[messages.length - 1]!.id : 0;
-  useEffect(() => {
-    if (lastId) markRead(channelId, lastId);
-  }, [channelId, lastId, markRead]);
-
   // "benim için sil" — locally hidden rows never render
   const hiddenIds = useHiddenStore((s) => s.hidden[channelId] ?? NO_HIDDEN);
   const hideForMe = useHiddenStore((s) => s.hideForMe);
@@ -120,28 +109,13 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   // kaybolan mesajlar: süresi dolan satırlar tombstone'a döner — 30 sn'lik
   // tick yalnız listede TTL'li mesaj varken kurulur
   const tickNow = useExpiryTick(visible.some((m) => m.expiresAt != null));
-
-  // keep pinned to bottom while the user is at the bottom; preserve position otherwise
-  useEffect(() => {
-    if (stickToBottom.current) bottomRef.current?.scrollIntoView();
-  }, [visible.length]);
-
-  // unread divider anchor: the read marker frozen at entry — messages that
-  // arrive while you're looking land above/below it, the line never moves
-  const [entryRead, setEntryRead] = useState(() => useUnreadStore.getState().readMap[channelId] ?? 0);
-  useEffect(() => {
-    setEntryRead(useUnreadStore.getState().readMap[channelId] ?? 0);
-  }, [channelId]);
+  const { scrollRef, onScroll, entryRead, jumpButton } = useChatScroll(
+    channelId, messages.at(-1)?.id ?? 0, visible, myId, tickNow,
+  );
   const dividerId = useMemo(
     () => visible.find((m) => m.id > entryRead)?.id ?? null,
     [visible, entryRead],
   );
-
-  const onScroll = (): void => {
-    const el = scrollRef.current;
-    if (!el) return;
-    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -197,7 +171,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           )}
         </div>
       )}
-      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto py-2">
+      <div data-conversation ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto py-2">
         {hasMore && (
           <div className="flex justify-center py-2">
             <button
@@ -305,11 +279,12 @@ export default function ChatView({ channelId, channelName }: { channelId: string
             );
           })
         )}
-        <div ref={bottomRef} />
       </div>
+      {jumpButton}
       {reply && <ReplyBar nick={reply.nick} body={reply.body} onCancel={() => setReply(null)} />}
       <TypingLine channelId={channelId} />
       <Composer
+        scope="channel"
         channelId={channelId}
         mentionMembers={mentionMembers}
         send={(body) => {

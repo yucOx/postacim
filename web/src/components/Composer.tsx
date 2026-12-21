@@ -11,6 +11,13 @@ import { TTL_OFF, useTtlStore } from '../state/ttlStore';
 import EmojiPicker from './EmojiPicker';
 import Avatar from './Avatar';
 import { toast } from './Toast';
+import { useAuthStore } from '../state/authStore';
+import { clearDrafts, draftKey, sendDraft, updateDraft, useDrafts } from '../state/drafts';
+
+const stopDraftCleanup = useAuthStore.subscribe((next, prev) => {
+  if (next.user?.id !== prev.user?.id || (prev.status === 'authed' && next.status !== 'authed')) clearDrafts();
+});
+if (import.meta.hot) import.meta.hot.dispose(stopDraftCleanup);
 
 export default function Composer({
   send,
@@ -20,6 +27,7 @@ export default function Composer({
   disabled = false,
   onTyping,
   channelId,
+  scope,
   editing = null,
   edit,
   onCancelEdit,
@@ -33,8 +41,9 @@ export default function Composer({
   disabled?: boolean;
   /** fired (throttled) while the user types — typing indicator relay */
   onTyping?: () => void;
-  /** kanal/DM id — verilirse kaybolan-mesaj TTL seçici gösterilir */
-  channelId?: string;
+  /** Conversation identifier for in-memory drafts and the TTL selector. */
+  channelId: string;
+  scope: 'channel' | 'dm';
   /** düzenleme hedefi — doluyken Composer edit modundadır (ham plaintext preload) */
   editing?: { id: number; body: string } | null;
   /** edit modunda Enter/gönder çağırır; başarıda parent editing'i temizler */
@@ -45,7 +54,15 @@ export default function Composer({
   mentionMembers?: { id: string; nick: string }[];
 }) {
   const { t } = useT();
-  const [text, setText] = useState('');
+  const userId = useAuthStore((s) => s.user?.id);
+  const key = draftKey(userId ?? '', scope, channelId);
+  const draft = useDrafts((s) => s.entries.get(key));
+  const [editedText, setEditedText] = useState('');
+  const text = editing ? editedText : draft?.text ?? '';
+  const setText = (value: string) => {
+    if (editing) setEditedText(value);
+    else if (userId) updateDraft(key, value);
+  };
   const [error, setError] = useState<string | null>(null);
   // aşamadaki dosya: seçilince çip basılır, gönder tuşu sendFile'a gider
   const [staged, setStaged] = useState<{ name: string; mime: string; bytes: Uint8Array } | null>(null);
@@ -127,8 +144,8 @@ export default function Composer({
   // edit modu: hedef değişince mevcut gövde preload edilir, odak + imleç sona
   const editId = editing?.id ?? 0;
   useEffect(() => {
+    setEditedText(editing?.body ?? '');
     if (!editing) return;
-    setText(editing.body);
     setMention(null); // preload edilen gövdede eski öneri açık kalmasın
     requestAnimationFrame(() => {
       const el = areaRef.current;
@@ -141,7 +158,7 @@ export default function Composer({
   }, [editId]);
 
   const cancelEdit = (): void => {
-    setText('');
+    setMention(null);
     onCancelEdit?.();
   };
 
@@ -215,7 +232,7 @@ export default function Composer({
 
   const submit = async (): Promise<void> => {
     const body = text.trim();
-    if ((!body && !staged) || sending || disabled) return;
+    if ((!body && (editing || !staged)) || sending || draft?.sending || disabled) return;
     setError(null);
     // ekli gönderim: dosya sendFile'a gider; yazılı metin kutuda kalır (ek
     // gönderildikten sonra ayrı gönderilebilir). Hata düşerse ek aşamada kalır.
@@ -230,12 +247,11 @@ export default function Composer({
       return;
     }
     try {
-      setText('');
+      setMention(null);
       if (editing) await edit?.(body);
-      else await send(body);
+      else await sendDraft(key, send);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('composer.sendError'));
-      setText(body);
     }
   };
 
@@ -355,6 +371,7 @@ export default function Composer({
         <div className="min-w-0 flex-1">
           <textarea
             ref={areaRef}
+            autoComplete="off"
             value={text}
             onChange={(e) => {
               setText(e.target.value);
@@ -458,7 +475,7 @@ export default function Composer({
         )}
         <button
           onClick={() => void submit()}
-          disabled={disabled || sending || (!text.trim() && !staged)}
+          disabled={disabled || sending || !!draft?.sending || (!text.trim() && (!!editing || !staged))}
           aria-label={editing ? t('message.edit') : t('composer.send')}
           title={editing ? t('message.edit') : t('composer.sendTitle')}
           className="btn-lamp compose-send"

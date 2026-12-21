@@ -25,7 +25,6 @@ export default function ParticipantMenu({
   onClose: () => void;
 }): React.ReactNode {
   const { t } = useT();
-  const volume = useVoiceStore((s) => s.volume);
   const userVolumes = useVoiceStore((s) => s.userVolumes);
   const userMuted = useVoiceStore((s) => s.userMuted);
   const setUserVolume = useVoiceStore((s) => s.setUserVolume);
@@ -42,28 +41,31 @@ export default function ParticipantMenu({
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement;
-    ref.current?.focus();
+    ref.current?.focus({ preventScroll: true });
     return () => {
       if (previous instanceof HTMLElement && document.activeElement === document.body) previous.focus();
     };
   }, []);
 
   useEffect(() => {
-    const onDoc = (e: MouseEvent): void => {
+    const onDoc = (e: PointerEvent): void => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
     };
-    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('pointerdown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('pointerdown', onDoc);
       document.removeEventListener('keydown', onKey);
     };
   }, [onClose]);
 
-  const level = userVolumes[identity] ?? volume;
+  const level = userVolumes[identity] ?? 1;
   const muted = !!userMuted[identity];
 
   return (
@@ -72,90 +74,91 @@ export default function ParticipantMenu({
       role="dialog"
       tabIndex={-1}
       aria-label={nick}
-      className="animate-seal-in fixed z-50 w-60 overflow-y-auto rounded-md border border-night-700 bg-night-900 p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]"
+      className="animate-seal-in fixed z-50 w-64 max-w-[calc(100vw-16px)] overflow-y-auto rounded-2xl border border-night-600 bg-night-900 p-2 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)]"
       style={{
-        maxHeight: Math.min(window.innerHeight - 16, hasShare ? 292 : isSelf ? 212 : 132),
-        left: Math.max(8, Math.min(x, (window.innerWidth ?? 0) - 248)),
-        top: Math.max(8, Math.min(y, (window.innerHeight ?? 0) - (hasShare ? 300 : isSelf ? 220 : 140))),
+        maxHeight: window.innerHeight - 16,
+        left: Math.max(8, Math.min(x, window.innerWidth - 264)),
+        top: Math.max(8, Math.min(y, window.innerHeight - (hasShare && !isSelf ? 264 : 166))),
       }}
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div className="truncate px-2 py-1.5 text-xs text-paper-500">{nick}</div>
+      <div className="truncate border-b border-night-700 px-2 py-2 text-sm font-semibold text-paper-100">{nick}</div>
 
-      {hasShare && (
+      {isSelf ? (
         <>
-          <div className="my-1 h-px bg-night-700" aria-hidden />
-          <button
-            type="button"
-            onClick={toggleShareMuted}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-paper-100 transition-colors hover:bg-night-800"
-          >
-            {shareMuted || shareVolume === 0 ? (
-              <VolumeX size={13} className="text-stamp-400" />
-            ) : (
-              <Volume2 size={13} className="text-lamp-500" />
-            )}
-            <span className="flex-1">{shareMuted ? t('ctx.shareUnmute') : t('ctx.shareMute')}</span>
-          </button>
-          <div className="flex items-center gap-2 px-2 py-1">
-            <Volume2 size={12} className="shrink-0 text-paper-500" aria-hidden />
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={shareMuted ? 0 : Math.round(shareVolume * 100)}
-              onChange={(e) => setShareVolume(Number(e.target.value) / 100)}
-              className="min-w-0 flex-1 accent-lamp-500"
-              aria-label={t('ctx.shareVolume')}
-            />
-          </div>
-          <div className="my-1 h-px bg-night-700" aria-hidden />
-        </>
-      )}
-
-      <button
-        type="button"
-        onClick={() => toggleUserMuted(identity)}
-        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-paper-100 transition-colors hover:bg-night-800"
-      >
-        {muted ? <MicOff size={13} className="text-stamp-400" /> : <Mic size={13} className="text-lamp-500" />}
-        <span className="flex-1">{muted ? t('ctx.userUnmute') : t('ctx.userMute')}</span>
-      </button>
-      <div className="flex items-center gap-2 px-2 py-1">
-        <Volume2 size={12} className="shrink-0 text-paper-500" aria-hidden />
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={muted ? 0 : Math.round(level * 100)}
-          onChange={(e) => setUserVolume(identity, Number(e.target.value) / 100)}
-          className="min-w-0 flex-1 accent-lamp-500"
-          aria-label={t('ctx.userVolume')}
-        />
-      </div>
-      {isSelf && (
-        <>
-          <div className="my-1 h-px bg-night-700" aria-hidden />
           <button
             type="button"
             disabled={micLocked}
             onClick={() => void toggleMic()}
-            className="disabled:opacity-50 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-paper-100 transition-colors hover:bg-night-800"
+            className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left text-sm text-paper-100 hover:bg-night-800 disabled:opacity-50"
           >
-            {micOn ? <Mic size={13} className="text-lamp-500" /> : <MicOff size={13} className="text-stamp-400" />}
-            <span className="flex-1">{micOn ? t('call.micOn') : t('call.micOff')}</span>
+            {micOn ? <Mic size={16} className="text-lamp-500" /> : <MicOff size={16} className="text-stamp-400" />}
+            {micOn ? t('call.micOn') : t('call.micOff')}
           </button>
           <button
             type="button"
             onClick={() => void toggleCam()}
-            className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm text-paper-100 transition-colors hover:bg-night-800"
+            className="flex min-h-11 w-full items-center gap-2 rounded-xl px-2 text-left text-sm text-paper-100 hover:bg-night-800"
           >
-            {camOn ? <Video size={13} className="text-lamp-500" /> : <VideoOff size={13} className="text-stamp-400" />}
-            <span className="flex-1">{camOn ? t('call.camOn') : t('call.camOff')}</span>
+            {camOn ? <Video size={16} className="text-lamp-500" /> : <VideoOff size={16} className="text-stamp-400" />}
+            {camOn ? t('call.camOn') : t('call.camOff')}
           </button>
         </>
+      ) : (
+        <>
+          <VolumeControl
+            label={t('ctx.userVolume')}
+            action={t(muted ? 'ctx.userUnmute' : 'ctx.userMute')}
+            muted={muted}
+            level={level}
+            toggle={() => toggleUserMuted(identity)}
+            change={(value) => setUserVolume(identity, value)}
+          />
+          {hasShare && (
+            <VolumeControl
+              label={t('ctx.shareVolume')}
+              action={t(shareMuted ? 'ctx.shareUnmute' : 'ctx.shareMute')}
+              muted={shareMuted}
+              level={shareVolume}
+              toggle={toggleShareMuted}
+              change={setShareVolume}
+            />
+          )}
+        </>
       )}
+    </div>
+  );
+}
+
+function VolumeControl({ label, action, muted, level, toggle, change }: {
+  label: string;
+  action: string;
+  muted: boolean;
+  level: number;
+  toggle: () => void;
+  change: (value: number) => void;
+}) {
+  const value = muted ? 0 : Math.round(level * 100);
+  return (
+    <div className="border-b border-night-700 py-1 last:border-none">
+      <button type="button" aria-pressed={muted} onClick={toggle}
+        className="flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm text-paper-100 hover:bg-night-800">
+        {value ? <Volume2 size={16} className="shrink-0 text-lamp-400" /> : <VolumeX size={16} className="shrink-0 text-red-300" />}
+        {action}
+      </button>
+      <label className="flex items-center gap-2 px-2">
+        <input type="range" min={0} max={100} value={value}
+          onChange={(e) => {
+            change(e.target.valueAsNumber / 100);
+            if (muted && e.target.valueAsNumber > 0) toggle();
+          }}
+          className="h-10 min-w-0 flex-1 accent-lamp-500"
+          aria-label={label}
+          aria-valuetext={`${value}%`}
+        />
+        <span className="w-10 text-right font-mono text-xs text-paper-300">{value}%</span>
+      </label>
     </div>
   );
 }

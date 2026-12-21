@@ -8,6 +8,7 @@ import { CALL_DOCK_H } from '../lib/callLayout';
 import CallControls from './CallControls';
 import CallStage from './CallStage';
 import PttLamp from './PttLamp';
+import { DeviceSettingsBlock } from './DeviceMenu';
 
 export default function VoiceRoom({ channelId, channelName }: { channelId: string; channelName: string }) {
   const { t } = useT();
@@ -49,9 +50,9 @@ export default function VoiceRoom({ channelId, channelName }: { channelId: strin
     // CallStage'in kendi paddingi 1.5 birim — video kameranın sınırına
     // dayanır, altında/üstünde boşluk kalmaz.
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 border-b border-night-700 bg-night-900/40 px-4 py-2.5">
-        <Volume2 size={17} className="text-brass-500" aria-hidden />
-        <h1 title={channelName} className="min-w-0 truncate font-display text-lg font-semibold uppercase tracking-[0.08em] text-paper-50">
+      <div className="chat-bar">
+        <Volume2 size={17} className="shrink-0 text-brass-400" aria-hidden />
+        <h1 title={channelName} className="min-w-0 truncate font-semibold text-paper-50">
           {channelName}
         </h1>
         <span className="sealed-band">{t('call.roomE2EE')}</span>
@@ -62,16 +63,19 @@ export default function VoiceRoom({ channelId, channelName }: { channelId: strin
           {t('call.roomRekey')}
         </div>
       )}
-      {error && <div className="border-b border-stamp-500/50 bg-stamp-100 px-4 py-2 text-sm text-stamp-400">{error}</div>}
+      {error && <div role="alert" className="border-b border-stamp-500/50 bg-stamp-100 px-4 py-2 text-sm text-red-300">{error}</div>}
       {!room || !inRoom ? (
         // elle çıkıldı: "bağlanılıyor" DEĞİL — o yazı aramanın yeniden
         // başladığını gösteriyordu. Geri dönüş tek tıkla, ama isteğe bağlı
         left ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-paper-500">
-            <span>{t('call.roomLeft')}</span>
-            <button type="button" onClick={() => void join(channelId).catch(() => {})} className="btn-lamp">
-              {t('call.roomJoin')}
-            </button>
+          <div className="flex min-h-0 flex-1 overflow-y-auto p-4">
+            <div className="m-auto flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-night-600 bg-night-900 p-5 text-sm text-paper-300">
+              <span>{t('call.roomLeft')}</span>
+              <DeviceSettingsBlock />
+              <button type="button" disabled={needsRekey || dmBusy} onClick={() => void join(channelId).catch(() => {})} className="btn-lamp min-h-11">
+                {t('call.roomJoin')}
+              </button>
+            </div>
           </div>
         ) : (
           <div className="flex flex-1 items-center justify-center text-sm text-paper-500">{t('call.roomConnecting')}</div>

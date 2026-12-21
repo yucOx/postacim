@@ -18,6 +18,7 @@ Bu sunucunun ne saktığını ve neyi **saktığını** anlatıyor. Kod her iddi
 - **cihaz listeniz** (çoklu cihaz, isteğe bağlı): bağladığınız her cihazın genel anahtar çifti ve bağlantı zamanı — sunucu hesabınıza hangi cihazların bağlı olduğunu bilir; cihazlarınızdaki içerigi (mesajlar, anahtarların açık hali) göremez. Bir cihazı iptal etmeniz anahtar yenilemeyi (rekey) zorunlu kılar
 - **kurtarma ifadesinin sarmalı** (isteğe bağlı): 12 kelimelik ifade, özel anahtarınızın ikinci bir sarmasıdır — sunucu ifadenin kendisini asla görmez
 - **avatar** (isteğe bağlı): 64×64 küçük JPEG (~3–8 KB), şifresiz — bilerek şifresizdir, herkese açık profil parçasıdır
+- İsteğe bağlı profil kapağı, biyografi, durum ve elle yazılan aktivite sunucuda şifresiz saklanır. Arkadaşların ve ortak topluluk üyeleri görebilir. Engellenen kişiler göremez. Alanları temizleyebilir veya hesabını silerek kaydı kaldırabilirsin.
 - **hesap oluşturma tarihi** ve oturum kayıtları (oluşturma + sona erme zamanı, ~7 günlük süresi etkinlikle yenilenir; oturum token'ı yalnızca SHA-256 hash'i olarak saklanır)
 - **mesajlar**: yalnızca şifreli zarf (nonce + ciphertext), gönderici kimliği, saat, boyut — **içerik sunucuda asla okunabilir halde değildir**
 - **kaybolan mesaj süresi** (isteğe bağlı): mesaj başına seçilen TTL (`expires_at`) sunucu için **görünür metadata'dır** — süreyi bilir, içeriği bilmez. Yaşam döngüsü: süresi dolan mesaj sunucuda tombstone'a çevrilir (nonce/ciphertext silinir), istemcide de süresi dolanlar render'dan düşer; yani erişim + ömür sınırlaması bu ikisinin kombinasyonudur

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Ban, ChevronLeft, Fingerprint, KeyRound, LogOut, Phone, Search, UserPlus, Users, Video, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useDmChatStore, type DmDisplayMessage } from '../state/dmChatStore';
 import { amSender } from '../state/chatStore';
 import { useAuthStore } from '../state/authStore';
 import { useHiddenStore, NO_HIDDEN } from '../state/hiddenStore';
-import { useUnreadStore } from '../state/unreadStore';
+import { useChatScroll } from './ChatScroll';
 import { useVoiceStore } from '../state/voiceStore';
 import { formatDay, sameDay } from '../lib/format';
 import { wsSend } from '../ws/socket';
@@ -99,9 +99,6 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
   // only lock the buttons while a call is actually live; "ended" or absent is
   // re-callable immediately, no 3s grace.
   const callLocked = callPhase === 'active' || callPhase === 'ringing' || callPhase === 'incoming';
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const stickToBottom = useRef(true);
   const [adding, setAdding] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
   // sohbet içi arama — E2EE: yalnız bu cihazda çözülmüş mesajlar taranır
@@ -144,13 +141,6 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
     void loadHistory(dmId);
   }, [dmId, loadHistory]);
 
-  // active DM is read as messages arrive
-  const markRead = useUnreadStore((s) => s.markRead);
-  const lastId = messages.length ? messages[messages.length - 1]!.id : 0;
-  useEffect(() => {
-    if (lastId) markRead(dmId, lastId);
-  }, [dmId, lastId, markRead]);
-
   // "benim için sil" — locally hidden rows never render
   const hiddenIds = useHiddenStore((s) => s.hidden[dmId] ?? NO_HIDDEN);
   const hideForMe = useHiddenStore((s) => s.hideForMe);
@@ -161,26 +151,9 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
   // kaybolan mesajlar: süresi dolan satırlar tombstone'a döner — 30 sn'lik
   // tick yalnız listede TTL'li mesaj varken kurulur
   const tickNow = useExpiryTick(visible.some((m) => m.expiresAt != null));
-
-  useEffect(() => {
-    if (stickToBottom.current) bottomRef.current?.scrollIntoView();
-  }, [visible.length]);
-
-  useEffect(() => {
-    const list = scrollRef.current;
-    if (!list) return;
-    const observer = new ResizeObserver(() => {
-      if (stickToBottom.current) list.scrollTop = list.scrollHeight;
-    });
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [dmId]);
-
-  // unread divider anchor — read marker frozen at entry (like the community chat)
-  const [entryRead, setEntryRead] = useState(() => useUnreadStore.getState().readMap[dmId] ?? 0);
-  useEffect(() => {
-    setEntryRead(useUnreadStore.getState().readMap[dmId] ?? 0);
-  }, [dmId]);
+  const { scrollRef, onScroll, entryRead, jumpButton } = useChatScroll(
+    dmId, messages.at(-1)?.id ?? 0, visible, myId, tickNow,
+  );
   const dividerId = useMemo(() => visible.find((m) => m.id > entryRead)?.id ?? null, [visible, entryRead]);
 
   // peer'in bugünkü anahtarını çöz (arkadaş listesi / bootstrap / pubkey ucu) ve
@@ -218,12 +191,6 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
   useEffect(() => {
     if (keyLocked) setFpOpen(true);
   }, [keyLocked, dmId]);
-
-  const onScroll = (): void => {
-    const el = scrollRef.current;
-    if (!el) return;
-    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-  };
 
   if (!dm && !gdm) {
     return <div className="flex flex-1 items-center justify-center text-sm text-paper-500">{t('dm.notFound')}</div>;
@@ -371,7 +338,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
           </button>
         </div>
       )}
-      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto py-2">
+      <div data-conversation ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto py-2">
         {hasMore && (
           <div className="flex justify-center py-2">
             <button
@@ -478,8 +445,8 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
             </button>
           </div>
         )}
-        <div ref={bottomRef} />
       </div>
+      {jumpButton}
       {reply && <ReplyBar nick={reply.nick} body={reply.body} onCancel={() => setReply(null)} />}
       <TypingLine channelId={dmId} />
       {blockedPeer ? (
@@ -491,6 +458,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
         </div>
       ) : (
         <Composer
+        scope="dm"
         channelId={dmId}
         mentionMembers={dm ? [dm.peer] : gdm!.members.filter((m) => m.id !== myId)}
         // interstitial: doğrulanmış peer'in anahtarı değişince onTrust'a dek kilit
