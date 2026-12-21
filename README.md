@@ -56,7 +56,7 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 - Review up to 50 recent notifications per session. Set private friend nicknames and customize keyboard shortcuts in Settings.
 - Keep text drafts in memory when switching chats in the same window. Reloading or signing out clears them.
 - Jump to the latest messages from the unread counter. Browse images with the arrow keys and zoom with `+` / `-`.
-- Choose Night, Ocean or AMOLED and preview 19 notification sounds with independent alert volume.
+- Preview 19 notification sounds with independent alert volume.
 - Set an optional banner, bio, status and activity. See [profile visibility and storage](PRIVACY.en.md).
 - Send friend requests by nickname. Direct conversations require an accepted request.
 - Start a group conversation with friends. Membership changes rotate the group key.
@@ -64,8 +64,17 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
   The client remembers the setting for each conversation.
 - Track unread messages per channel and customize individual notification sounds.
 
+### Themes
+
+**Ocean** is the default. Your saved preference is preserved. Choose a theme in **What’s new** on first sign-in or go to **Settings → Account → Choose theme** anytime. Your choice stays on this device.
+
+| Ocean · teal | Night · amber | AMOLED · black |
+| :---: | :---: | :---: |
+| [![Ocean](docs/screenshots/ocean-en.png)](docs/screenshots/ocean-en.png) | [![Night](docs/screenshots/night-en.png)](docs/screenshots/night-en.png) | [![AMOLED](docs/screenshots/amoled-en.png)](docs/screenshots/amoled-en.png) |
+
 ### Voice, video and screen sharing
 
+- Tap a person in a one-to-one call to focus. Tap the floating preview to swap views or the large view to return to the grid.
 - Check connection quality per participant. If the OBS virtual camera is busy, open a windowed projector in OBS and select that window for video-only screen sharing.
 - Join a voice room or call a friend directly from a conversation.
 - Switch between grid and focus views, or use picture-in-picture where supported.

@@ -6,6 +6,9 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+- Okyanus varsayılan tema oldu. Kayıtlı tercihler korunur. Yenilikler penceresinden tema seçilebilir.
+- İki kişilik görüşmelerde odaklanan görüntünün yanına yüzen önizleme, doldur ve tam ekran seçenekleri eklendi.
+
 ## [v1.4.0] — 2026-12-21
 
 - Ortak mesaj sabitleme, yerel favoriler, alt sohbetler ve ayrı yanıt taslakları eklendi. Sunucu şeması 25’e yükseldi.

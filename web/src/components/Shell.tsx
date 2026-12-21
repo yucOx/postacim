@@ -22,6 +22,7 @@ import CallView from './CallView';
 import PiPWidget from './PiPWidget';
 import CallPopout from './CallPopout';
 import SettingsModal from './SettingsModal';
+import WhatsNew from './WhatsNew';
 import LocalePicker from './LocalePicker';
 import { PigeonMark } from './Brand';
 import Avatar from './Avatar';
@@ -146,6 +147,7 @@ export default function Shell() {
   const [profileModal, setProfileModal] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
   const [deviceOffer, setDeviceOffer] = useState(false);
+  const pendingInvite = useAppStore(s => s.pendingInvite);
   const [switching, setSwitching] = useState(false);
   const switchLabel = quickSwitchCopy[useI18nStore((s) => s.locale)].title;
   const [drawer, setDrawer] = useState<'nav' | 'members' | null>(null);
@@ -573,6 +575,8 @@ export default function Shell() {
         </div>
       )}
 
+      {user && <WhatsNew key={user.id} account={user.id}
+        paused={!!(room || callState || joinedVoiceChannel || pendingInvite || deviceOffer || switching || profileModal || settingsModal || confirmLogout || drawer)} />}
       {switching && <QuickSwitcher onClose={() => setSwitching(false)} />}
       {profileModal && <ProfileModal onClose={() => setProfileModal(false)} />}
       {confirmLogout && (

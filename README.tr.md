@@ -57,7 +57,7 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 - Oturumdaki son 50 bildirimi incele. Arkadaşlarına özel takma ad ver ve Ayarlar’dan klavye kısayollarını değiştir.
 - Sohbetler arasında geçerken taslak metni aynı pencerede bellekte tut. Sayfa yenilendiğinde veya çıkış yapıldığında taslaklar silinir.
 - Okunmamış mesaj sayacından en alta dön. Görselleri ok tuşlarıyla gez ve `+` / `-` ile yakınlaştırıp uzaklaştır.
-- Gece, Okyanus ve AMOLED temalarından birini seç. 19 bildirim sesini dinle ve ses seviyesini ayarla.
+- 19 bildirim sesini dinle ve ses seviyesini ayarla.
 - Profil kapağı, biyografi, durum ve aktivite isteğe bağlıdır. [Profil görünürlüğü ve saklama](PRIVACY.md) hakkında bilgi al.
 - Takma adla arkadaşlık isteği gönder. Özel sohbet için iki tarafın da onayı gerekir.
 - Arkadaşlarınla grup sohbeti başlat. Üye değiştiğinde grup anahtarı yenilenir.
@@ -65,8 +65,17 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
   Uygulama bu tercihi her sohbet için ayrı hatırlar.
 - Okunmamış mesajları kanal bazında takip et ve bildirim seslerini tek tek ayarla.
 
+### Temalar
+
+**Okyanus** varsayılan temadır. Kayıtlı tercihin varsa korunur. İlk girişte **Yenilikler** penceresinden veya istediğin zaman **Ayarlar → Hesap → Temayı seç** yoluyla değiştirebilirsin. Seçimin bu cihazda saklanır.
+
+| Okyanus · turkuaz | Gece · kehribar | AMOLED · siyah |
+| :---: | :---: | :---: |
+| [![Okyanus](docs/screenshots/ocean-tr.png)](docs/screenshots/ocean-tr.png) | [![Gece](docs/screenshots/night-tr.png)](docs/screenshots/night-tr.png) | [![AMOLED](docs/screenshots/amoled-tr.png)](docs/screenshots/amoled-tr.png) |
+
 ### Ses, görüntü ve ekran paylaşımı
 
+- İki kişilik görüşmede bir kişiye dokunarak görüntüyü büyüt. Küçük önizlemeye dokunarak yer değiştir, büyük görüntüye dokunarak eşit düzene dön.
 - Katılımcıların bağlantı kalitesini gör. OBS sanal kamera meşgulse OBS’de pencereli projektörü aç ve sessiz ekran paylaşımı için o pencereyi seç.
 - Sesli odaya katıl veya özel sohbetten arkadaşını ara.
 - Izgara ve odak görünümleri arasında geçiş yap. Desteklenen tarayıcılarda resim içinde resim kullan.
