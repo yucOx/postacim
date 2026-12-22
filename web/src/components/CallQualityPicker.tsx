@@ -1,5 +1,6 @@
+import { MonitorUp, Video } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
-import { useVoiceStore } from '../state/voiceStore';
+import { shareDefaults, useVoiceStore } from '../state/voiceStore';
 import type { CallQuality } from '../state/voiceStore';
 
 const LEVEL_IDS: CallQuality[] = ['hizli', 'dengeli', 'yuksek'];
@@ -40,7 +41,10 @@ export default function CallQualityPicker({ align = 'center' }: { align?: 'cente
         );
       })}
       {staleShare && <span className="text-[10px] text-paper-500">{t('call.qualityStale')}</span>}
-      <span className="hidden md:inline text-[10px] text-paper-700">{t('call.cam720Note')}</span>
+      <span className="hidden items-center gap-1 text-[10px] text-paper-500 md:inline-flex">
+        <Video size={12} /> {shareDefaults[quality].h}p
+        <MonitorUp size={12} className="ml-1" /> {shareDefaults[quality].h}p · {shareDefaults[quality].fps} FPS
+      </span>
     </div>
   );
 }

@@ -296,17 +296,20 @@ LiveKit server image `v1.13.1` (ve v1.x ailesi) şu alanları **kabul etmez**:
 - `rtc.publisher_max_bitrate` — v2.x'te eklendi
 - `rtc.simulcast_layers` — v2.x'te eklendi
 
-Bu sınırlar **client tarafında** uygulanır (`web/src/state/voiceStore.ts`):
+Yayın profillerini istemci seçer (`web/src/state/voiceStore.ts`). Kayıtlı tercih yoksa
+**Yüksek** kullanılır. Yeni yayınların hedefleri aşağıdadır.
 
-```typescript
-const room = new Room({
-  adaptiveStream: true, dynacast: true, encryption: { keyProvider, worker },
-  publishDefaults: {
-    videoEncoding: { maxBitrate: 1_500_000 },       // 1.5 Mbps uplink cap
-    screenShareEncoding: { maxBitrate: 1_500_000 },
-  },
-});
-```
+| Profil | Kamera | Ekran | Ekran bit hızı tavanı |
+| --- | --- | --- | --- |
+| Hızlı | 360p20 | 360p30 | 0,8 Mbps |
+| Dengeli | 720p30 | 720p30 | 2,5 Mbps |
+| Yüksek | 1080p30 | 1080p60 | 6 Mbps |
+
+Paylaşım penceresinde çözünürlük ve FPS ayrı seçilebilir. 60 FPS'te kare hızı,
+15 ve 30 FPS'te çözünürlük önceliklidir. VP9 için LiveKit'in hareket ipucunu
+koruyoruz. Chrome'da L1T3 ile detay ipucu kare hızını sınırlayabilir.
+Odanın 1,5 Mbps ayarı yalnızca özel kodlama ayarı verilmediğinde kullanılır.
+Gerçek FPS kaynak, kodlayıcı ve bağlantıya bağlıdır. SFU görüntüyü yeniden kodlamaz.
 
 `adaptiveStream` + `dynacast` zaten simulcast'in işini yapar (viewport'taki
 tile yüksek çözünürlük alır, görünmeyen düşük; Dynacast unused layer'ları
@@ -341,20 +344,13 @@ olunca TURN tek çare. TURN açık olması **gizliliği bozmaz** çünkü
 E2EE var. TURN açık olmaması **erişilebilirliği bozar** çünkü bazı
 kullanıcılar bağlanamaz.
 
-### 10.6 Performans: CPU pinning
+### 10.6 CPU paylaşımı
 
-`docker-compose.yml`:
-
-```yaml
-services:
-  livekit:
-    cpuset: "0"      # tam core 0
-  server:
-    cpuset: "1"      # tam core 1
-```
-
-Linux context switch + cache miss sıfırlanır, %15-25 throughput artışı
-(bedava). Web (nginx:alpine) hafif, paylaşımlı kalabilir.
+Compose, LiveKit ve API için sabit çekirdek atamaz. Linux zamanlayıcısı
+kullanılabilir çekirdekleri paylaşır. Aynı makinede başka hizmetler varsa
+yük ölçümüne göre `docker-compose.override.yml` içinde hizmet başına
+`cpuset` tanımlanabilir. Çalışan konteynerler Compose değişikliğini yeniden
+oluşturulduklarında alır.
 
 ### 10.7 Performans: log seviyesi + broadcast tick
 

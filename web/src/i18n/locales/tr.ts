@@ -39,7 +39,6 @@ export default {
     high: 'yüksek',
     qualityStale: 'sonraki yayın için geçerli',
         qualityHint: 'yayın çözünürlüğü ve fps — değişiklik sonraki paylaşıma yansır',
-    cam720Note: 'test: kamera 720p sınırında — 1080p ileride açılır',
     qualityTitle: 'kalite: {name}',
     resolution: 'çözünürlük',
     fps: 'kare hızı',

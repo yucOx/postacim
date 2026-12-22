@@ -14,10 +14,7 @@ services:
     network_mode: host
     volumes:
       - ./livekit/livekit.yaml:/etc/livekit.yaml:ro
-    # === 2 vCPU optimizasyonu ===
-    # LiveKit'i tam core 0'a sabitle — context switch/cache miss sıfır,
-    # %15-25 throughput artışı. Diğer core'da Node server çalışır.
-    cpuset: "0"
+    # LiveKit tüm kullanılabilir çekirdeklere erişir. Gerekirse host override ile sınırla.
     restart: unless-stopped
 
   server:
@@ -55,8 +52,6 @@ services:
     # VPS-kalkan + WireGuard tüneli kurulumunda SERVER_HOST=10.10.0.2 (WG IP)
     ports:
       - "${SERVER_HOST:-127.0.0.1}:4000:4000"
-    # LiveKit core 0 → server core 1. Cpuset yalnız Linux host'larda etkili.
-    cpuset: "1"
     healthcheck:
       test:
         - CMD

@@ -35,7 +35,6 @@ export default {
     high: 'haute',
     qualityStale: 's applique au prochain stream',
         qualityHint: 'résolution et ips du stream — le changement s’applique au prochain partage',
-    cam720Note: 'test : caméra limitée à 720p — 1080p plus tard',
     qualityTitle: 'qualité : {name}',
     resolution: 'résolution',
     fps: 'fréquence d images',

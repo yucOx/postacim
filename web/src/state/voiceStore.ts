@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Room, RoomEvent, Track, ExternalE2EEKeyProvider, ScreenSharePresets, VideoPresets, DisconnectReason, AudioPresets, LocalAudioTrack } from 'livekit-client';
+import { Room, RoomEvent, Track, ExternalE2EEKeyProvider, VideoPresets, DisconnectReason, AudioPresets, LocalAudioTrack } from 'livekit-client';
 import type { LocalParticipant, LocalTrackPublication, TrackPublishOptions, VideoCaptureOptions, AudioCaptureOptions } from 'livekit-client';
 import { shareProjector } from '../lib/projector';
 import { api } from '../api/client';
@@ -185,7 +185,7 @@ export type CallQuality = 'hizli' | 'dengeli' | 'yuksek';
 export interface ShareOpts {
   /** capture genişliği — 1280 (720p) gibi */
   w: number;
-  /** capture yüksekliği — 720, 1080, 1440… */
+  /** capture yüksekliği — en fazla 1080 */
   h: number;
   fps: 15 | 30 | 60;
   /** sekme/sistem sesini de yayınla */
@@ -200,8 +200,27 @@ const SHARE_BITRATES: Record<number, Record<number, number>> = {
   480: { 15: 800_000, 30: 1_200_000, 60: 1_800_000 },
   720: { 15: 1_500_000, 30: 2_500_000, 60: 4_000_000 },
   1080: { 15: 2_500_000, 30: 4_000_000, 60: 6_000_000 },
-  1440: { 15: 4_000_000, 30: 6_000_000, 60: 9_000_000 },
 };
+
+export const shareDefaults = {
+  hizli: { w: 640, h: 360, fps: 30 },
+  dengeli: { w: 1280, h: 720, fps: 30 },
+  yuksek: { w: 1920, h: 1080, fps: 60 },
+} as const;
+
+function screenOptions({ w, h, fps }: Pick<ShareOpts, 'w' | 'h' | 'fps'>) {
+  const motion = fps === 60;
+  return {
+    resolution: { width: w, height: h, frameRate: fps },
+    // Chrome VP9 L1T3, 'detail' ile 5 FPS'e düşebilir. LiveKit'in motion ayarını koru.
+    contentHint: 'motion',
+    publish: {
+      screenShareEncoding: { maxBitrate: SHARE_BITRATES[h][fps], maxFramerate: fps },
+      videoCodec: 'vp9',
+      degradationPreference: motion ? 'maintain-framerate' : 'maintain-resolution',
+    },
+  } as const;
+}
 
 const QUALITY_KEY = 'postacim.voiceQuality';
 
@@ -212,7 +231,7 @@ function loadQuality(): CallQuality {
   } catch {
     // ignore — fall through to default
   }
-  return 'dengeli';
+  return 'yuksek';
 }
 
 const NOISE_KEY = 'postacim.noiseFilter';
@@ -251,7 +270,7 @@ let inflightJoin: Promise<void> | null = null;
 
 const qualityTiers: Record<
   CallQuality,
-  { camCapture: VideoCaptureOptions; camPublish: TrackPublishOptions; screenPublish: TrackPublishOptions }
+  { camCapture: VideoCaptureOptions; camPublish: TrackPublishOptions }
 > = {
   // hızlı: small + framerate-first — encoder sheds resolution before frames.
   // Ekran paylaşımı hep VP9: metin/UI içeriği VP8'e göre ~yarı bitratete aynı
@@ -260,32 +279,22 @@ const qualityTiers: Record<
   hizli: {
     camCapture: { resolution: VideoPresets.h360.resolution },
     camPublish: { videoEncoding: VideoPresets.h360.encoding, degradationPreference: 'maintain-framerate' },
-    screenPublish: { screenShareEncoding: ScreenSharePresets.h720fps15.encoding, videoCodec: 'vp9', degradationPreference: 'maintain-framerate' },
   },
   dengeli: {
     camCapture: { resolution: VideoPresets.h720.resolution },
     camPublish: { videoEncoding: VideoPresets.h720.encoding },
-    screenPublish: { screenShareEncoding: ScreenSharePresets.h1080fps15.encoding, videoCodec: 'vp9' },
   },
-  // yüksek: resolution-first — encoder keeps pixels, drops frames if squeezed.
-  // TEST AŞAMASI: kamera 1080p bilinçli kapalı — dengeli ile aynı kamera
-  // preseti, fark yalnız ekran paylaşımında (1080p30). Kapasite oturunca
-  // camCapture/camPublish VideoPresets.h1080'e döner.
   yuksek: {
-    camCapture: { resolution: VideoPresets.h720.resolution },
-    camPublish: { videoEncoding: VideoPresets.h720.encoding, degradationPreference: 'maintain-resolution' },
-    screenPublish: { screenShareEncoding: ScreenSharePresets.h1080fps30.encoding, videoCodec: 'vp9', degradationPreference: 'maintain-resolution' },
+    camCapture: { resolution: VideoPresets.h1080.resolution },
+    camPublish: { videoEncoding: VideoPresets.h1080.encoding, degradationPreference: 'balanced' },
   },
 };
 
-// encoder ipucu: ekran = 'detail' (kare at, netliği koru), kamera = 'motion'
-// (akıcılık koru). Publish bittikten sonra track'in mediaStreamTrack'ine
-// yazılır — encoder'a ücretsiz yönlendirme.
-function hintTrack(src: Track.Source): void {
+function hintCamera(): void {
   const st = useVoiceStore.getState();
-  const pub = st.room?.localParticipant.getTrackPublication(src);
+  const pub = st.room?.localParticipant.getTrackPublication(Track.Source.Camera);
   const mst = pub?.track?.mediaStreamTrack;
-  if (mst) mst.contentHint = src === Track.Source.ScreenShare ? 'detail' : 'motion';
+  if (mst) mst.contentHint = 'motion';
 }
 
 const cleanup = (room: Room | null): void => {
@@ -456,11 +465,7 @@ async function connectRoom(
     // ÖNCE takmaya çalışır → "Audio context needs to be set on
     // LocalAudioTrack" hatası → gürültü açıkken mikrofon HİÇ AÇILMAZ.
     // Tek yol: track yayına çıktıktan sonra applyNoiseFilter (setProcessor).
-    // 2 vCPU/3 GB VPS için uplink sınırı (docs/NETWORKING.md §10). Server
-    // tarafı v1.x bu alanları kabul etmiyor; client-side cap uyguluyoruz
-    // (manipüle edilebilir ama gizlilik için sorun değil — SFrame zaten
-    // içeriği şifreli, sadece SFU CPU'su için). 1.5 Mbps = 720p VP8 + 128kbps
-    // Opus; 4K gönderen kullanıcı encoder'ı 1.5 Mbps'ye sıkıştırır.
+    // Yalnız profil belirtilmeyen yayınlar için yedek sınırlar.
     publishDefaults: {
       videoEncoding: { maxBitrate: 1_500_000 },
       screenShareEncoding: { maxBitrate: 1_500_000 },
@@ -1131,7 +1136,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       if (get().room === room) set({ cameraPending: false });
     }
     if (get().room !== room) return;
-    if (next) hintTrack(Track.Source.Camera);
+    if (next) hintCamera();
     set({ camOn: next, camPausedByHide: false });
     // yerel geri bildirim: açılınca tiz, kapanınca pes tek tık
     playSound(next ? 'camOn' : 'camOff');
@@ -1173,14 +1178,14 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     if (!room) return;
     const next = !get().screenOn;
     const q = get().quality;
+    const screen = screenOptions(shareDefaults[q]);
     await room.localParticipant.setScreenShareEnabled(
       next,
       // sekme/sistem sesi de paylaşılabilir — izleyici sesi kısabilir/kapatabilir
-      { audio: true },
-      next ? qualityTiers[q].screenPublish : undefined,
+      { audio: true, resolution: screen.resolution, contentHint: screen.contentHint },
+      next ? screen.publish : undefined,
     );
     if (next) {
-      hintTrack(Track.Source.ScreenShare);
       await ensureShareAudio(room, true);
     } else {
       stopSystemAudioTrack(room);
@@ -1218,25 +1223,21 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   startScreen: async (opts) => {
     const room = get().room;
     if (!room) return;
-    const bitrate = SHARE_BITRATES[opts.h]?.[opts.fps] ?? 2_500_000;
+    const screen = screenOptions(opts);
     stopSystemAudioTrack(room); // mevcut paylaşımın değişmesi: eski monitor track'i bırak
     try {
       await room.localParticipant.setScreenShareEnabled(
         true,
         {
           audio: opts.audio,
-          resolution: { width: opts.w, height: opts.h, frameRate: opts.fps },
+          resolution: screen.resolution,
+          contentHint: screen.contentHint,
           video: { displaySurface: opts.surface },
           selfBrowserSurface: 'exclude',
           systemAudio: 'include',
         },
-        {
-          screenShareEncoding: { maxBitrate: bitrate, maxFramerate: opts.fps },
-          videoCodec: 'vp9',
-          degradationPreference: opts.fps >= 60 ? 'maintain-framerate' : 'maintain-resolution',
-        },
+        screen.publish,
       );
-      hintTrack(Track.Source.ScreenShare);
       await ensureShareAudio(room, opts.audio);
       set({ screenOn: true, screenQuality: null });
       playSound('streamOn');
@@ -1727,7 +1728,7 @@ function onVisibilityChange(): void {
     enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, st.backgroundBlur)
       .then(() => {
         if (useVoiceStore.getState().room !== room) return;
-        hintTrack(Track.Source.Camera);
+        hintCamera();
         useVoiceStore.setState({ camOn: true });
       })
       .catch(() => {

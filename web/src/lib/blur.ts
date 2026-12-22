@@ -41,7 +41,12 @@ export async function enableCamera(
   participant: LocalParticipant, capture: VideoCaptureOptions | undefined, publish: TrackPublishOptions, blur: boolean,
 ) {
   const existing = participant.getTrackPublication(Track.Source.Camera)?.videoTrack;
-  const reusable = existing && !!existing.getProcessor() === blur;
+  // LiveKit ignores new capture/publish options when unmuting an existing track.
+  const height = existing?.constraints?.height;
+  const previous = typeof height === 'number' ? height : height?.ideal ?? height?.exact;
+  const requested = capture?.resolution?.height;
+  const changed = requested !== undefined && previous !== undefined && previous !== requested;
+  const reusable = existing && !changed && !!existing.getProcessor() === blur;
   if (existing && !reusable) await participant.unpublishTrack(existing);
   if (!blur || reusable) {
     await participant.setCameraEnabled(true, capture, publish);

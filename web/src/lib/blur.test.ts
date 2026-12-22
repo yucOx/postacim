@@ -65,6 +65,15 @@ describe('camera background blur', () => {
     expect(participant.setCameraEnabled).not.toHaveBeenCalled();
   });
 
+  it('replaces a muted 720p track when switching to high', async () => {
+    const old = { ...camera, constraints: { height: { ideal: 720 } } };
+    participant.getTrackPublication.mockReturnValue({ videoTrack: old });
+    await enableCamera(participant as unknown as LocalParticipant,
+      { resolution: { width: 1920, height: 1080 } }, publish, false);
+    expect(participant.unpublishTrack).toHaveBeenCalledWith(old);
+    expect(participant.unpublishTrack).toHaveBeenCalledBefore(participant.setCameraEnabled);
+  });
+
   it('reuses blurred camera after mute and detaches the processor on request', async () => {
     participant.getTrackPublication.mockReturnValue({ videoTrack: camera });
     camera.getProcessor.mockReturnValue(processor);

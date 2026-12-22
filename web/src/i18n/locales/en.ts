@@ -64,7 +64,6 @@ export default {
     screenPromptHint: 'you will be asked what to share on the browser picker in the next step',
     qualityStale: 'applies to next stream',
         qualityHint: 'publish resolution and fps — a change applies to the next share',
-    cam720Note: 'test: camera capped at 720p — 1080p coming later',
     qualityTitle: 'quality: {name}',
     plate: 'CALL',
     minimize: 'minimize',

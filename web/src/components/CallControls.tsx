@@ -7,15 +7,13 @@ import { canShareWindow } from '../lib/projector';
 import { callStatus } from '../lib/callStatus';
 import { useI18nStore } from '../i18n/store';
 import CallQualityPicker from './CallQualityPicker';
-import { useVoiceStore, type CallQuality, type ShareOpts } from '../state/voiceStore';
+import { shareDefaults, useVoiceStore, type ShareOpts } from '../state/voiceStore';
 import { useSettingsStore, pttKeyLabel } from '../state/settingsStore';
 import DeviceMenu from './DeviceMenu';
 import Modal from './Modal';
 import { useT } from '../i18n/I18nProvider';
 
 // diyalogdaki çözünürlük satırları; kalite ayarına göre ön seçilir.
-// 1440p bilinçli yok — tek yayıncı bile SFU'yu doldurur (kaynak limiti:
-// küçük VPS); kaliteli yayın için tavan 1080p30.
 // (etiketler sabit: 360p/480p… — sayısal, dile bağlı değil)
 const RES_ROWS: { h: number; w: number; label: string }[] = [
   { h: 360, w: 640, label: '360p' },
@@ -27,7 +25,6 @@ const FPS_ROWS: Array<ShareOpts['fps']> = [15, 30, 60];
 // kaynak ipucu — tarayıcının seçim ekranında o kategoriye ön seçilir
 // (etiketler useT ile çevrilir, aşağıda)
 const SURFACE_KEYS: ShareOpts['surface'][] = ['monitor', 'window', 'browser'];
-const QUALITY_TO_RES: Record<CallQuality, number> = { hizli: 360, dengeli: 720, yuksek: 1080 };
 // Linux'ta Chromium getDisplayMedia'da ekran/pencere için ses track'i ÜRETMEZ
 // (yalnız sekme + "sekme sesini de paylaş" kutusu); sistem sesi yalnız postacim
 // masaüstü uygulamasında otomatik paylaşılır — ses istenmişse kullanıcıyı
@@ -138,8 +135,12 @@ export default function CallControls({
       doc.removeEventListener('keydown', escape);
     };
   }, [options]);
-  const [resH, setResH] = useState(() => QUALITY_TO_RES[quality]);
-  const [fps, setFps] = useState<ShareOpts['fps']>(30); // 15 fps akıcılık için düşük kalıyor — varsayılan 30
+  const [resH, setResH] = useState<number>(shareDefaults[quality].h);
+  const [fps, setFps] = useState<ShareOpts['fps']>(shareDefaults[quality].fps);
+  useEffect(() => {
+    setResH(shareDefaults[quality].h);
+    setFps(shareDefaults[quality].fps);
+  }, [quality]);
   const [shareAudio, setShareAudio] = useState(true);
   const [surface, setSurface] = useState<ShareOpts['surface']>('monitor');
 

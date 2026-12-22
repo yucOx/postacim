@@ -35,7 +35,6 @@ export default {
     high: 'hoch',
     qualityStale: 'gilt für den nächsten stream',
         qualityHint: 'Stream-Auflösung und fps — Änderung gilt für die nächste Freigabe',
-    cam720Note: 'test: kamera bei 720p gedeckelt — 1080p später',
     qualityTitle: 'qualität: {name}',
     resolution: 'auflösung',
     fps: 'bildrate',
