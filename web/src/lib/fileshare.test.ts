@@ -100,3 +100,19 @@ describe('istemci boyut reddi', () => {
     expect(fileTooLarge(new Uint8Array(1024))).toBe(false);
   });
 });
+
+describe('voice notes', () => {
+  const note = { seconds: 5, bars: Array(36).fill(20) };
+  const meta = { id: 'voice', name: 'clip.webm', size: 12, mime: 'audio/webm;codecs=opus', note };
+  it('keeps waveform and duration in the existing attachment envelope', () => {
+    expect(parseFileBody(buildFileBody(meta, 'key'))?.meta).toEqual(meta);
+  });
+  it('treats invalid note metadata as a regular attachment', () => {
+    for (const bad of [{ mime: 'text/html' }, { note: { ...note, seconds: 150 } },
+      { note: { ...note, bars: [1] } }, { note: { ...note, bars: Array(36).fill(-1) } }]) {
+      const file = parseFileBody(buildFileBody({ ...meta, ...bad }, 'key'));
+      expect(file?.meta.id).toBe(meta.id);
+      expect(file?.meta.note).toBeUndefined();
+    }
+  });
+});

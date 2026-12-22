@@ -6,6 +6,10 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+- Sesli mesaj kaydı, dalga biçimi ve göndermeden önce dinleme eklendi.
+- Ataç menüsüne çevrimdışı GIF, çıkartma ve özel emoji arşivi eklendi.
+- Görüşme ayarlarına cihazda çalışan kamera bulanıklaştırma, paket kaybı, jitter ve alım hızı eklendi.
+
 ## [v1.5.2] — 2026-12-21
 
 - Görüşmede sohbet alanı küçültüldüğünde konuşma göstergesinin ve paylaşım kontrollerinin görüntünün üstünde boşlukta kalması düzeltildi.

@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react';
-import { Check, File as FileIcon, Paperclip, Pencil, SendHorizontal, Smile, Timer, X } from 'lucide-react';
+import { Mic, Check, File as FileIcon, Paperclip, Pencil, SendHorizontal, Smile, Timer, X } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
-import type { MessageKey } from '../i18n/store';
-import { fileTooLarge, MAX_ATTACHMENT_MB } from '../lib/fileshare';
+import { useI18nStore, type MessageKey } from '../i18n/store';
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, type FileDraft } from '../lib/fileshare';
 import { formatBytes } from '../lib/format';
 import { detectMention, type MentionHit } from '../lib/mention';
 import { TTL_OPTIONS } from '../lib/ttl';
@@ -13,6 +13,11 @@ import Avatar from './Avatar';
 import { toast } from './Toast';
 import { useAuthStore } from '../state/authStore';
 import { clearDrafts, draftKey, sendDraft, updateDraft, useDrafts } from '../state/drafts';
+import { recording } from '../i18n/recording';
+import Modal from './Modal';
+import Recorder from './VoiceNote';
+
+const MediaLibrary = lazy(() => import('./MediaLibrary'));
 
 const stopDraftCleanup = useAuthStore.subscribe((next, prev) => {
   if (next.user?.id !== prev.user?.id || (prev.status === 'authed' && next.status !== 'authed')) clearDrafts();
@@ -36,7 +41,7 @@ export default function Composer({
 }: {
   send: (body: string) => Promise<void>;
   /** dosya ekli gönderim — verilirse ataç düğmesi çıkar (edit modunda gizli) */
-  sendFile?: (file: { name: string; mime: string; bytes: Uint8Array }) => Promise<void>;
+  sendFile?: (file: FileDraft) => Promise<void>;
   sending: boolean;
   placeholder: string;
   disabled?: boolean;
@@ -67,7 +72,15 @@ export default function Composer({
   };
   const [error, setError] = useState<string | null>(null);
   // aşamadaki dosya: seçilince çip basılır, gönder tuşu sendFile'a gider
-  const [staged, setStaged] = useState<{ name: string; mime: string; bytes: Uint8Array } | null>(null);
+  const [staged, setStaged] = useState<FileDraft | null>(null);
+  const copy = recording[useI18nStore(s => s.locale)];
+  const [picker, setPicker] = useState<'voice' | 'media' | null>(null);
+  const selection = useRef(0);
+  useLayoutEffect(() => {
+    setPicker(null);
+    setStaged(null);
+    return () => { selection.current++; };
+  }, [key]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const lastTyping = useRef(0);
@@ -166,18 +179,24 @@ export default function Composer({
 
   // dosya seçimi: tavan üstü istemcide reddedilir (sunucu 413'le savunur),
   // geçerli olan aşama çipine alınır — gönder tuşu artık sendFile'a gider
-  const onPick = (e: ChangeEvent<HTMLInputElement>): void => {
-    const f = e.target.files?.[0];
-    e.target.value = ''; // aynı dosya tekrar seçilebilsin
-    if (!f) return;
-    void (async () => {
+  const stageFile = async (f: File, note?: FileDraft['note']) => {
+    if (f.size > MAX_ATTACHMENT_BYTES) {
+      toast.error(t('composer.tooLarge', { max: MAX_ATTACHMENT_MB }));
+      return;
+    }
+    const token = ++selection.current;
+    try {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      if (fileTooLarge(bytes)) {
-        toast.error(t('composer.tooLarge', { max: MAX_ATTACHMENT_MB }));
-        return;
-      }
-      setStaged({ name: f.name || 'file', mime: f.type || 'application/octet-stream', bytes });
-    })();
+      if (token !== selection.current) return;
+      setStaged({ name: f.name || 'file', mime: f.type || 'application/octet-stream', bytes, note });
+      setPicker(null);
+      areaRef.current?.focus();
+    } catch { toast.error(t('chat.fileFallback')); }
+  };
+  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) void stageFile(f);
   };
 
   // emoji seçimi: imleç konumuna eklenir (değerin sonuna değil), seçici kapanır
@@ -242,7 +261,7 @@ export default function Composer({
       const file = staged;
       try {
         await sendFile?.(file);
-        setStaged(null);
+        setStaged(current => current === file ? null : current);
       } catch (err) {
         setError(err instanceof Error ? err.message : t('composer.sendError'));
       }
@@ -341,7 +360,7 @@ export default function Composer({
         <div className="mb-1 flex w-fit max-w-full items-center gap-2 rounded border border-brass-600/50 bg-night-800 px-2.5 py-1.5" aria-label={t('composer.attached')}>
           <FileIcon size={13} className="shrink-0 text-brass-500" aria-hidden />
           <span className="min-w-0 flex-1 truncate text-xs text-paper-300" title={staged.name}>
-            {staged.name}
+            {staged.note ? copy.title : staged.name}
             <span className="ml-1.5 font-mono text-paper-500">{formatBytes(staged.bytes.length)}</span>
           </span>
           <button
@@ -354,15 +373,30 @@ export default function Composer({
           </button>
         </div>
       )}
+      {picker && !editing && !disabled && sendFile && (
+        <Modal title={picker === 'voice' ? copy.title : copy.gallery} onClose={() => setPicker(null)}>
+          {picker === 'voice' ? <Recorder onPick={stageFile}/> : <>
+            <button type="button" className="btn-ghost mb-3 w-full" onClick={() => fileInputRef.current?.click()}>
+              <Paperclip size={16}/> {t('composer.attach')}
+            </button>
+            {text.trim() && <button type="button" className="btn-ghost mb-3 w-full" onClick={() => setPicker('voice')}>
+              <Mic size={16}/> {copy.title}
+            </button>}
+            <Suspense fallback={<div className="h-28 animate-pulse rounded-xl bg-night-800" />}>
+              <MediaLibrary onPick={stageFile}/>
+            </Suspense>
+          </>}
+        </Modal>
+      )}
       <div className="compose-box">
         {sendFile && !editing && (
           <>
             <input ref={fileInputRef} type="file" className="hidden" onChange={onPick} aria-hidden tabIndex={-1} />
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => setPicker('media')}
               disabled={disabled}
-              title={t('composer.attach')}
+              title={t('composer.attach') + ' · ' + copy.gallery} aria-haspopup="dialog"
               aria-label={t('composer.attach')}
               className="ui-tool" data-active={!!staged}
             >
@@ -475,7 +509,12 @@ export default function Composer({
             )}
           </div>
         )}
-        <button
+        {sendFile && !editing && !staged && !text.trim() ? (
+          <button type="button" className="btn-lamp compose-send" disabled={disabled || sending || !!draft?.sending}
+            title={copy.title} aria-label={copy.title} onClick={() => setPicker('voice')}>
+            <Mic size={19}/>
+          </button>
+        ) : <button
           onClick={() => void submit()}
           disabled={disabled || sending || !!draft?.sending || (!text.trim() && (!!editing || !staged))}
           aria-label={editing ? t('message.edit') : t('composer.send')}
@@ -483,7 +522,7 @@ export default function Composer({
           className="btn-lamp compose-send"
         >
           <SendHorizontal size={19} />
-        </button>
+        </button>}
       </div>
     </div>
   );

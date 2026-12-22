@@ -53,6 +53,8 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 
 ### Sohbetler
 
+- Boş mesaj kutusundaki mikrofona dokunup **Kaydet** ile en fazla iki dakika ses kaydet. Dinle, **Kaydı ekle** ile onayla ve gönder. Kayıt, süre ve ses dalgası şifreli ek olarak iletilir.
+- Ataç menüsünden GIF, çıkartma ve emoji ara veya kendi görsellerini içe aktar. Arama yerel çalışır. Özel emoji ayrı bir görsel olarak gönderilir.
 - Mesaj menüsünden herkes için mesaj sabitle, kendi favorilerine ekle veya alt sohbet aç. Alt sohbet yanıtları ana sohbette de görünür.
 - Oturumdaki son 50 bildirimi incele. Arkadaşlarına özel takma ad ver ve Ayarlar’dan klavye kısayollarını değiştir.
 - Sohbetler arasında geçerken taslak metni aynı pencerede bellekte tut. Sayfa yenilendiğinde veya çıkış yapıldığında taslaklar silinir.
@@ -75,6 +77,8 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 
 ### Ses, görüntü ve ekran paylaşımı
 
+- Görüşme kontrollerinden arka plan bulanıklaştırmayı aç. Efekt desteklenen cihazlarda yerel çalışır ve arka planın tamamını gizlemeyebilir.
+- **Gelen medya** bölümünden paket kaybını, akışlar arasındaki en yüksek gecikme değişimini (jitter) ve toplam alım hızını izle.
 - İki kişilik görüşmede bir kişiye dokunarak görüntüyü büyüt. Küçük önizlemeye dokunarak yer değiştir, büyük görüntüye dokunarak eşit düzene dön.
 - Katılımcıların bağlantı kalitesini gör. OBS sanal kamera meşgulse OBS’de pencereli projektörü aç ve sessiz ekran paylaşımı için o pencereyi seç.
 - Sesli odaya katıl veya özel sohbetten arkadaşını ara.

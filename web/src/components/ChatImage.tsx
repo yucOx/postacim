@@ -28,7 +28,9 @@ export default function ChatImage({ src, name }: Picture) {
       setIndex(Math.max(0, items.findIndex(img => img.parentElement === e.currentTarget)));
       setZoom(1);
     }}>
-      <img src={src} alt={name} data-chat-image className="max-h-80 cursor-zoom-in rounded-xl border border-night-700" />
+      <img src={src} alt={name} data-chat-image className={name.startsWith('postacim-emoji-') ? 'size-12 cursor-zoom-in object-contain' :
+        name.startsWith('postacim-sticker-') ? 'size-32 cursor-zoom-in object-contain' :
+        'max-h-80 cursor-zoom-in rounded-xl border border-night-700'} />
     </button>
     {image && <dialog ref={dialog} aria-label={image.name}
       className="fixed inset-0 m-auto h-[92dvh] w-[96vw] max-w-6xl rounded-2xl border border-night-600 bg-night-950 text-paper-100 backdrop:bg-black/85"

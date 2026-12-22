@@ -1,3 +1,4 @@
+import type { FileDraft } from '../lib/fileshare';
 import { create } from 'zustand';
 import { api, apiMultipart } from '../api/client';
 import type { ChatMessage } from '../api/types';
@@ -84,7 +85,7 @@ interface DmChatState {
    *  şifreleme yoluyla gönder (tek multipart POST) */
   sendWithFile: (
     dmId: string,
-    file: { name: string; mime: string; bytes: Uint8Array },
+    file: FileDraft,
     replyTo?: number,
   ) => Promise<void>;
   /** kendi mesajını yeniden şifreleyip değiştirir — gönderen atfı korunur */
@@ -356,7 +357,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const secret = newFileSecret();
     const blob = encryptFile(secret.id, secret.key, file.bytes);
     const body = buildFileBody(
-      { id: secret.id, name: file.name, mime: file.mime, size: file.bytes.length },
+      { id: secret.id, name: file.name, mime: file.mime, size: file.bytes.length, note: file.note },
       secret.keyB64,
     );
     const clientId = crypto.randomUUID();

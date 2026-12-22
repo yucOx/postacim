@@ -6,6 +6,7 @@
 // olarak konur — gövde metni `\u0000pgvfile:` marker'ı ile başlar. Erişim
 // kontrolü mesajla birebir: mesajı okuyabilen herkes dosyayı da çözer;
 // yeni anahtar dağıtım makinesi yok, rekey semantiği mesaj semantiğidir.
+import { validNote, type VoiceNote } from './voiceNote';
 import { sodium } from '../crypto/sodium';
 import { b64, concat, randomBytes, unb64 } from '../crypto/bytes';
 import type { MsgScope } from '../crypto/message';
@@ -22,8 +23,10 @@ export function fileTooLarge(bytes: Uint8Array): boolean {
   return bytes.length > MAX_ATTACHMENT_BYTES;
 }
 
-/** zarf meta'sı — `key` bilinçli olarak ayrı taşınır (bkz. parseFileBody) */
+export type FileDraft = { name: string; mime: string; bytes: Uint8Array; note?: VoiceNote };
+
 export interface FileMeta {
+  note?: VoiceNote;
   /** istemci üretimi uuid — ek indirme anahtarı (GET /<scope>/attachments/:id) */
   id: string;
   name: string;
@@ -33,7 +36,7 @@ export interface FileMeta {
 
 // marker + JSON zarfı — şifrelemeden ÖNCE plaintext gövdesi olarak kurulur
 export function buildFileBody(meta: FileMeta, keyB64: string): string {
-  return FILE_MARKER + JSON.stringify({ t: 'file', id: meta.id, key: keyB64, name: meta.name, mime: meta.mime, size: meta.size });
+  return FILE_MARKER + JSON.stringify({ t: 'file', id: meta.id, key: keyB64, name: meta.name, mime: meta.mime, size: meta.size, note: meta.note });
 }
 
 /** marker'lı gövdeyi çözer: meta + dosya anahtarı (b64). Zarfsa null. */
@@ -41,7 +44,7 @@ export function parseFileBody(body: string): { meta: FileMeta; key: string } | n
   if (!body.startsWith(FILE_MARKER)) return null;
   try {
     const v = JSON.parse(body.slice(FILE_MARKER.length)) as {
-      t?: string; id?: unknown; key?: unknown; name?: unknown; mime?: unknown; size?: unknown;
+      t?: string; id?: unknown; key?: unknown; name?: unknown; mime?: unknown; size?: unknown; note?: unknown;
     };
     if (
       v.t !== 'file' ||
@@ -53,7 +56,9 @@ export function parseFileBody(body: string): { meta: FileMeta; key: string } | n
     ) {
       return null;
     }
-    return { meta: { id: v.id, name: v.name, mime: v.mime, size: v.size }, key: v.key };
+    const meta: FileMeta = { id: v.id, name: v.name, mime: v.mime, size: v.size };
+    if (validNote(v.note, v.mime)) meta.note = v.note;
+    return { meta, key: v.key };
   } catch {
     return null;
   }

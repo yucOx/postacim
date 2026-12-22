@@ -17,6 +17,8 @@ import { toast } from '../components/Toast';
 import { translate as t } from '../lib/translate';
 import { useMediaStore, systemDefaultId, speakerSupported, type DeviceKind } from './mediaStore';
 import { useSettingsStore } from './settingsStore';
+import { BlurSetupError, blurLabels, changeBlur, enableCamera } from '../lib/blur';
+import { useI18nStore } from '../i18n/store';
 import { createRnnoiseProcessor } from '../lib/noiseFilter';
 // official subpath export; ?worker&inline bundles the SFrame worker into the app
 import E2EEWorker from 'livekit-client/e2ee-worker?worker&inline';
@@ -45,6 +47,8 @@ interface VoiceState {
   camOn: boolean;
   cameraBusy: boolean;
   cameraPending: boolean;
+  backgroundBlur: boolean;
+  toggleBlur: () => Promise<void>;
   /** mobilde sekme arka plana alınınca kamera yayınımız OS tarafından
    *  durduruldu — düzgün "kamera kapalı" sinyali için biz kapattık;
    *  ön plana dönünce otomatik geri açılır */
@@ -755,6 +759,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   camOn: false,
   cameraBusy: false,
   cameraPending: false,
+  backgroundBlur: false,
   camPausedByHide: false,
   screenOn: false,
   volume: 1,
@@ -1090,6 +1095,24 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     });
   },
 
+  toggleBlur: async () => {
+    const { room, cameraPending, backgroundBlur, camOn } = get();
+    if (!room || cameraPending) return;
+    set({ cameraPending: true });
+    try {
+      if (camOn) {
+        const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
+        if (!track) throw new Error('No local camera');
+        await changeBlur(track, !backgroundBlur);
+      }
+      if (get().room === room) set({ backgroundBlur: !backgroundBlur });
+    } catch {
+      if (get().room === room) toast.error(blurLabels[useI18nStore.getState().locale][2]);
+    } finally {
+      if (get().room === room) set({ cameraPending: false });
+    }
+  },
+
   toggleCam: async () => {
     const room = get().room;
     if (!room || get().cameraPending) return;
@@ -1097,15 +1120,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     const next = !get().camOn;
     const q = qualityTiers[get().quality];
     try {
-      await (room.localParticipant as LocalParticipant).setCameraEnabled(
-        next,
-        next ? withCamDevice(q.camCapture) : undefined,
-        next ? q.camPublish : undefined,
-      );
+      if (next) await enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, get().backgroundBlur);
+      else await room.localParticipant.setCameraEnabled(false);
     } catch (err) {
       if (get().room !== room) return;
       if (next && isCameraBusy(err)) set({ cameraBusy: true });
-      else toast.error(t('call.toggleFail'));
+      else toast.error(err instanceof BlurSetupError ? blurLabels[useI18nStore.getState().locale][2] : t('call.toggleFail'));
       return;
     } finally {
       if (get().room === room) set({ cameraPending: false });
@@ -1297,11 +1317,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       if (video) {
         const q = qualityTiers[get().quality];
         try {
-          await (room.localParticipant as LocalParticipant).setCameraEnabled(true, withCamDevice(q.camCapture), q.camPublish);
+          await enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, get().backgroundBlur);
           camOpened = true;
         } catch (err) {
           cameraBusy = isCameraBusy(err);
-          if (!cameraBusy) toast.error(t('call.toggleFail'));
+          if (!cameraBusy) toast.error(err instanceof BlurSetupError ? blurLabels[useI18nStore.getState().locale][2] : t('call.toggleFail'));
         }
       }
       set({
@@ -1701,17 +1721,20 @@ function onVisibilityChange(): void {
     // ön plana dönüş: gizlemeden önce açıktı — geri aç
     const st = useVoiceStore.getState();
     const room = st.room;
-    useVoiceStore.setState({ camPausedByHide: false });
-    if (!room) return;
+    if (!room || st.cameraPending) return;
+    useVoiceStore.setState({ camPausedByHide: false, cameraPending: true });
     const q = qualityTiers[st.quality];
-    (room.localParticipant as LocalParticipant)
-      .setCameraEnabled(true, withCamDevice(q.camCapture), q.camPublish)
+    enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, st.backgroundBlur)
       .then(() => {
+        if (useVoiceStore.getState().room !== room) return;
         hintTrack(Track.Source.Camera);
         useVoiceStore.setState({ camOn: true });
       })
       .catch(() => {
         // izin/CIHAZ gitmiş olabilir — kullanıcı manuel açar
+      })
+      .finally(() => {
+        if (useVoiceStore.getState().room === room) useVoiceStore.setState({ cameraPending: false });
       });
   }
 }

@@ -11,6 +11,8 @@ This explains what we store — and what we **cannot** see. The code is open and
 
 The server stores pinned message IDs and pin times. The app saves favorite message IDs and friend nicknames in local browser storage without encrypting them. The notification center keeps up to 50 recent notifications in session memory without message bodies.
 
+Imported GIFs, stickers and emoji are stored locally per account without app-level encryption. Media searches, background blur and call statistics run on your device. Images you send may include embedded file metadata. Voice messages, durations and waveforms use encrypted file sharing.
+
 **Stored on the server:**
 
 - **your username (nick)** — unique, case-insensitive

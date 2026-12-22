@@ -1,3 +1,5 @@
+import BlurControl from './BlurControl';
+import CallStats from './CallStats';
 import { useEffect, useRef, useState } from 'react';
 import { AudioWaveform, HeadphoneOff, Headphones, LockKeyhole, SlidersHorizontal, Settings2, Maximize, Mic, MicOff, Minimize, MonitorUp, PhoneOff, PictureInPicture2, Radio, Signal, Video, VideoOff, Volume2 } from 'lucide-react';
 import ConnectionBadge from './ConnectionBadge';
@@ -192,6 +194,7 @@ export default function CallControls({
               <button type="button" className={action} onClick={() => { setOptions(false); setDevices(true); }}>
                 <Settings2 size={17} />{t('devices.title')}
               </button>
+              <BlurControl />
               <button type="button" className={action} aria-pressed={pushToTalk} onClick={() => setPushToTalk(!pushToTalk)}>
                 <Radio size={17} className="shrink-0" />
                 {pushToTalk ? t('call.pttOn', { key: pttKeyLabel(pttKey) }) : t('call.pttOff')}
@@ -214,6 +217,7 @@ export default function CallControls({
                     {ping !== null && <span className="font-mono" title={t('call.lagHint')}>{ping} ms</span>}
                   </div>
                 )}
+                {room && <CallStats room={room} />}
                 <CallQualityPicker align="start" />
               </div>
             </div>

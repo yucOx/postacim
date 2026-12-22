@@ -52,6 +52,8 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 ### Conversations
 
+- Tap the microphone in an empty composer and choose **Record** for up to two minutes. Listen back, choose **Attach recording**, then send. The clip, duration and waveform travel as an encrypted attachment.
+- Open the paperclip menu to search GIFs, stickers and emoji locally or import your own images. Custom emoji are sent as individual image attachments.
 - Use the message menu to pin a message for everyone, save a private favorite or follow a thread. Thread replies also appear in chat.
 - Review up to 50 recent notifications per session. Set private friend nicknames and customize keyboard shortcuts in Settings.
 - Keep text drafts in memory when switching chats in the same window. Reloading or signing out clears them.
@@ -74,6 +76,8 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 ### Voice, video and screen sharing
 
+- Enable background blur from call controls. Processing runs locally on supported devices. Some background details may remain visible.
+- Expand **Incoming media** to see packet loss, the highest jitter across streams and total receive bitrate.
 - Tap a person in a one-to-one call to focus. Tap the floating preview to swap views or the large view to return to the grid.
 - Check connection quality per participant. If the OBS virtual camera is busy, open a windowed projector in OBS and select that window for video-only screen sharing.
 - Join a voice room or call a friend directly from a conversation.

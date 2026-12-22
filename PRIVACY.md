@@ -11,6 +11,8 @@ Bu sunucunun ne saktığını ve neyi **saktığını** anlatıyor. Kod her iddi
 
 Sunucu, sabitlenen mesajın kimliğini ve sabitleme zamanını saklar. Favori mesaj kimlikleri ve arkadaş takma adları cihazdaki tarayıcı deposuna uygulama tarafından şifrelenmeden kaydedilir. Bildirim merkezi son 50 bildirimi mesaj metni olmadan oturum belleğinde tutar.
 
+İçe aktardığın GIF, çıkartma ve emojiler cihazında hesap bazında, şifrelenmeden saklanır. Medya araması, kamera bulanıklaştırma ve bağlantı istatistikleri yerel çalışır. Gönderdiğin görselin dosya içi bilgileri alıcıya ulaşabilir. Sesli mesajlar, süreleri ve ses dalgaları şifreli dosya paylaşımını kullanır.
+
 **Sunucuda saklananlar:**
 
 - **kullanıcı adı (nick)** — benzersiz olmalı, büyük/küçük harf duyarsız

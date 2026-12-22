@@ -1,3 +1,4 @@
+import { VoicePlayer } from './VoiceNote';
 import Modal from './Modal';
 import EmojiPicker from './EmojiPicker';
 import type { LibraryAction } from './MessageLibrary';
@@ -42,7 +43,7 @@ function FileAttachment({ scope, meta, keyB64, sentAt }: { scope: MsgScope; meta
   const agedOut = daysLeft !== null && daysLeft <= 0;
 
   useEffect(() => {
-    if (!isImage || agedOut || expired) return;
+    if ((!isImage && !meta.note) || agedOut || expired) return;
     let objectUrl: string | null = null;
     let alive = true;
     void downloadAttachment(scope, meta, keyB64)
@@ -84,7 +85,8 @@ function FileAttachment({ scope, meta, keyB64, sentAt }: { scope: MsgScope; meta
   };
 
   // resim: önizleme (hata/süre dolumu düştüyse karta geri)
-  if (isImage && !failed && !expired && !agedOut) {
+  if ((isImage || meta.note) && !failed && !expired && !agedOut) {
+    if (url && meta.note) return <VoicePlayer src={url} note={meta.note} onError={() => setFailed(true)} />;
     if (url) {
       return (
         <ChatImage src={url} name={meta.name} />
