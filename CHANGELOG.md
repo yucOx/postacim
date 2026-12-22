@@ -6,6 +6,11 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+## [v1.6.0] — 2026-12-22
+
+- Kayıtlı tercih yoksa kamera 1080p30, ekran paylaşımı 1080p60 hedefler. VP9 hareket ipucu ve kamera yeniden açıldığında kalite seçimi korunur.
+- LiveKit ve API için tek çekirdek sınırlaması kaldırıldı.
+
 - Sesli mesaj kaydı, dalga biçimi ve göndermeden önce dinleme eklendi.
 - Ataç menüsüne çevrimdışı GIF, çıkartma ve özel emoji arşivi eklendi.
 - Görüşme ayarlarına cihazda çalışan kamera bulanıklaştırma, paket kaybı, jitter ve alım hızı eklendi.
