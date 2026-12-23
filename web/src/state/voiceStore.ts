@@ -1790,4 +1790,17 @@ if (typeof document !== 'undefined') {
       wsSend({ type: 'dm:voice', channel_id: s.callState.channelId, in: true });
     }
   });
+  // Tam sayfa yenilemesinde websocket kapanışı sunucunun 120 saniyelik grace
+  // süresine girer. Sayfa ayrılmadan önce açık ses presence'ını hemen düşür.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => {
+      const s = useVoiceStore.getState();
+      if (s.joinedChannelId && !s.isDmCall) {
+        wsSend({ type: 'voice_state', channel_id: s.joinedChannelId, state: 'left' });
+      }
+      if (s.isDmCall && s.callState?.channelId) {
+        wsSend({ type: 'dm:voice', channel_id: s.callState.channelId, in: false });
+      }
+    });
+  }
 }
