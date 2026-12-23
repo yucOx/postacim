@@ -1,7 +1,7 @@
 import BlurControl from './BlurControl';
 import CallStats from './CallStats';
 import { useEffect, useRef, useState } from 'react';
-import { AudioWaveform, HeadphoneOff, Headphones, LockKeyhole, SlidersHorizontal, Settings2, Maximize, Mic, MicOff, Minimize, MonitorUp, PhoneOff, PictureInPicture2, Radio, Signal, Video, VideoOff, Volume2 } from 'lucide-react';
+import { AudioWaveform, FlipHorizontal, HeadphoneOff, Headphones, LockKeyhole, SlidersHorizontal, Settings2, Maximize, Mic, MicOff, Minimize, MonitorUp, PhoneOff, PictureInPicture2, Radio, Signal, Video, VideoOff, Volume2 } from 'lucide-react';
 import ConnectionBadge from './ConnectionBadge';
 import { canShareWindow } from '../lib/projector';
 import { callStatus } from '../lib/callStatus';
@@ -70,6 +70,8 @@ export default function CallControls({
   const toggleScreen = useVoiceStore((s) => s.toggleScreen);
   const volume = useVoiceStore((s) => s.volume);
   const deafened = useVoiceStore((s) => s.deafened);
+  const mirrored = useVoiceStore((s) => s.mirrored);
+  const toggleMirror = useVoiceStore((s) => s.toggleMirror);
   const setVolume = useVoiceStore((s) => s.setVolume);
   const toggleDeafen = useVoiceStore((s) => s.toggleDeafen);
   const { t } = useT();
@@ -175,6 +177,7 @@ export default function CallControls({
             title={cameraLabel} aria-label={cameraLabel} onClick={() => void toggleCam()}>
             {camOn ? <Video /> : <VideoOff />}
           </button>
+          {camOn && <button type="button" className="call-key" data-on={mirrored} aria-pressed={mirrored} aria-label="kamerayı aynala" title="kamerayı aynala" onClick={() => void toggleMirror()}><FlipHorizontal /></button>}
           <button type="button" className="call-key" data-on={screenOn} aria-pressed={screenOn}
             title={screenLabel} aria-label={screenLabel}
             onClick={() => screenOn ? void toggleScreen() : setScreenPrompt(true)}>

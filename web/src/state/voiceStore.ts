@@ -23,6 +23,7 @@ import { createRnnoiseProcessor } from '../lib/noiseFilter';
 // official subpath export; ?worker&inline bundles the SFrame worker into the app
 import E2EEWorker from 'livekit-client/e2ee-worker?worker&inline';
 import { serverMsg } from '../lib/serverMsg';
+import { createMirrorProcessor } from '../lib/mirror';
 
 export interface VoiceParticipant {
   user_id: string;
@@ -132,6 +133,8 @@ interface VoiceState {
   leave: () => Promise<void>;
   toggleMic: () => Promise<void>;
   toggleCam: () => Promise<void>;
+  mirrored: boolean;
+  toggleMirror: () => Promise<void>;
   toggleScreen: () => Promise<void>;
   /** Discord Go Live akışı: diyaloğa girilen ayrıntılarla yayın başlat */
   startProjector: (invalidWindow: string) => Promise<void>;
@@ -764,6 +767,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   micOn: false,
   camOn: false,
   cameraBusy: false,
+  mirrored: false,
   cameraPending: false,
   backgroundBlur: false,
   camPausedByHide: false,
@@ -1144,6 +1148,19 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     set({ camOn: next, camPausedByHide: false });
     // yerel geri bildirim: açılınca tiz, kapanınca pes tek tık
     playSound(next ? 'camOn' : 'camOff');
+  },
+
+  toggleMirror: async () => {
+    const room = get().room;
+    if (!room || !get().camOn) return;
+    const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
+    if (!track) return;
+    const next = !get().mirrored;
+    try {
+      if (next) await track.setProcessor(createMirrorProcessor());
+      else await track.stopProcessor();
+      set({ mirrored: next });
+    } catch { toast.error(t('call.toggleFail')); }
   },
 
   switchDevice: async (kind, deviceId) => {
