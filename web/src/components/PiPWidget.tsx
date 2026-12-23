@@ -199,7 +199,7 @@ export function PiPStage({ className, onStageClick }: {
         </div>
       ) : (
         <div className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-night-850 ${isMainSpeaking ? 'ring-2 ring-verify-500' : ''}`}>
-          {peerId && <Avatar userId={peerId} label={label} size={className ? 64 : 36} srcOverride={null} />}
+          {peerId && <Avatar userId={peerId} label={label} size={className ? 64 : 36} />}
           <span className="font-display text-[11px] uppercase tracking-[0.14em] text-paper-300">{label}</span>
         </div>
       )}

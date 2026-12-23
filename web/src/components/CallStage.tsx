@@ -948,7 +948,7 @@ export default function CallStage({
         ) : (
           <VideoFit aspect={AVATAR_ASPECT} onClick={() => focusPersonTile(p.identity)}>
             <div className="flex h-full w-full items-center justify-center rounded-md bg-night-850">
-              <Avatar userId={p.identity} label={nickFor(p.identity)} size={avatarSize} srcOverride={null} />
+              <Avatar userId={p.identity} label={nickFor(p.identity)} size={avatarSize} />
             </div>
             <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} isFocus={focused} />
             <MuteBadge participant={p} isScreen={false} />
@@ -1161,7 +1161,7 @@ export default function CallStage({
               >
                 <VideoFit aspect={AVATAR_ASPECT} onClick={() => focusFromSide(p.identity)}>
                   <div className="flex h-full w-full items-center justify-center rounded-md bg-night-850">
-                    <Avatar userId={p.identity} label={nickFor(p.identity)} size={72} srcOverride={null} />
+                    <Avatar userId={p.identity} label={nickFor(p.identity)} size={72} />
                   </div>
                   <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} />
                   <MuteBadge participant={p} isScreen={false} />
@@ -1247,7 +1247,7 @@ export default function CallStage({
           style={{ aspectRatio: AVATAR_ASPECT }}
         >
           <div className="flex h-full w-full items-center justify-center bg-night-850">
-            <Avatar userId={p.identity} label={nickFor(p.identity)} size={44} srcOverride={null} />
+                    <Avatar userId={p.identity} label={nickFor(p.identity)} size={44} />
           </div>
           <NamePlate participant={p} identity={p.identity} isLocal={p.isLocal} isScreen={false} />
           <MuteBadge participant={p} isScreen={false} />
@@ -1299,7 +1299,7 @@ export default function CallStage({
                 >
                   <VideoFit aspect={AVATAR_ASPECT} onClick={releaseSpot}>
                     <div className="flex h-full w-full items-center justify-center rounded-md bg-night-850">
-                      <Avatar userId={focusId!} label={nickFor(focusId!)} size={floatingPeer ? 128 : 96} srcOverride={null} />
+                      <Avatar userId={focusId!} label={nickFor(focusId!)} size={floatingPeer ? 128 : 96} />
                     </div>
                     <NamePlate participant={focusPerson} identity={focusId!} isLocal={focusPerson.isLocal} isScreen={false} isFocus />
                     <MuteBadge participant={focusPerson} isScreen={false} />

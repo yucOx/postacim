@@ -157,7 +157,13 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
               className="shrink-0 rounded-[30%] border border-night-600 object-cover"
             />
           ) : (
-            <Avatar userId={user.id} label={user.nick} size={64} srcOverride={hasAvatar ? undefined : null} />
+            <Avatar
+              key={`${user.avatar_updated_at ?? 0}-${hasAvatar ? 'set' : 'empty'}`}
+              userId={user.id}
+              label={user.nick}
+              size={64}
+              srcOverride={hasAvatar ? undefined : null}
+            />
           )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-lg font-semibold text-paper-50">

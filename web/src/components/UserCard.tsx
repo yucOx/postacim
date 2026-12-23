@@ -36,6 +36,7 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
   const [reporting, setReporting] = useState(false);
   const [actBusy, setActBusy] = useState(false);
   const [actionError, setActionError] = useState(false);
+  const [avatarZoom, setAvatarZoom] = useState(false);
   const isMe = userId === me?.id;
   // istek bu modaldan gittiyse buton "gönderildi"ye döner (bootstrap'ten
   // gelen outgoing de aynı durumu yakalar — hangisi önce gelirse)
@@ -97,7 +98,15 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
       <Modal title={t('userCard.title')} onClose={onClose}>
         <div className="mb-3 flex flex-col items-center gap-1.5 rounded-2xl border border-night-700 bg-night-800 p-4">
           {!isBlocked && <ProfileDetails key={userId} id={userId} />}
-          <Avatar userId={userId} label={nick} size={64} className="!border-2" />
+          <button
+            type="button"
+            className="cursor-zoom-in rounded-[30%] focus-visible:outline focus-visible:outline-2 focus-visible:outline-lamp-400"
+            onClick={() => setAvatarZoom(true)}
+            aria-label={`${nick} profil fotoğrafını büyüt`}
+            title="Profil fotoğrafını büyüt"
+          >
+            <Avatar userId={userId} label={nick} size={64} className="!border-2" />
+          </button>
           <span className="mt-1 flex max-w-full flex-wrap items-center justify-center gap-1.5 text-lg font-semibold text-paper-50 [overflow-wrap:anywhere]">
             {nick}
             {isBlocked && (
@@ -185,6 +194,13 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
         {actionError && <p role="alert" className="mt-2 text-sm text-red-300">{t('common.failed')}</p>}
         {isMe && <p className="mt-2 text-center text-xs text-paper-400">{t('userCard.isYou')}</p>}
       </Modal>
+      {avatarZoom && (
+        <Modal title={nick} onClose={() => setAvatarZoom(false)}>
+          <div className="flex items-center justify-center p-2">
+            <Avatar userId={userId} label={nick} size={320} className="!rounded-2xl !border-2" />
+          </div>
+        </Modal>
+      )}
       {fingerprint && (
         <KeyFingerprintModal
           peerId={userId}

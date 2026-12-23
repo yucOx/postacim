@@ -4,7 +4,7 @@ export type ChatSide = 'bottom' | 'right';
 export function callSplit(width: number, height: number, media: CallMedia, preferred?: ChatSide) {
   const wide = width >= 740;
   const tall = height >= 460;
-  const right = wide && (!tall || (preferred ? preferred === 'right' : media === 'screen'));
+  const right = preferred === 'bottom' ? false : wide && (!tall || (preferred ? preferred === 'right' : media === 'screen'));
   const overlay = !wide && !tall;
   const axis = right ? width : height;
   const min = right ? 320 : 190;

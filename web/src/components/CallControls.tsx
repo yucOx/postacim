@@ -169,6 +169,7 @@ export default function CallControls({
             aria-label={audioLabel} title={audioLabel} onClick={() => void toggleDeafen()}>
             {deafened ? <HeadphoneOff /> : <Headphones />}
           </button>
+          {deafened && <span className="rounded-md bg-stamp-500/20 px-2 py-1 text-[11px] font-semibold text-stamp-300">{audioLabel}</span>}
           <span className="call-divider" />
           <button type="button" className="call-key" data-on={camOn} aria-pressed={camOn} disabled={cameraPending} aria-busy={cameraPending}
             title={cameraLabel} aria-label={cameraLabel} onClick={() => void toggleCam()}>

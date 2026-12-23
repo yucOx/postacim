@@ -33,6 +33,14 @@ const PALETTE = [
   '#c9a45c', // pirinç
   '#9db8a0', // nane
   '#d4b483', // vurn
+  '#b8a0d4', // menekşe
+  '#7fc4a3', // yosun
+  '#d48f9f', // mercan
+  '#8faed4', // gökyüzü
+  '#c4b87f', // hardal
+  '#a8c4b0', // adaçayı açık
+  '#d0a6c8', // leylak
+  '#9fc3c9', // deniz
 ];
 export const nickColor = (nick: string): string => {
   let h = 0;

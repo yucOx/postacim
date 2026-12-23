@@ -198,6 +198,13 @@ export default function Composer({
     e.target.value = '';
     if (f) void stageFile(f);
   };
+  const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
+    const image = Array.from(e.clipboardData.items).find((item) => item.type.startsWith('image/'));
+    const file = image?.getAsFile();
+    if (!file || !sendFile || editing) return;
+    e.preventDefault();
+    void stageFile(file);
+  };
 
   // emoji seçimi: imleç konumuna eklenir (değerin sonuna değil), seçici kapanır
   const insertEmoji = (emoji: string): void => {
@@ -430,6 +437,7 @@ export default function Composer({
             }}
             onClick={(e) => updateMention(e.currentTarget.value, e.currentTarget.selectionStart ?? 0)}
             onKeyDown={onKey}
+            onPaste={onPaste}
             rows={1}
             // kanal/DM değişince Composer yeniden monte edilir (key) — odak buraya döner
             autoFocus={window.matchMedia('(pointer: fine)').matches}

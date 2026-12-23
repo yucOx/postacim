@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RoomContext } from '@livekit/components-react';
-import { MessageSquare, PanelBottom, PanelRight, Phone } from 'lucide-react';
+import { MessageSquare, Phone } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 import { useAppStore } from '../state/appStore';
 import { useVoiceStore } from '../state/voiceStore';
@@ -33,7 +33,6 @@ export default function CallView({
   const [media, setMedia] = useState<CallMedia>('audio');
   const [bounds, setBounds] = useState({ width: 0, height: 0 });
   const [initialChat, setInitialChat] = useState(false);
-  const [side, setSide] = useState<ChatSide>();
   const [sizes, setSizes] = useState<Partial<Record<ChatSide, number>>>({});
   const channel = callState?.channelId;
   useLayoutEffect(() => {
@@ -48,12 +47,11 @@ export default function CallView({
     return () => observer.disconnect();
   }, [channel]);
 
-  const { right, overlay, switchable, min, max, clamp } = callSplit(bounds.width, bounds.height, media, side);
+  const { right, overlay, min, max, clamp } = callSplit(bounds.width, bounds.height, media, 'bottom');
   const showChat = !!chat && (requestedChat ?? initialChat);
   const axis = right ? 'right' : 'bottom';
   const size = clamp(sizes[axis]);
   const resizeChat = (value?: number) => setSizes(prev => ({ ...prev, [axis]: value === undefined ? undefined : clamp(value) }));
-  const moveLabel = t(right ? 'call.chatBelow' : 'call.chatRight');
   useEffect(() => {
     if (!showChat) return;
     const toggle = chatToggle.current;
@@ -108,12 +106,6 @@ export default function CallView({
           <MessageSquare size={18} />
           <span className="call-chat-label text-xs">{showChat ? t('call.chatHide') : t('call.chatShow')}</span>
         </button>
-        {showChat && switchable && (
-          <button type="button" className="ui-tool shrink-0" title={moveLabel} aria-label={moveLabel}
-            onClick={() => setSide(right ? 'bottom' : 'right')}>
-            {right ? <PanelBottom size={18} /> : <PanelRight size={18} />}
-          </button>
-        )}
       </div>
       {error && <div className="shrink-0 border-b border-stamp-500/50 bg-stamp-100 px-4 py-2 text-sm text-stamp-400">{error}</div>}
       {!room ? (
