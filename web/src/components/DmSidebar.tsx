@@ -28,8 +28,13 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const dmMessages = useDmChatStore((s) => s.messages);
   useUnreadStore((s) => s.readMap); // re-render when markers change
 
-  const byRecent = (a: { last_message_at: number | null }, b: { last_message_at: number | null }): number =>
-    (b.last_message_at ?? 0) - (a.last_message_at ?? 0);
+  const recentAt = (id: string, fallback: number | null): number => {
+    const messages = dmMessages[id];
+    const last = messages?.[messages.length - 1];
+    return Math.max(fallback ?? 0, last?.clientSentAt ?? last?.sentAt ?? 0);
+  };
+  const byRecent = (a: { id: string; last_message_at: number | null }, b: { id: string; last_message_at: number | null }): number =>
+    recentAt(b.id, b.last_message_at) - recentAt(a.id, a.last_message_at);
 
   // "sohbet bul" filtresi — grup adı ve dm karşınınicki üzerinde çalışır
   const q = filter.trim().toLowerCase();
