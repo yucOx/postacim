@@ -27,6 +27,7 @@ import { serverMsg } from '../lib/serverMsg';
 export interface VoiceParticipant {
   user_id: string;
   nick: string;
+  deafened?: boolean;
 }
 
 export interface CallState {
@@ -803,6 +804,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     }
     restoreMic = !deafened && micOn && !pushToTalk;
     set({ deafened: !deafened, micOn: enable, pttActive: false });
+    if (get().joinedChannelId && !get().isDmCall) {
+      wsSend({ type: 'voice_state', channel_id: get().joinedChannelId, state: 'joined', deafened: !deafened });
+    }
     playSound(deafened ? 'undeafen' : 'deafen');
     if (enable) await applyNoiseFilter(room, get().noiseFilter);
   }),

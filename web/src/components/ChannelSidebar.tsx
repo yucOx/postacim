@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bell, BellOff, Hash, Lock, MoreVertical, Pencil, Plus, Settings, Trash2, Volume2 } from 'lucide-react';
+import { Bell, BellOff, Hash, HeadphoneOff, Lock, MoreVertical, Pencil, Plus, Settings, Trash2, Volume2 } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useChatStore } from '../state/chatStore';
 import { unreadCount, useUnreadStore } from '../state/unreadStore';
@@ -281,6 +281,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
                       >
                         <span className="inline-block h-1 w-1 rounded-full bg-current" aria-hidden />
                         {p.nick}
+                        {p.deafened && <HeadphoneOff size={12} className="shrink-0 text-stamp-400" aria-label="kulaklık kapalı" />}
                       </span>
                     ))}
                   </div>

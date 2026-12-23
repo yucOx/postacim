@@ -10,7 +10,8 @@ export interface HubClient {
 
 // community -> channel -> userId -> nick; in-memory, rebuilt from live sockets.
 // LiveKit stays the source of truth for actual call state; this drives sidebar UI.
-type VoiceMap = Map<string, Map<string, Map<string, string>>>;
+type VoiceMember = { nick: string; deafened: boolean };
+type VoiceMap = Map<string, Map<string, Map<string, VoiceMember>>>;
 
 // channel -> yayıncı identity -> izleyici user_id kümesi — stream_watch sayaç
 // durumu (Go Live izleyici rozeti). Ses presence haritasının gölgesi: oda
@@ -314,7 +315,7 @@ class Hub {
           type: 'voice:update',
           community_id: communityId,
           channel_id: channelId,
-          participants: Array.from(users.entries()).map(([user_id, nick]) => ({ user_id, nick })),
+          participants: Array.from(users.entries()).map(([user_id, member]) => ({ user_id, ...member })),
         });
       }
     }
@@ -383,7 +384,7 @@ class Hub {
     if (this.hasSocket(userId)) this.broadcastPresence(userId, !hidden);
   }
 
-  setVoice(userId: string, nick: string, communityId: string, channelId: string, joined: boolean): void {
+  setVoice(userId: string, nick: string, communityId: string, channelId: string, joined: boolean, deafened = false): void {
     let byChannel = this.voice.get(communityId);
     if (!byChannel) {
       byChannel = new Map();
@@ -395,7 +396,7 @@ class Hub {
       byChannel.set(channelId, users);
     }
     if (joined) {
-      users.set(userId, nick);
+      users.set(userId, { nick, deafened });
       // odaya (re)katılan kullanıcının izleyici anlık görüntüsü — F5 sonrası
       // sayaç doğru kurulsun. Kitle tutarlı: relay de yalnız presence üyeleri.
       const watch = this.streamWatch.get(channelId);
@@ -525,7 +526,7 @@ class Hub {
   private broadcastVoice(communityId: string, channelId: string): void {
     const users = this.voice.get(communityId)?.get(channelId);
     const participants = users
-      ? Array.from(users.entries()).map(([user_id, nick]) => ({ user_id, nick }))
+      ? Array.from(users.entries()).map(([user_id, member]) => ({ user_id, ...member }))
       : [];
     this.broadcast(communityId, {
       type: 'voice:update',

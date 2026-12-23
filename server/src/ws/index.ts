@@ -32,6 +32,7 @@ export function attachWs(app: FastifyInstance): void {
         token?: string;
         channel_id?: string;
         state?: string;
+        deafened?: boolean;
         payload?: string;
         id?: number;
         hash?: string;
@@ -77,7 +78,7 @@ export function attachWs(app: FastifyInstance): void {
           | { nick: string }
           | undefined;
         if (!nick) return;
-        hub.setVoice(userId, nick.nick, channel.community_id, msg.channel_id, msg.state === 'joined');
+        hub.setVoice(userId, nick.nick, channel.community_id, msg.channel_id, msg.state === 'joined', msg.deafened === true);
         return;
       }
 
