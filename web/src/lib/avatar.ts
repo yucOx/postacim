@@ -78,7 +78,7 @@ export async function fetchAvatar(userId: string): Promise<string | null> {
     return cached === '' ? null : cached;
   }
   try {
-    const res = await fetch(`/api/users/${userId}/avatar`, { credentials: 'same-origin' });
+    const res = await fetch(`/api/users/${userId}/avatar`, { credentials: 'same-origin', cache: 'no-store' });
     if (res.status === 204) {
       avatarCache.set(userId, '');
       return null;
