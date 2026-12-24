@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react';
+import type { ChangeEvent, DragEvent, KeyboardEvent, ReactNode } from 'react';
 import { Mic, Check, File as FileIcon, Paperclip, Pencil, SendHorizontal, Smile, Timer, X } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 import { useI18nStore, type MessageKey } from '../i18n/store';
@@ -205,6 +205,17 @@ export default function Composer({
     e.preventDefault();
     void stageFile(file);
   };
+  const onDragOver = (e: DragEvent<HTMLDivElement>): void => {
+    if (!sendFile || editing || disabled) return;
+    if (Array.from(e.dataTransfer.items).some((item) => item.kind === 'file')) e.preventDefault();
+  };
+  const onDrop = (e: DragEvent<HTMLDivElement>): void => {
+    if (!sendFile || editing || disabled) return;
+    const file = Array.from(e.dataTransfer.files)[0];
+    if (!file) return;
+    e.preventDefault();
+    void stageFile(file);
+  };
 
   // emoji seçimi: imleç konumuna eklenir (değerin sonuna değil), seçici kapanır
   const insertEmoji = (emoji: string): void => {
@@ -345,7 +356,7 @@ export default function Composer({
   );
 
   return (
-    <div className="compose-wrap">
+    <div className="compose-wrap" onDragOver={onDragOver} onDrop={onDrop}>
       {error && <p role="alert" className="mb-1 text-xs text-stamp-400">{error}</p>}
       {editing && (
         // ReplyBar deseninde üst çubuk: ne düzenlendiğini söyler + tek tuş iptal
