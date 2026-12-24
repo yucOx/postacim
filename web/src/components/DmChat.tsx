@@ -27,6 +27,7 @@ import KeyFingerprintModal from './KeyFingerprintModal';
 import { useT } from '../i18n/I18nProvider';
 import Avatar from './Avatar';
 import UserCard from './UserCard';
+import MessageContextMenu, { type MenuAnchor } from './MessageContextMenu';
 
 // stable ref: `?? []` in a zustand selector recreates it each call and loops React 19 (#185)
 const NO_MESSAGES: DmDisplayMessage[] = [];
@@ -107,6 +108,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
   // sohbet içi arama — E2EE: yalnız bu cihazda çözülmüş mesajlar taranır
   const [searchOpen, setSearchOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileMenu, setProfileMenu] = useState<MenuAnchor | null>(null);
   const [searchingAll, setSearchingAll] = useState(false);
 
   // sayfaları sırayla indir + çöz; hasMore kapanana dek (200 sayfa emniyet valfi)
@@ -219,7 +221,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
           </button>
           <h1 className="truncate font-semibold text-paper-50" title={sub ?? undefined}>
             {dm ? (
-              <button type="button" className="inline-flex min-w-0 items-center gap-2 hover:text-lamp-300" onClick={() => setProfileOpen(true)} title="Profili görüntüle">
+              <button type="button" className="inline-flex min-w-0 items-center gap-2 hover:text-lamp-300" onClick={() => setProfileOpen(true)} onContextMenu={(event) => { event.preventDefault(); setProfileMenu({ x: event.clientX, y: event.clientY, origin: event.currentTarget }); }} title="Profili görüntüle">
                 <Avatar userId={dm.peer.id} label={dm.peer.nick} size={26} />
                 <span className="truncate">@ {title}</span>
               </button>
@@ -514,6 +516,13 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
       )}
       {adding && gdm && <AddMemberModal gdmId={gdm.id} onClose={() => setAdding(false)} />}
       {profileOpen && dm && <UserCard userId={dm.peer.id} nick={dm.peer.nick} onClose={() => setProfileOpen(false)} />}
+      {profileMenu && dm && (
+        <MessageContextMenu anchor={profileMenu} onClose={() => setProfileMenu(null)}>
+          <button type="button" role="menuitem" className="flex min-h-10 w-full items-center rounded-lg px-2 py-1.5 text-left text-sm text-paper-200 hover:bg-night-700" onClick={() => { setProfileMenu(null); setProfileOpen(true); }}>
+            Profili görüntüle
+          </button>
+        </MessageContextMenu>
+      )}
       {fpOpen && dm && (
         // anahtar-değişti balonu + interstitial'in zorla açtığı parmak izi modalı;
         // onTrust = bant dışı karşılaştırma sonrası yeniden doğrulama
