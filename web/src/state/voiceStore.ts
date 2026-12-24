@@ -227,6 +227,11 @@ function screenOptions({ w, h, fps }: Pick<ShareOpts, 'w' | 'h' | 'fps'>) {
 }
 
 const QUALITY_KEY = 'postacim.voiceQuality';
+const MIRROR_KEY = 'postacim.cameraMirror';
+
+function loadMirror(): boolean {
+  try { return localStorage.getItem(MIRROR_KEY) === '1'; } catch { return false; }
+}
 
 function loadQuality(): CallQuality {
   try {
@@ -769,7 +774,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   micOn: false,
   camOn: false,
   cameraBusy: false,
-  mirrored: false,
+  mirrored: loadMirror(),
   cameraPending: false,
   backgroundBlur: false,
   camPausedByHide: false,
@@ -1147,6 +1152,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     }
     if (get().room !== room) return;
     if (next) hintCamera();
+    if (next && get().mirrored) {
+      const camera = room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
+      if (camera && !camera.getProcessor()) await camera.setProcessor(createMirrorProcessor());
+    }
     set({ camOn: next, camPausedByHide: false });
     // yerel geri bildirim: açılınca tiz, kapanınca pes tek tık
     playSound(next ? 'camOn' : 'camOff');
@@ -1161,6 +1170,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     try {
       if (next) await track.setProcessor(createMirrorProcessor());
       else await track.stopProcessor();
+      try { localStorage.setItem(MIRROR_KEY, next ? '1' : '0'); } catch { /* private mode */ }
       set({ mirrored: next });
     } catch { toast.error(t('call.toggleFail')); }
   },
