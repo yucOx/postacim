@@ -40,10 +40,18 @@ export function useChatScroll(
     };
     list.addEventListener("load", onImage, true);
     document.addEventListener('visibilitychange', syncRead);
+    const jumpLatest = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== id) return;
+      list.scrollTop = list.scrollHeight;
+      setAway(false);
+      syncRead();
+    };
+    window.addEventListener('pgv:jump-latest', jumpLatest);
     return () => {
       observer.disconnect();
       list.removeEventListener("load", onImage, true);
       document.removeEventListener('visibilitychange', syncRead);
+      window.removeEventListener('pgv:jump-latest', jumpLatest);
     };
   }, [id, lastId, visible.length, away, markRead]);
 

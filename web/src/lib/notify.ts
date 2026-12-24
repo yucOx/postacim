@@ -23,6 +23,8 @@ export function openNotification(owner: string, channelId: string): boolean {
     app.selectChannel(channelId);
   } else return false;
   useNotificationCenter.getState().read(channelId);
+  // Let newly mounted conversation scroll after its history component exists.
+  window.setTimeout(() => window.dispatchEvent(new CustomEvent('pgv:jump-latest', { detail: channelId })), 0);
   return true;
 }
 
