@@ -7,6 +7,7 @@ import { useDmChatStore } from '../state/dmChatStore';
 import { unreadCount, useUnreadStore } from '../state/unreadStore';
 import Avatar from './Avatar';
 import { useT } from '../i18n/I18nProvider';
+import { formatTime } from '../lib/format';
 
 // persistent DM list — Discord-style left column, so the chat picker never
 // disappears while a conversation is open
@@ -45,6 +46,8 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const row = (id: string, label: string, visual: React.ReactNode, blocked = false, nickname?: string): React.ReactNode => {
     const unread = unreadCount(id, dmMessages[id]);
     const active = id === activeDmId;
+    const meta = dms.find((d) => d.id === id) ?? gdms.find((g) => g.id === id);
+    const lastAt = Math.max(meta?.last_message_at ?? 0, dmMessages[id]?.at(-1)?.clientSentAt ?? dmMessages[id]?.at(-1)?.sentAt ?? 0);
     return (
       <button
         key={id}
@@ -65,7 +68,10 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
             unread > 0 && !active && !blocked ? 'font-semibold text-paper-100' : ''
           } ${blocked ? 'text-paper-700' : ''}`}
         >
-          {nickname ?? label}
+          <span className="flex items-center gap-1.5">
+            <span className="truncate">{nickname ?? label}</span>
+            {lastAt > 0 && <time className="shrink-0 font-mono text-[10px] text-paper-500" dateTime={new Date(lastAt).toISOString()}>{formatTime(lastAt)}</time>}
+          </span>
           {nickname && <span className="block truncate text-xs text-paper-400">@{label}</span>}
         </span>
         {blocked && (
