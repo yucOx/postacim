@@ -199,8 +199,8 @@ export default function Composer({
     if (f) void stageFile(f);
   };
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>): void => {
-    const image = Array.from(e.clipboardData.items).find((item) => item.type.startsWith('image/'));
-    const file = image?.getAsFile();
+    const item = Array.from(e.clipboardData.items).find((entry) => entry.kind === 'file');
+    const file = item?.getAsFile();
     if (!file || !sendFile || editing) return;
     e.preventDefault();
     void stageFile(file);
