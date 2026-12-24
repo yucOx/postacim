@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import argon2 from 'argon2';
 import crypto from 'node:crypto';
 import { db } from '../db.js';
@@ -7,15 +7,13 @@ import { issueSession, revokeAllSessions, revokeSession, SESSION_COOKIE } from '
 import { config, clientIp } from '../config.js';
 import { appendKeyLog } from './keys.js';
 
-// Cookie mirrors the Bearer token 1:1. httpOnly + SameSite=strict keeps it out
-// of JS and cross-site requests; Secure flips on automatically behind TLS.
-function sessionCookie(reply: { setCookie: (n: string, v: string, o: object) => void }, req: { headers: Record<string, unknown> }, token: string): void {
-  const proto = req.headers['x-forwarded-proto'];
+// Browser credentials leave the server only via Set-Cookie.
+function sessionCookie(reply: FastifyReply, req: FastifyRequest, token: string): void {
   reply.setCookie(SESSION_COOKIE, token, {
     path: '/',
     httpOnly: true,
     sameSite: 'strict',
-    secure: proto === 'https',
+    secure: config.requireHttps || req.protocol === 'https',
     maxAge: config.sessionTtlDays * 86_400,
   });
 }
@@ -138,6 +136,10 @@ export function detectImageMime(buf: Buffer): string {
 }
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+  });
+
   // Salt for the client-side KDF. Unknown nicks get a pseudo-salt (see
   // enumeration resistance above) — existence must not be observable here.
   app.get(
@@ -211,7 +213,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         tx();
         const token = issueSession(id);
         sessionCookie(reply, req, token);
-        return reply.code(201).send({ token, user: publicUser(id, body.nick) });
+        return reply.code(201).send({ user: publicUser(id, body.nick) });
       } catch (err) {
         if (err instanceof Error && err.message.includes('UNIQUE')) {
           return reply.code(409).send({ error: 'bu nick zaten alınmış' });
@@ -256,13 +258,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const token = issueSession(row.id);
       sessionCookie(reply, req, token);
       return {
-        token,
         user: { ...publicUser(row.id, row.nick), public_key: row.public_key, key_blob: row.key_blob },
       };
     },
   );
 
-  // Session restore: lets a reloaded tab re-fetch the blob without a password prompt.
+  // Reload fetches the encrypted identity blob. Unlock happens locally.
   app.get('/auth/me', async (req) => {
     const row = db
       .prepare('SELECT id, nick, public_key, key_blob, avatar_updated_at FROM users WHERE id = ?')
@@ -539,7 +540,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const token = issueSession(row.id);
       sessionCookie(reply, req, token);
       return {
-        token,
         user: { ...publicUser(row.id, row.nick), public_key: row.public_key, key_blob: body.new_key_blob },
       };
     },

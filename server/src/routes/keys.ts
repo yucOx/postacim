@@ -61,7 +61,10 @@ export async function keyRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/keys/log',
     { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
-    async (req) => {
+    async (req, reply) => {
+      // Transparency responses must not be served from a stale browser or
+      // intermediary cache. Stale heads weaken checkpoint/fork detection.
+      reply.header('Cache-Control', 'no-store');
       const q = req.query as { after?: string; limit?: string };
       const after = Math.max(0, Number.parseInt(q.after ?? '0', 10) || 0);
       const parsed = Number.parseInt(q.limit ?? '200', 10);
@@ -86,7 +89,8 @@ export async function keyRoutes(app: FastifyInstance): Promise<void> {
   app.get(
     '/keys/log/head',
     { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
-    async () => {
+    async (_req, reply) => {
+      reply.header('Cache-Control', 'no-store');
       const row = db
         .prepare('SELECT id, entry_hash FROM key_log ORDER BY id DESC LIMIT 1')
         .get() as { id: number; entry_hash: string } | undefined;

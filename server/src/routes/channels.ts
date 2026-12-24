@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { db } from '../db.js';
-import { communityMembers, getChannel, isStaff, memberRole } from '../lib/access.js';
-import { evictFromRooms } from '../livekit.js';
+import { getChannel, isStaff, memberRole } from '../lib/access.js';
+import { closeVoiceRoom } from '../livekit.js';
 import { hub } from '../ws/hub.js';
 
 interface RotateBody {
@@ -67,6 +67,10 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
       db.prepare('DELETE FROM join_pw_keys WHERE channel_id = ? AND key_version = ?').run(id, channel.key_version);
     });
     tx();
+    if (channel.type === 'voice') {
+      hub.freezeVoiceChannel(channel.community_id, id);
+      void closeVoiceRoom(channel);
+    }
     hub.broadcast(channel.community_id, {
       type: 'channel:rotated',
       channel_id: id,
@@ -139,9 +143,8 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
     // silinen sesli odada oturanların canlı bağlantısını düşür (istemciler
     // channel:deleted ile yerel durumlarını kendilerini kapatır)
     if (channel.type === 'voice') {
-      for (const m of communityMembers(channel.community_id)) {
-        void evictFromRooms({ id: m.id }, [id]);
-      }
+      hub.forgetVoiceChannel(channel.community_id, id);
+      void closeVoiceRoom(channel);
     }
     hub.broadcast(channel.community_id, {
       type: 'channel:deleted',

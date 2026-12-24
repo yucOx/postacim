@@ -16,7 +16,18 @@ jobs:
           cache: npm
       - run: npm ci
       # web bundle derle + INTEGRITY.txt / INTEGRITY.sri.txt üret (scripts/bundle-hashes.sh)
-      - run: npm run integrity
+      - name: Deterministic web build and integrity manifest
+        run: |
+          # Vite and future tooling that honors SOURCE_DATE_EPOCH use the
+          # immutable commit time instead of the runner clock.
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          npm run integrity
+          cp web/dist/INTEGRITY.txt /tmp/integrity-first.txt
+          cp web/dist/INTEGRITY.sri.txt /tmp/integrity-first.sri.txt
+          mv web/dist /tmp/postacim-dist-first
+          npm run integrity
+          cmp /tmp/integrity-first.txt web/dist/INTEGRITY.txt
+          cmp /tmp/integrity-first.sri.txt web/dist/INTEGRITY.sri.txt
       - name: Manifest'i GitHub Release asset'i olarak yayınla
         env:
           GH_TOKEN: ${{ github.token }}

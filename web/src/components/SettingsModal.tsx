@@ -47,6 +47,7 @@ import { sasEmoji } from '../lib/sas';
 import { generateIdentity, generateSignIdentity, sealIdentityBlob } from '../crypto/identity';
 import { b64, unb64 } from '../crypto/bytes';
 import { shortFingerprint } from '../crypto/fingerprint';
+import { sodium } from '../crypto/sodium';
 
 type Tab = 'account' | 'security' | 'devices' | 'notifications' | 'media' | 'shortcuts';
 
@@ -954,8 +955,15 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
           link_token: string;
           x25519_pub: string;
           ed25519_pub: string;
+          eph_pub: string;
         };
         if (parsed.link_token !== approved.link_token) return;
+        const [sigB64, signPubB64] = approved.approval.split('.');
+        if (!sigB64 || !signPubB64 || !sodium.crypto_sign_verify_detached(
+          unb64(sigB64),
+          new TextEncoder().encode(parsed.eph_pub),
+          unb64(signPubB64),
+        )) throw new Error('invalid primary approval');
         const j = await finishLink({
           link_token: approved.link_token,
           x25519_public_key: parsed.x25519_pub,
@@ -978,17 +986,14 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
     // Ed25519 imzasıyla approval üret. MVP: basit imza.
     // (Production: shared secret'i HKDF ile türet, imzaya nonce ekle.)
     try {
-      const myPriv = auth.privateKey;
       const mySign = auth.signPrivateKey;
-      if (!myPriv || !mySign) throw new Error('imza anahtarı yok');
-      const ephPub = unb64(pendingLink.ephemeral_pub);
-      // shared secret türet
+      if (!mySign) throw new Error('imza anahtarı yok');
       const { sodium } = await import('../crypto/sodium');
       await sodium;
-      const shared = sodium.crypto_scalarmult(myPriv, ephPub);
-      // approval = sign(shared || ephemeral_pub)
+      // Approval signs the exact ephemeral public value. Server verifies it
+      // with the registered primary signing key before forwarding.
       const enc = new TextEncoder();
-      const msg = enc.encode(b64(shared) + pendingLink.ephemeral_pub);
+      const msg = enc.encode(pendingLink.ephemeral_pub);
       const sig = sodium.crypto_sign_detached(msg, mySign);
       // primary'ın kendi public key'ini de ekleyelim ki joinee DH'yi türetebilsin
       const myPub = auth.publicKey;

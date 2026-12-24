@@ -133,15 +133,30 @@ class Hub {
     this.leaveGraces.set(userId, t);
   }
 
-  private dropVoiceFor(userId: string): void {
+  private dropVoiceFor(userId: string, scope?: string): void {
     for (const [communityId, byChannel] of this.voice) {
+      if (scope && communityId !== scope) continue;
       for (const [channelId, users] of byChannel) {
         if (users.delete(userId)) {
           this.dropStreamWatchers(userId, channelId);
           this.broadcastVoice(communityId, channelId);
+          if (!users.size) byChannel.delete(channelId);
         }
       }
+      if (!byChannel.size) this.voice.delete(communityId);
     }
+  }
+
+  forgetVoiceChannel(communityId: string, channelId: string): void {
+    const channels = this.voice.get(communityId);
+    channels?.delete(channelId);
+    if (!channels?.size) this.voice.delete(communityId);
+    this.streamWatch.delete(channelId);
+  }
+
+  freezeVoiceChannel(communityId: string, channelId: string): void {
+    this.broadcast(communityId, { type: 'voice:frozen', community_id: communityId, channel_id: channelId });
+    this.forgetVoiceChannel(communityId, channelId);
   }
 
   markAlive(ws: WebSocket): void {
@@ -173,6 +188,8 @@ class Hub {
     for (const c of this.clients.values()) {
       if (c.userId === userId) c.communities.delete(communityId);
     }
+    // Revocation cannot wait for the user's last socket to disconnect.
+    this.dropVoiceFor(userId, communityId);
   }
 
   broadcast(communityId: string, payload: unknown): void {
@@ -470,11 +487,10 @@ class Hub {
 
   /** yayın izleyici sinyali (stream_watch) — gönderen kanalın ses presence'ında
    *  olmalı; kitle yalnız aynı kanalın ses üyeleri (voice_state deseninin
-   *  aynası). Sunucu metadata taşır: yayıncı identity'si opak, doğrulama ve
-   *  sayaç UI'ı istemcide. Harita izleyici sayacı için tutulur. */
+   *  aynası). LiveKit identity kullanıcı kimliğidir. */
   setStreamWatch(watcherId: string, channelId: string, streamer: string, on: boolean): void {
     const members = this.streamWatchAudience(watcherId, channelId);
-    if (!members) return; // odada değil — reddet
+    if (!members || !members.includes(streamer) || streamer === watcherId) return;
     let byStreamer = this.streamWatch.get(channelId);
     if (!byStreamer) {
       byStreamer = new Map();
@@ -508,6 +524,13 @@ class Hub {
     if (!byStreamer) return;
     const members = audience ?? this.voiceChannelMembers(channelId)?.filter((m) => m !== userId) ?? [];
     for (const [streamer, watchers] of byStreamer) {
+      if (streamer === userId) {
+        byStreamer.delete(streamer);
+        for (const watcher of watchers) {
+          this.sendToUsers(members, { type: 'stream_watch', channel_id: channelId, streamer, watcher, on: false });
+        }
+        continue;
+      }
       if (!watchers.delete(userId)) continue;
       if (watchers.size === 0) byStreamer.delete(streamer);
       if (members.length > 0) {

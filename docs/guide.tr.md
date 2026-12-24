@@ -132,7 +132,7 @@ gördüğü: bayt. Ne söylendiğini, ne paylaşıldığını göremez.
 | Mesajlar | XChaCha20-Poly1305, AAD = `ch:<kanal>:v<epok>` (yeniden konumlandırmaya dayanıklı) |
 | Gönderen atfı | Her mesaj gönderenin **Ed25519 anahtarıyla imzalı** (`ciphertext‖signature`, imza ciphertext+AAD üzerinden); alıcı açmadan önce anahtar defterinden doğrular — sunucu sahte sender_id ile mesaj uyduramaz. Cutover tarihinden sonraki imzasız mesajlar reddedilir |
 | DH ratchet (v4, tüm scope'lar) | Her mesajda açık taşınan ephemeral X25519 public + DH çıktısı zincire karışır; adım 100 mesajda / 24 saatte bir yenilenir, ephemeral private atılır → **çalınan güncel zincir state'i bir sonraki adımdan itibaren geleceği üretemez** (forward secrecy). DM'de DH karşıtı (ben, peer) sıralı çiftinden türetilen deterministik çapa (`dhAnchor` — 5b hotfix; kendi mesajımız da açılır); kanal/gdm'de epok anahtarından türetilen grup DH çapası — tüm üyeler aynı çifti türetir, alıcı stateless kalır: mesaj başlığından zincir yeniden türetilebilir (F5/pagination/localStorage kaybı doğal). Çapa düzeltmesinden önceki v4 DM'leri okunamaz (bir kez yazılan format değişmez) |
-| Ses/görüntü | SFrame anahtarı kanal anahtarının DH zincirinden türetilir (5d): `H(step_root ‖ 'voice')` — kanal sesi epok DH çapasının kendi üstündeki X25519'üne, DM araması iki tarafın statik kimlik DH'ine bağlı; epok başına sabit, rekey ile döner. SFU opak bayt görür |
+| Ses/görüntü | SFrame anahtarı kanal anahtarının DH zincirinden türetilir (5d): `H(step_root ‖ 'voice')` — kanal sesi epok DH çapasının kendi üstündeki X25519'üne, DM araması iki tarafın statik kimlik DH'ine bağlı; epok başına sabit, rekey ile döner. SFU opak bayt görür. Ses JWT'si 2 dakika geçerlidir. Üye çıkarma, kanal silme veya rekey ses varlığını düşürür. Yeni anahtar kurulana kadar yeniden katılım engellenir |
 | Anahtar epokları | `key_version`; eski epoklar saklanır → rotasyon öncesi geçmiş okunmaya devam eder |
 | Per-gönderici ratchet | `msg_key_i` zinciri `H(epok anahtarı ‖ 'ratchet' ‖ sender_id)` kökünden türetilir; güncel zincir kökü sızarsa geçmiş korunur (geri türetim yok). Tüm scope'lar bu kökü v4 DH adımıyla birleştirir (yukarıdaki satır) |
 | DH-rekey broadcast + self-update | Üye değişiminde rotate yeni epoku kalan üyelere sarmalayarak dağıtır — çıkarılan üye eski epok bilgisiyle (anahtar + çapa + tüm başlıklar elinde olsa bile) gelecekteki mesaj anahtarlarını türetemez. Ele geçirilen cihazın yerini alan kurban, yeni DH public'ini Ed25519 imzalı `dh_update` duyurusuyla yayınlar (WS relay — sunucu opak geçirir, saklamaz); alıcı imzayı anahtar defterinden doğrur, geçerliyi TOFU pin'ler. Duyuru Ayarlar → Güvenlik'ten tek tıkla yayınlanır (5d); imza doğrulamasını geçemeyen duyuru kırmızı güvenlik bandı tetikler — çöp frame (bozuk biçim/bilinmeyen gönderen) sessizce reddeilir, bant spam'lenmez |
@@ -341,8 +341,10 @@ güncellemelerden (ör. `prometheus_port`) sonra ayrıca
 
 Üç katman; "kaç kişi kaldırdığını" bilmek için hepsi birbirini tamamlar:
 
-1. **Uygulama sayaçları** — `GET /api/stats` (oturum gerekli, yalnız toplam
-   sayılar): kayıtlı kullanıcı, son 24 saatte açılan oturum, açık WS bağlantısı,
+1. **Uygulama sayaçları** — `GET /api/stats` varsayılan olarak kapalı.
+   Açmak için `STATS_USER_ID` değerini işletmecinin kullanıcı UUID'sine ayarla
+   ve API'yi güncel ortam değişkenleriyle yeniden başlat. Yalnız bu hesap
+   toplamları görebilir. Kayıtlı kullanıcı, son 24 saatte açılan oturum, açık WS bağlantısı,
    sesli peer, aktif DM araması, SFU oda + katılımcı sayısı. Kapasite merdiveni:
    ~40 eşzamanlı görüşme → rahat; ~60 → varsayılan kaliteyi düşür; ~80+ →
    LiveKit'i ayrı host'a taşı.
@@ -504,10 +506,11 @@ Kod ayrı repoda: **[yucOx/postacim-cli](https://github.com/yucOx/postacim-cli)*
   (`keylog-checkpoint.json`), istemci açılışta karşılaştırır; fork en geç
   bir gün içinde kanıtlanır. Kalan pencere: checkpoint anı ile açılış
   arasında fork edilib geri toplanan kısa süreli saldırılar.
-- **Çoklu cihaz linking MVP (Faz 7)** — GELECEK. WS tabanlı onay iki
-  cihazın aynı anda online olmasını gerektirir; async QR/off-band
-  linking roadmap'te. Primary cihazın tam kaybı hesap erişimini
-  kilitler (kurtarma ifadesi tek çıkış).
+- **Çoklu cihaz linking'in async/off-band sürümü** — GELECEK. Faz 7'nin
+  WS tabanlı MVP linking ve cihaz iptali tamamlandı. İki cihazın aynı anda
+  online olmasını gerektirmeyen QR/off-band akışı sonraki iyileştirmedir.
+  Primary cihazın tam kaybı hesap erişimini kilitler (kurtarma ifadesi tek
+  çıkış).
 - **Şifre + kurtarma ifadesi ikisi birden kaybolursa** — AYNI.
   Hesap kurtarılamaz (ifade kimlik gibi uçtan uca sarılı — sunucu
   açamaz). Yapısal sınır; e2e şifreleme bunu gerektirir.

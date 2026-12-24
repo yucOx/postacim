@@ -239,9 +239,9 @@ function loadQuality(): CallQuality {
   } catch {
     // ignore — fall through to default
   }
-  // 720p dengeli kalite çoklu kamera görüşmelerinde daha kararlı. Kullanıcı
-  // yüksek kaliteyi ayrıca seçerse tercihi localStorage'dan korunur.
-  return 'dengeli';
+  // Keep the historical default explicit. Constrained links can choose
+  // balanced or fast from call settings.
+  return 'yuksek';
 }
 
 const NOISE_KEY = 'postacim.noiseFilter';
@@ -482,7 +482,15 @@ async function connectRoom(
     },
   });
   room.on(RoomEvent.EncryptionError, () => {
-    useVoiceStore.setState({ error: 'E2EE hatası: anahtarlar uyuşmuyor' });
+    // Never continue publishing after SFrame reports a failure. Keeping an
+    // old room alive here could expose media without the expected E2EE key.
+    const state = useVoiceStore.getState();
+    if (state.room === room) {
+      void state.leave();
+    } else {
+      cleanup(room);
+      useVoiceStore.setState({ error: 'E2EE hatası: anahtarlar uyuşmuyor' });
+    }
   });
   // tarayıcı/OS track'i bizden habersiz bitirirse (Chrome "paylaşımı durdur"
   // çubuğu, kulaklık çıkarma, cihaz kaybı) düğme bayrakları bayat kalıyordu —
@@ -1504,6 +1512,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
         set((s) => ({ dmPeerInCall: { ...s.dmPeerInCall, [channelId]: !!e.in } }));
       } else if (e.type === 'voice:attest') {
         void verifyVoiceAttestation(e as unknown as Record<string, unknown>);
+      } else if (e.type === 'voice:frozen') {
+        // Membership removal and rekey freeze the room before the new key is
+        // distributed. Leave immediately instead of retaining old media keys.
+        const channelId = e.channel_id as string;
+        if (get().joinedChannelId === channelId && !get().isDmCall) {
+          void get().leave();
+        }
       } else if (e.type === 'channel:rotated') {
         // live rekey: refresh epochs, then hand the new key to SFrame.
         // Faz 5d: SFrame anahtarı DH zincirinden türetildiği için rekey zincir
@@ -1516,7 +1531,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
               const key = useAppStore.getState().currentKey(channelId);
               if (key) await get().keyProvider!.setKey((await sframeKey(key, 'ch')).slice().buffer as ArrayBuffer);
             } catch {
-              // stay on old key; user can rejoin
+              // Never stay on the old voice key after a failed rotation.
+              if (get().joinedChannelId === channelId) void get().leave();
             }
           })();
         }

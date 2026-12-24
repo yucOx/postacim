@@ -43,7 +43,11 @@ export const app = Fastify({
   // (web/nginx.conf) — never append; a preserved client XFF + leftmost-wins
   // would let a forged header mint fresh rate-limit buckets. Without trusting
   // the proxy every caller shares one IP and per-IP limits collapse.
-  trustProxy: true,
+  trustProxy: config.trustProxy ? (process.env.NODE_ENV === 'production'
+    ? (address: string) => address === '127.0.0.1' || address === '::1' ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(address) ||
+      /^10\./.test(address) || /^192\.168\./.test(address)
+    : true) : false,
   logger: {
     // LOG_LEVEL env: 'info' default (geliştirme), 'warn' önerilir (prod).
     // 2 vCPU/3 GB hedefinde debug/info düşürülmeli — JSON serialize + I/O

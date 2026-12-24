@@ -53,10 +53,20 @@ interface PendingLink {
   userId: string;
   deviceName: string;
   ephemeralPub: string;
+  primaryDeviceId: string;
+  approval?: string;
   createdAt: number;
 }
 const PENDING_TTL_MS = 10 * 60 * 1000;
 const pendingLinks = new Map<string, PendingLink>();
+const validB64Bytes = (value: string, bytes: number): boolean => {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return false;
+  try {
+    return Buffer.from(value, 'base64').length === bytes;
+  } catch {
+    return false;
+  }
+};
 
 function gcPending(): void {
   const cutoff = Date.now() - PENDING_TTL_MS;
@@ -92,15 +102,16 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       gcPending();
       const { name, ephemeral_pub } = req.body as { name: string; ephemeral_pub: string };
+      const primary = requirePrimaryDevice(req.user.id);
       const token = crypto.randomBytes(24).toString('base64url');
       pendingLinks.set(token, {
         userId: req.user.id,
         deviceName: name,
         ephemeralPub: ephemeral_pub,
+        primaryDeviceId: primary.id,
         createdAt: Date.now(),
       });
       // primary cihaza bildirim — yalnız tek bir primary var
-      const primary = requirePrimaryDevice(req.user.id);
       hub.sendToUser(req.user.id, {
         type: 'device:link_request',
         device_id: token, // joinee'ı bu tokenla eşleştirir
@@ -139,8 +150,17 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
       const { link_token, approval } = req.body as { link_token: string; approval: string };
       const pending = pendingLinks.get(link_token);
       if (!pending) return reply.code(404).send({ error: 'link bulunamadı veya süresi doldu' });
-      // token'ı sil — tek kullanımlık
-      pendingLinks.delete(link_token);
+      const primary = requirePrimaryDevice(req.user.id);
+      if (pending.userId !== req.user.id || primary.id !== pending.primaryDeviceId) {
+        return reply.code(403).send({ error: 'primary cihaz gerekli' });
+      }
+      if (pending.approval) return reply.code(409).send({ error: 'link zaten onaylandı' });
+      if (!verifyApproval(pending, approval, primary.ed25519_public_key)) {
+        return reply.code(400).send({ error: 'geçersiz primary onayı' });
+      }
+      // Keep state until the joinee commits its public keys. This fixes the
+      // approval/finish race while preserving one-use semantics at finish.
+      pending.approval = approval;
       // joinee'e onay frame'i
       hub.sendToUser(pending.userId, {
         type: 'device:link_approved',
@@ -182,6 +202,10 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
       const pending = pendingLinks.get(link_token);
       if (!pending) return reply.code(404).send({ error: 'link bulunamadı veya süresi doldu' });
       if (pending.userId !== req.user.id) return reply.code(403).send({ error: 'yetkisiz' });
+      if (!pending.approval) return reply.code(409).send({ error: 'primary onayı bekleniyor' });
+      if (!validB64Bytes(x25519_public_key, 32) || !validB64Bytes(ed25519_public_key, 32)) {
+        return reply.code(400).send({ error: 'geçersiz cihaz anahtarı' });
+      }
       pendingLinks.delete(link_token);
       const deviceId = crypto.randomUUID();
       db.prepare(
@@ -229,6 +253,27 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(204).send();
     },
   );
+}
+
+/** Approval signs the exact joinee ephemeral public key with the registered
+ * primary Ed25519 key. The server verifies it before forwarding/finishing. */
+function verifyApproval(pending: PendingLink, approval: string, primarySignPublic: string | null): boolean {
+  if (!primarySignPublic) return false;
+  const [sigB64, pubB64, ...extra] = approval.split('.');
+  if (!sigB64 || !pubB64 || extra.length || pubB64 !== primarySignPublic) return false;
+  try {
+    const raw = Buffer.from(pubB64, 'base64');
+    const sig = Buffer.from(sigB64, 'base64');
+    if (raw.length !== 32 || sig.length !== 64) return false;
+    const key = crypto.createPublicKey({
+      key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]),
+      format: 'der',
+      type: 'spki',
+    });
+    return crypto.verify(null, Buffer.from(pending.ephemeralPub), key, sig);
+  } catch {
+    return false;
+  }
 }
 
 // Identity rotation uçları — primary cihaz kendi keypair'ini yeniler.

@@ -43,6 +43,12 @@ Mevcut v2 = `0x02 ‖ X25519 priv (32) ‖ Ed25519 priv (64)`.
 
 ## Linking protokolü (MVP — WS tabanlı onay)
 
+> **Uygulama durumu:** Bu belge tanımladığı tam encrypted-blob akışının
+> protokol tasarımıdır. Mevcut MVP sunucu akışı yalnızca yeni cihazın public
+> anahtarlarını kaydeder. Bağımsız cihaz blob'u, kalıcı linked-device oturum
+> açma ve QR/off-band taşıma henüz uygulanmış kabul edilmez. Üretim iddiası
+> için bu eksik parçalar tamamlanmalı ve negatif testleri eklenmelidir.
+
 İki cihaz aynı server'a bağlı ve authed. QR yerine WS kullanılır çünkü:
 - QR kamera erişimi ister; sunucu üzerinden geçen eşleşme daha kolay UX
 - Aynı tehdit modeli (sunucu opak relay, kriptografik doğrulama alıcıda)

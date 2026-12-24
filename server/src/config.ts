@@ -34,6 +34,9 @@ export const config = {
   port: num(process.env.PORT, 4000),
   dataDir: process.env.DATA_DIR ?? defaultDataDir,
   livekitUrl: process.env.LIVEKIT_URL ?? 'http://localhost:7880',
+  // Server-side LiveKit API endpoint. Browser-facing LIVEKIT_URL may be a
+  // reverse-proxy path and cannot be used for RoomService calls.
+  livekitInternalUrl: process.env.LIVEKIT_INTERNAL_URL ?? process.env.LIVEKIT_URL ?? 'http://localhost:7880',
   livekitApiKey: process.env.LIVEKIT_API_KEY ?? 'devkey',
   livekitSecret,
   // kill switch: SCREEN_SHARE=off → voice tokens drop the screen_share publish
@@ -75,6 +78,12 @@ export const config = {
    *  instead of the CF edge IP nginx forwards. Only enable it when the server
    *  is reachable ONLY through Cloudflare — a direct client could forge the header. */
   trustCfConnectingIp: process.env.PGV_TRUST_CF_IP === '1',
+  // Browser cookies must never be issued without Secure in a production
+  // deployment. Set PGV_REQUIRE_HTTPS=1 when TLS terminates upstream.
+  requireHttps: process.env.PGV_REQUIRE_HTTPS === '1' || process.env.NODE_ENV === 'production' && process.env.PGV_REQUIRE_HTTPS !== '0',
+  // Production trusts forwarded headers only from the local reverse proxy.
+  // Development keeps historical X-Forwarded-For test behavior.
+  trustProxy: process.env.NODE_ENV !== 'production' || process.env.PGV_TRUST_PROXY === '1',
 };
 
 /** the client IP to bucket on: CF-Connecting-IP when behind Cloudflare, else

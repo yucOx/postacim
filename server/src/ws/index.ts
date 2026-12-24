@@ -4,7 +4,7 @@ import { verifySession } from '../auth/sessions.js';
 import { hub } from './hub.js';
 import { db } from '../db.js';
 import { getDm } from '../lib/social.js';
-import { memberRole } from '../lib/access.js';
+import { getChannel, memberRole } from '../lib/access.js';
 
 // Auth-first-frame protocol: the first message must authenticate the socket,
 // anything else closes it. After that voice_state, call signaling and typing
@@ -70,10 +70,12 @@ export function attachWs(app: FastifyInstance): void {
         typeof msg.channel_id === 'string' &&
         (msg.state === 'joined' || msg.state === 'left')
       ) {
-        const channel = db
-          .prepare('SELECT community_id FROM channels WHERE id = ?')
-          .get(msg.channel_id) as { community_id: string } | undefined;
-        if (!channel) return;
+        const channel = getChannel(msg.channel_id);
+        if (channel?.type !== 'voice' || !memberRole(channel.community_id, userId)) return;
+        // Leaving must still work while the room is frozen for key rotation.
+        if (msg.state === 'joined' && (channel.needs_rekey || !db.prepare(
+          'SELECT 1 FROM wrapped_channel_keys WHERE channel_id = ? AND user_id = ? AND key_version = ?',
+        ).get(channel.id, userId, channel.key_version))) return;
         const nick = db.prepare('SELECT nick FROM users WHERE id = ?').get(userId) as
           | { nick: string }
           | undefined;
@@ -94,6 +96,10 @@ export function attachWs(app: FastifyInstance): void {
         msg.streamer.length <= 128 &&
         typeof msg.on === 'boolean'
       ) {
+        const channel = getChannel(msg.channel_id);
+        if (channel) {
+          if (channel.type !== 'voice' || channel.needs_rekey || !memberRole(channel.community_id, userId)) return;
+        } else if (!getDm(msg.channel_id, userId)) return;
         hub.setStreamWatch(userId, msg.channel_id, msg.streamer, msg.on);
         return;
       }

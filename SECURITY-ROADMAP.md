@@ -54,6 +54,27 @@ modeli (boşluk akıbet tablosu) + CHANGELOG v1.0.0. Dış audit paketi:
 [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md). Audit/fon kaynak
 haritası: [docs/AUDIT-FUNDING.md](docs/AUDIT-FUNDING.md).
 
+## Operasyonel hardening — tamamlandı
+
+Statik gizlilik incelemesinin ardından aşağıdaki üretim açıkları kapatıldı.
+
+- Browser auth yanıtlarından bearer token kaldırıldı. Oturum yalnızca
+  `HttpOnly`, `SameSite=Strict`, HTTPS zorunlu üretim çereziyle taşınır.
+- Özel kimlik anahtarlarının plaintext `sessionStorage` önbelleği kaldırıldı.
+  Sayfa yenilemesinde passkey veya parola ile yeniden açma gerekir.
+- Voice WebSocket frame'leri kanal tipi, üyelik, güncel wrapped key ve rekey
+  durumuyla doğrulanır. `stream_watch` yalnız mevcut katılımcılar arasında
+  çalışır.
+- Rekey, üyelik kaldırma ve kanal silme eski LiveKit odasını kapatır, voice
+  presence'ı temizler ve istemcide eski anahtarla devam etmeyi engeller.
+- Voice JWT süresi iki dakikaya indirildi. `/api/stats` varsayılan kapalıdır ve
+  yalnız `STATS_USER_ID` işletmecisine açıktır.
+- Reverse-proxy güveni varsayılan kapalıdır, HTTPS ve LiveKit iç API adresi
+  üretim yapılandırmasında ayrıştırılmıştır. Ekler `private, no-store` ile
+  servis edilir.
+- Tam test paketi 631/631, server build, web build, TypeScript ve Compose
+  yapılandırma kontrolleri geçti. Bağımsız dış kripto denetimi yine gereklidir.
+
 ## Faz 1 — Ed25519 imzalı mesajlar (gönderen atfı kriptografik) — tamamlandı (9294cc3)
 
 **Kapatır:** "Gönderen atfı kriptografik değil — sender_id sunucu kolonu."
@@ -143,7 +164,9 @@ spec: `docs/faz5-ratchet-research.md`); **5b tamam** (`474a72f` — v4 format +
 / T=24h pencere); **5c tamam** (`76839cd` — kanal/gdm v4: epok anahtarından
 türetilen grup DH çapası `dhAnchor`, rekey broadcast mevcut rotate üzerinden,
 self-update `dh_update` opak WS relay + istemci Ed25519 doğrulama/TOFU pin).
-Kalan: 5d ses anahtarı türetimi.
+5d ses anahtarı türetimi tamamlandı. `web/src/state/voiceStore.ts` SFrame
+anahtarını epoch DH kökünden türetiyor ve rekey başarısızlığında fail-closed
+kapanıyor.
 
 - **Önce araştırma sprinti** (kod YAZMA): (a) OpenMLS (Rust→WASM, ~1MB
   ek yük) vs (b) kendi X3DH benzeri init + Double Ratchet (libsodium
@@ -182,6 +205,12 @@ Kalan: 5d ses anahtarı türetimi.
   `docs/faz6-keygossip-design.md`.
 
 ## Faz 7 — Çoklu cihaz — tamamlandı
+
+> **Uygulama notu:** WS onay ve cihaz CRUD yüzeyi mevcut ve hardening edildi.
+> Tasarım belgesindeki encrypted-blob ile bağımsız linked-device oturum
+> akışı henüz tamamlanmadı. Bu nedenle async/off-band linking ve kalıcı yeni
+> cihaz kimliği **Gelecek** olarak kalır; mevcut MVP tam bağımsız cihaz
+> paritesi iddiası taşımaz.
 
 **Kapatır:** "Tek kimlik blob'u (cihaz iptali yok)." Faz 5 (c+) kararına
 sıkı bağlı: her cihaz X25519 + Ed25519 keypair (v3 blob: X25519 priv +

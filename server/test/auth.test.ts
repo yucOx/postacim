@@ -85,6 +85,8 @@ describe('httpOnly cookie session', () => {
       body: JSON.stringify({ nick: alice.nick, auth_material: b64(authMaterial) }),
     });
     expect(r.status).toBe(200);
+    expect(await r.json()).not.toHaveProperty('token');
+    expect(r.headers.get('cache-control')).toContain('no-store');
     const setCookie = r.headers.get('set-cookie') ?? '';
     expect(setCookie).toMatch(/pgv_session=/);
     expect(setCookie).toMatch(/HttpOnly/i);
@@ -191,8 +193,9 @@ describe('BIP-39 recovery', () => {
       }),
     });
     expect(reg.status).toBe(201);
-    const regJson = (await reg.json()) as { token: string; user: { nick: string } };
-    const oldToken = regJson.token;
+    const regJson = (await reg.json()) as { user: { nick: string } };
+    expect(regJson).not.toHaveProperty('token');
+    const oldCookie = /pgv_session=[^;]+/.exec(reg.headers.get('set-cookie') ?? '')![0];
     const nickFinal = regJson.user.nick;
 
     // params visible only when set
@@ -240,10 +243,11 @@ describe('BIP-39 recovery', () => {
       }),
     });
     expect(fin.status).toBe(200);
+    expect(await fin.json()).not.toHaveProperty('token');
     expect((fin.headers.get('set-cookie') ?? '')).toMatch(/pgv_session=/);
 
     const old = await fetch(`${srv.baseUrl}/auth/me`, {
-      headers: { Authorization: `Bearer ${oldToken}`, 'x-forwarded-for': '10.30.3.6' },
+      headers: { cookie: oldCookie, 'x-forwarded-for': '10.30.3.6' },
     });
     expect(old.status).toBe(401);
 

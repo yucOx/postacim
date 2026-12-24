@@ -104,7 +104,9 @@ export async function makeUser(baseUrl: string, nickPrefix: string) {
     }),
   });
   if (r.status !== 201) throw new Error(`register ${nick}: ${r.status}`);
-  const json = (await r.json()) as { token: string; user: { id: string; nick: string } };
+  const token = /pgv_session=([^;]+)/.exec(r.headers.get('set-cookie') ?? '')?.[1];
+  if (!token) throw new Error('registration did not set a session cookie');
+  const json = (await r.json()) as { user: { id: string; nick: string } };
   return {
     nick,
     password,
@@ -112,14 +114,14 @@ export async function makeUser(baseUrl: string, nickPrefix: string) {
     id,
     sign,
     ip,
-    token: json.token,
+    token,
     userId: json.user.id,
     call: (method: string, p: string, body?: unknown, xff?: string) =>
       fetch(baseUrl + p, {
         method,
         headers: {
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-          Authorization: `Bearer ${json.token}`,
+          cookie: `pgv_session=${token}`,
           'x-forwarded-for': xff ?? ip,
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,

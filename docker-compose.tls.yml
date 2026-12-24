@@ -11,6 +11,10 @@
 name: postacim
 
 services:
+  server:
+    environment:
+      PGV_REQUIRE_HTTPS: "1"
+      PGV_TRUST_PROXY: "1"
   web:
     ports:
       - "80:80"

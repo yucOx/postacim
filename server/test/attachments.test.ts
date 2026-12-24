@@ -91,6 +91,7 @@ describe('multipart mesaj + ek roundtrip (ch)', () => {
     const g = await getAttachment(member, 'ch', id);
     expect(g.status).toBe(200);
     expect(g.headers.get('content-type')).toBe('application/octet-stream');
+    expect(g.headers.get('cache-control')).toBe('private, no-store');
     const back = new Uint8Array(await g.arrayBuffer());
     expect(back.length).toBe(bytes.length);
     expect(Array.from(back)).toEqual(Array.from(bytes));

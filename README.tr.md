@@ -194,6 +194,10 @@ Sunucu üyelikleri, mesaj zamanlarını ve silinme sürelerini görebilir. Ele g
 - [Gizlilik politikası](PRIVACY.md) · [Tehdit modeli](docs/guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar) · [Güvenlik inceleme dosyası](docs/SECURITY-REVIEW.md)
 - [Güvenlik açıklarını özel kanaldan bildir](SECURITY.md). Hassas ayrıntıları herkese açık hata kayıtlarında paylaşma.
 
+### Güvenlik ve gizlilik durumu
+
+Mesajlar, ekler ve LiveKit medyası istemci tarafında uçtan uca şifrelenir. Sunucu yine yönlendirme metadata'sını, zamanlamayı, hesap kimliklerini ve şifreli boyutları görür. Tarayıcı özel anahtarları bellekte tutulur ve sayfa yenilendiğinde yeniden açılır. Üretimde `docker-compose.tls.yml` veya eşdeğer HTTPS reverse proxy kullan, güçlü `LIVEKIT_SECRET` değerleri ayarla ve API/SFU portlarını genel arayüze açma. Ses oturumları kısa ömürlü token kullanır, anahtar rotasyonunda veya üyelik kaldırıldığında durur. Yayınlanan web bundle'larını bağımsız bütünlük manifestiyle karşılaştır. Genel instance çalıştırmadan önce [güvenlik yol haritasını](SECURITY-ROADMAP.md) ve [tehdit modelini](docs/guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar) oku.
+
 ## Geliştirme
 
 Node.js 22 ve npm ile proje kökünde CI kontrollerini çalıştır.

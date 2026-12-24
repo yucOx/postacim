@@ -9,6 +9,9 @@
 # build'ine otomatik bağlanmaz — liste dış yayını gerektirir.
 set -euo pipefail
 
+# Hash ordering must not depend on runner locale.
+export LC_ALL=C
+
 cd "$(dirname "$0")/.."
 DIST=web/dist
 OUT="$DIST/INTEGRITY.txt"

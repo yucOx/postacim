@@ -193,6 +193,10 @@ The server can see metadata such as membership, message timing and expiry. A com
 - [Privacy policy](PRIVACY.en.md) · [Threat model](docs/guide.md#threat-model-and-known-limits) · [Security review material](docs/SECURITY-REVIEW.md)
 - [Report vulnerabilities privately](SECURITY.md). Keep sensitive details out of public issues.
 
+### Security and privacy status
+
+Messages, attachments, and LiveKit media use client-side end-to-end encryption. The server still sees routing metadata, timing, account identifiers, and encrypted sizes. Browser private keys stay in memory and are requested again after reload. Production deployments must use `docker-compose.tls.yml` or an equivalent HTTPS reverse proxy, set strong `LIVEKIT_SECRET` values, and keep API/SFU ports off the public interface. Voice sessions use short-lived tokens and stop on key rotation or membership removal. Verify released web bundles against the independently published integrity manifest. See the [security roadmap](SECURITY-ROADMAP.md) and [threat model](docs/guide.md#threat-model-and-known-limits) before operating a public instance.
+
 ## Development
 
 Use Node.js 22 and npm. Run the same checks as CI from the repository root.

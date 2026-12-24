@@ -15,6 +15,7 @@ export async function attachmentRoutes(app: FastifyInstance): Promise<void> {
     '/:scope/attachments/:id',
     { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
     async (req, reply) => {
+      reply.header('Cache-Control', 'private, no-store');
       const { scope, id } = req.params as { scope: string; id: string };
       if (scope !== 'ch' && scope !== 'dm' && scope !== 'gdm') {
         return reply.code(404).send({ error: 'ek bulunamadı' });

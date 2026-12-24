@@ -208,7 +208,7 @@ can". What the SFU sees: bytes. Not what is said, not what is shared.
 | Messages | XChaCha20-Poly1305, AAD = `ch:<channel>:v<epoch>` (relocation-resistant) |
 | Sender attribution | Every message is **signed with the sender's Ed25519 key** (`ciphertext‖signature` over ciphertext+AAD); receivers verify against the key log before decrypting — the server cannot forge messages with a fake sender_id. Unsigned messages are rejected after the cutover date |
 | DH ratchet (v4, all scopes) | Every message carries an ephemeral X25519 public; the DH output mixes into the chain, stepping every 100 messages / 24 h, ephemeral private discarded → **a stolen current chain state cannot produce the future from the next step on** (forward secrecy). In DMs the anchor derives from the deterministically-ordered (me, peer) identity pair (`dhAnchor` — 5b hotfix; our own messages decrypt too); channels/group DMs use a group DH anchor derived from the epoch key — all members derive the same pair and receivers stay stateless: the chain can be re-derived from message headers (natural for pagination/localStorage loss). Pre-fix v4 DMs are unreadable (one-time format break) |
-| Voice/video | The SFrame key derives from the channel key's DH chain (5d): `H(step_root ‖ 'voice')` — channel voice binds to the epoch DH anchor's X25519, DM calls bind to the two parties' static identity DH; fixed per epoch, rotates on rekey. The SFU sees opaque bytes |
+| Voice/video | The SFrame key derives from the channel key's DH chain (5d): `H(step_root ‖ 'voice')` — channel voice binds to the epoch DH anchor's X25519, DM calls bind to the two parties' static identity DH; fixed per epoch, rotates on rekey. The SFU sees opaque bytes. Voice JWTs last 2 minutes. Removal, channel deletion, or rekey drops voice presence and blocks rejoin until a fresh key is installed |
 | Key epochs | `key_version`; old epochs are kept → history before a rotation stays readable |
 | Per-sender ratchet | `msg_key_i` chain rooted at `H(epoch key ‖ 'ratchet' ‖ sender_id)`; leaking the current chain root leaves the past protected (no backward derivation). All scopes merge this root with the v4 DH step (row above) |
 | DH-rekey broadcast + self-update | On membership change, rotate wraps the new epoch to remaining members — a removed member cannot derive future message keys even holding the old epoch (key + anchor + all headers). A victim replacing a compromised device publishes a new DH public as an Ed25519-signed `dh_update` announcement (WS relay — the server passes it through opaquely, never stores it); receivers verify against the key log and TOFU-pin the valid one. One-click announcement in Settings → Security (5d); announcements failing signature verification trigger a red security banner — junk frames (malformed/unknown sender) are silently dropped |
@@ -434,7 +434,9 @@ livekit config (e.g. `prometheus_port`), also run
 
 Three layers; they complement each other for "how many people are calling":
 
-1. **App counters** — `GET /api/stats` (session required, totals only):
+1. **App counters** — `GET /api/stats` is disabled by default. To enable it,
+   set `STATS_USER_ID` to the operator's account UUID and restart the API
+   with the updated environment. Only that account's session can read totals for
    registered users, sessions opened in the last 24 h, open WS connections,
    voice peers, active DM calls, SFU rooms + participants. Capacity ladder:
    ~40 concurrent calls → comfortable; ~60 → lower default quality; ~80+ →

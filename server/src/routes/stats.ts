@@ -6,11 +6,12 @@ import { livekitStats } from '../livekit.js';
 const n = (sql: string, ...args: unknown[]): number =>
   (db.prepare(sql).get(...args) as { n: number } | undefined)?.n ?? 0;
 
-/** Capacity tracking (GET /api/stats — authed, aggregates only, no per-user
- *  rows). The capacity ladder lives in README: ~40 concurrent calls → free,
- *  ~60 → drop default quality, ~80+ → move LiveKit to its own host. */
+/** Instance-wide counters are opt-in. A community role grants no instance privileges. */
 export async function statsRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/stats', async () => {
+  const operator = process.env.STATS_USER_ID?.trim();
+  app.get('/stats', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    if (!operator || req.user.id !== operator) return reply.code(404).send({ error: 'bulunamadı' });
     // SFU erişilemezse stats düşmesin — 0'la devam
     let sfu = { rooms: 0, participants: 0 };
     try {

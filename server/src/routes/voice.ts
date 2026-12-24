@@ -26,8 +26,8 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
       .get(id, req.user.id, channel.key_version);
     if (!hasKey) return reply.code(403).send({ error: 'anahtarın yok' });
 
-    const token = await mintVoiceToken(req.user, id);
-    return { url: config.livekitUrl, token };
+    const token = await mintVoiceToken(req.user, id, channel.key_version);
+    return { url: config.livekitUrl, token, key_version: channel.key_version };
   });
 
   // Medya gönderen atfı: odadaki katılımcı LiveKit identity'sini (= user_id)

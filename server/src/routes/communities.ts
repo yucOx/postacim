@@ -11,7 +11,7 @@ import {
   isStaff,
   memberRole,
 } from '../lib/access.js';
-import { evictFromRooms } from '../livekit.js';
+import { closeVoiceRoom } from '../livekit.js';
 import { hub } from '../ws/hub.js';
 import { genCode } from './invites.js';
 import { detectImageMime } from './auth.js';
@@ -41,16 +41,17 @@ const validWrapped = (w: unknown): w is string =>
 // Removal tail shared by kick and ban: freeze channels until rekey (the
 // removed user holds the raw keys), kill outstanding invites (they hand out
 // keys at the now-compromised version), evict live rooms, notify sockets.
-function memberRemovedCleanup(communityId: string, userId: string, wasMember: boolean): void {
+function memberRemovedCleanup(communityId: string, wasMember: boolean): void {
   if (!wasMember) return;
   const channels = communityChannels(communityId);
   db.prepare('UPDATE channels SET needs_rekey = 1 WHERE community_id = ?').run(communityId);
   // sealed sets on outstanding invites are keys at the compromised version
   db.prepare('DELETE FROM invites WHERE community_id = ?').run(communityId);
-  void evictFromRooms(
-    { id: userId },
-    channels.filter((c) => c.type === 'voice').map((c) => c.id),
-  );
+  for (const channel of channels) {
+    if (channel.type !== 'voice') continue;
+    hub.broadcast(communityId, { type: 'voice:frozen', channel_id: channel.id });
+    void closeVoiceRoom(channel);
+  }
 }
 
 export async function communityRoutes(app: FastifyInstance): Promise<void> {
@@ -330,7 +331,7 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
       ).run(uid, id);
     });
     tx();
-    memberRemovedCleanup(id, uid, true);
+    memberRemovedCleanup(id, true);
     const affected = channels.map((c) => c.id);
     // target sockets still sit in the community room: they receive the event, then we part them
     hub.broadcast(id, {
@@ -364,7 +365,7 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
       ).run(req.user.id, id);
     });
     tx();
-    memberRemovedCleanup(id, req.user.id, true);
+    memberRemovedCleanup(id, true);
     const affected = channels.map((c) => c.id);
     hub.broadcast(id, {
       type: 'community:member_removed',
@@ -388,7 +389,7 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(403).send({ error: 'sadece sahip silebilir' });
     }
     const members = communityMembers(id);
-    const voiceChannels = communityChannels(id).filter((c) => c.type === 'voice').map((c) => c.id);
+    const voiceChannels = communityChannels(id).filter((c) => c.type === 'voice');
     // kanal mesajları cascade ile gider ama tepkiler message_id FK'suz —
     // bu topluluğun mesajlarına takılı tepkileri açıkça temizle
     const tx = db.transaction(() => {
@@ -404,8 +405,11 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
     tx();
     // sockets still sit in the room: they get the notice, then we part them
     hub.broadcast(id, { type: 'community:deleted', community_id: id });
+    for (const channel of voiceChannels) {
+      hub.broadcast(id, { type: 'voice:frozen', channel_id: channel.id });
+      void closeVoiceRoom(channel);
+    }
     for (const m of members) {
-      void evictFromRooms({ id: m.id }, voiceChannels);
       hub.leaveCommunity(m.id, id);
     }
     return reply.code(204).send();
@@ -485,7 +489,7 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
       );
     });
     tx();
-    memberRemovedCleanup(id, user_id, wasMember);
+    memberRemovedCleanup(id, wasMember);
     const affected = wasMember ? channels.map((c) => c.id) : [];
     if (wasMember) {
       hub.broadcast(id, {

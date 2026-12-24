@@ -15,10 +15,25 @@ const validKey = (i: number): string =>
   // geçerli 32B base64 (44 char padding dahil) — test anahtarıdır
   Buffer.alloc(32, i).toString('base64');
 
-const startLink = async (u: TestUser, name = 'my phone'): Promise<{ link_token: string }> => {
+const startLink = async (u: TestUser, name = 'my phone', autoApprove = true): Promise<{ link_token: string }> => {
   const r = await u.call('POST', '/devices/link/start', { name, ephemeral_pub: validKey(1) });
   expect(r.status).toBe(201);
-  return (await r.json()) as { link_token: string };
+  const token = ((await r.json()) as { link_token: string }).link_token;
+  if (autoApprove) {
+    const approval = await approvalFor(u);
+    const approved = await u.call('POST', '/devices/link/approve', { link_token: token, approval });
+    expect(approved.status).toBe(204);
+  }
+  return { link_token: token };
+};
+
+const approvalFor = async (u: TestUser): Promise<string> => {
+  const { sodiumReady, sodium } = await import('../../web/src/crypto/sodium');
+  const { b64 } = await import('../../web/src/crypto/bytes');
+  await sodiumReady;
+  const eph = validKey(1);
+  const sig = sodium.crypto_sign_detached(new TextEncoder().encode(eph), u.sign.signPrivateKey);
+  return `${b64(sig)}.${b64(u.sign.signPublicKey)}`;
 };
 
 describe('GET /devices', () => {
@@ -55,8 +70,8 @@ describe('POST /devices/link/start', () => {
 describe('POST /devices/link/approve', () => {
   it('primary onayı → 204 + joinee WS bildirimi', async () => {
     const u = await makeUser(srv.baseUrl, 'devapprove');
-    const { link_token: token } = await startLink(u);
-    const r = await u.call('POST', '/devices/link/approve', { link_token: token, approval: 'A'.repeat(64) });
+    const { link_token: token } = await startLink(u, 'my phone', false);
+    const r = await u.call('POST', '/devices/link/approve', { link_token: token, approval: await approvalFor(u) });
     expect(r.status).toBe(204);
   });
 
@@ -71,6 +86,18 @@ describe('POST /devices/link/approve', () => {
 });
 
 describe('POST /devices/link/finish', () => {
+  it('primary onayı olmadan finish edilemez', async () => {
+    const u = await makeUser(srv.baseUrl, 'devfinishwait');
+    const { link_token: token } = await startLink(u, 'tablet', false);
+    const r = await u.call('POST', '/devices/link/finish', {
+      link_token: token,
+      name: 'tablet',
+      x25519_public_key: validKey(2),
+      ed25519_public_key: validKey(3),
+    });
+    expect(r.status).toBe(409);
+  });
+
   it('joinee kimliğini yazar → 201 + device_id döner', async () => {
     const u = await makeUser(srv.baseUrl, 'devfinish');
     const { link_token: token } = await startLink(u, 'tablet');
