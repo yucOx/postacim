@@ -235,7 +235,9 @@ function loadQuality(): CallQuality {
   } catch {
     // ignore — fall through to default
   }
-  return 'yuksek';
+  // 720p dengeli kalite çoklu kamera görüşmelerinde daha kararlı. Kullanıcı
+  // yüksek kaliteyi ayrıca seçerse tercihi localStorage'dan korunur.
+  return 'dengeli';
 }
 
 const NOISE_KEY = 'postacim.noiseFilter';
