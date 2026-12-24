@@ -984,7 +984,7 @@ export default {
     noBans: 'banlı yok',
     unban: 'banı kaldır',
     memberOpsHint: 'üye işlemleri (atma, banlama, admin) sağdaki üye listesinden',
-    memberOpsHintOwner: 'üye işlemleri (atma, banlama, admin) sağdaki üye listesinden — şifre ayarı yakında',
+    memberOpsHintOwner: 'üye işlemleri (atma, banlama, admin) sağdaki üye listesinden — katılım şifresi topluluk ayarlarında',
     passwordActive: 'katılım şifresi aktif — davet linki + şifre ikisi birden gerekir',
     passwordInactive: 'şifre kurulursa davet linkine ek olarak katılım şifresi de istenir',
     passwordPlaceholder: 'katılım şifresi',

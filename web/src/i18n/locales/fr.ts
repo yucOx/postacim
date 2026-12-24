@@ -945,7 +945,7 @@ export default {
     noBans: 'aucun bannissement',
     unban: 'lever le bannissement',
     memberOpsHint: 'actions sur les membres (exclure, bannir, admin) depuis la liste des membres à droite',
-    memberOpsHintOwner: 'actions sur les membres (exclure, bannir, admin) depuis la liste des membres à droite — réglage du mot de passe à venir',
+    memberOpsHintOwner: 'actions sur les membres (exclure, bannir, admin) depuis la liste des membres à droite — mot de passe dans les réglages de la communauté',
     passwordActive: 'mot de passe d adhésion actif — lien d invitation + mot de passe tous deux requis',
     passwordInactive: 'si un mot de passe est défini, un mot de passe d adhésion sera aussi requis en plus du lien d invitation',
     passwordPlaceholder: 'mot de passe d adhésion',

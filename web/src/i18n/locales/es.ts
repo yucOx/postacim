@@ -945,7 +945,7 @@ export default {
     noBans: 'sin baneados',
     unban: 'quitar ban',
     memberOpsHint: 'acciones de miembros (expulsar, banear, admin) desde la lista de miembros a la derecha',
-    memberOpsHintOwner: 'acciones de miembros (expulsar, banear, admin) desde la lista de miembros a la derecha — ajuste de contraseña próximamente',
+    memberOpsHintOwner: 'acciones de miembros (expulsar, banear, admin) desde la lista de miembros a la derecha — la contraseña está en ajustes de la comunidad',
     passwordActive: 'contraseña de ingreso activa — enlace de invitación + contraseña ambas requeridas',
     passwordInactive: 'si se define una contraseña, también se requerirá una contraseña de ingreso además del enlace de invitación',
     passwordPlaceholder: 'contraseña de ingreso',

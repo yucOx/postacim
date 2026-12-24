@@ -950,7 +950,7 @@ export default {
     noBans: 'no bans',
     unban: 'unban',
     memberOpsHint: 'member actions (kick, ban, admin) from the member list on the right',
-    memberOpsHintOwner: 'member actions (kick, ban, admin) from the member list on the right — password setup coming soon',
+    memberOpsHintOwner: 'member actions (kick, ban, admin) from the member list on the right — join password is in community settings',
     passwordActive: 'join password active — invite link + password both required',
     passwordInactive: 'if a password is set, a join password will also be required in addition to the invite link',
     passwordPlaceholder: 'join password',

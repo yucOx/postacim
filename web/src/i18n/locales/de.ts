@@ -945,7 +945,7 @@ export default {
     noBans: 'keine sperrungen',
     unban: 'sperre aufheben',
     memberOpsHint: 'mitglieder-aktionen (rauswerfen, sperren, admin) über die mitgliederliste rechts',
-    memberOpsHintOwner: 'mitglieder-aktionen (rauswerfen, sperren, admin) über die mitgliederliste rechts — passwort-einstellung folgt',
+    memberOpsHintOwner: 'mitglieder-aktionen (rauswerfen, sperren, admin) über die mitgliederliste rechts — beitrittspasswort in den community-einstellungen',
     passwordActive: 'beitrittspasswort aktiv — einladungslink + passwort beide erforderlich',
     passwordInactive: 'wenn ein passwort gesetzt ist, wird zusätzlich zum einladungslink auch ein beitrittspasswort verlangt',
     passwordPlaceholder: 'beitrittspasswort',
