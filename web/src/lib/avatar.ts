@@ -2,9 +2,9 @@
 // the server never stores anything close to a real photo (3-8KB target).
 
 import { serverMsg } from '../lib/serverMsg';
-const MAX_SIDE = 64;
-const QUALITY = 0.5;
-const MAX_BYTES = 14_000; // server hard cap is 16KB; leave headroom for base64
+const MAX_SIDE = 256;
+const QUALITY = 0.72;
+const MAX_BYTES = 15_000; // server hard cap is 16KB; leave headroom for base64
 
 export interface ProcessedAvatar {
   dataUrl: string;
@@ -41,7 +41,7 @@ export async function processAvatarFile(file: File | Blob): Promise<ProcessedAva
   const blob: Blob = await canvasToBlob(canvas, 'image/jpeg', QUALITY);
   if (blob.size > MAX_BYTES) {
     // last-ditch shrink: re-encode at lower quality / smaller size
-    const smaller = await canvasToBlob(canvas, 'image/jpeg', 0.35);
+    const smaller = await canvasToBlob(canvas, 'image/jpeg', 0.55);
     return finalize(smaller);
   }
   return finalize(blob);
