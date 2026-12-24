@@ -17,13 +17,12 @@ import { toast } from '../components/Toast';
 import { translate as t } from '../lib/translate';
 import { useMediaStore, systemDefaultId, speakerSupported, type DeviceKind } from './mediaStore';
 import { useSettingsStore } from './settingsStore';
-import { BlurSetupError, blurLabels, changeBlur, enableCamera } from '../lib/blur';
+import { BlurSetupError, blurLabels, changeBlur, changeMirror, enableCamera } from '../lib/blur';
 import { useI18nStore } from '../i18n/store';
 import { createRnnoiseProcessor } from '../lib/noiseFilter';
 // official subpath export; ?worker&inline bundles the SFrame worker into the app
 import E2EEWorker from 'livekit-client/e2ee-worker?worker&inline';
 import { serverMsg } from '../lib/serverMsg';
-import { createMirrorProcessor } from '../lib/mirror';
 
 export interface VoiceParticipant {
   user_id: string;
@@ -1123,7 +1122,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       if (camOn) {
         const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
         if (!track) throw new Error('No local camera');
-        await changeBlur(track, !backgroundBlur);
+        if (backgroundBlur && get().mirrored) await changeMirror(track, true);
+        else await changeBlur(track, !backgroundBlur);
       }
       if (get().room === room) set({ backgroundBlur: !backgroundBlur });
     } catch {
@@ -1140,7 +1140,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     const next = !get().camOn;
     const q = qualityTiers[get().quality];
     try {
-      if (next) await enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, get().backgroundBlur);
+      if (next) await enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, get().backgroundBlur, get().mirrored);
       else await room.localParticipant.setCameraEnabled(false);
     } catch (err) {
       if (get().room !== room) return;
@@ -1152,27 +1152,28 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     }
     if (get().room !== room) return;
     if (next) hintCamera();
-    if (next && get().mirrored) {
-      const camera = room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
-      if (camera && !camera.getProcessor()) await camera.setProcessor(createMirrorProcessor());
-    }
     set({ camOn: next, camPausedByHide: false });
     // yerel geri bildirim: açılınca tiz, kapanınca pes tek tık
     playSound(next ? 'camOn' : 'camOff');
   },
 
   toggleMirror: async () => {
-    const room = get().room;
-    if (!room || !get().camOn) return;
+    const { room, camOn, cameraPending, backgroundBlur, mirrored } = get();
+    if (!room || !camOn || cameraPending || backgroundBlur) return;
     const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
     if (!track) return;
-    const next = !get().mirrored;
+    const next = !mirrored;
+    set({ cameraPending: true });
     try {
-      if (next) await track.setProcessor(createMirrorProcessor());
-      else await track.stopProcessor();
+      await changeMirror(track, next);
+      if (get().room !== room) return;
       try { localStorage.setItem(MIRROR_KEY, next ? '1' : '0'); } catch { /* private mode */ }
       set({ mirrored: next });
-    } catch { toast.error(t('call.toggleFail')); }
+    } catch {
+      if (get().room === room) toast.error(t('call.toggleFail'));
+    } finally {
+      if (get().room === room) set({ cameraPending: false });
+    }
   },
 
   switchDevice: async (kind, deviceId) => {
@@ -1351,7 +1352,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       if (video) {
         const q = qualityTiers[get().quality];
         try {
-          await enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, get().backgroundBlur);
+          await enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, get().backgroundBlur, get().mirrored);
           camOpened = true;
         } catch (err) {
           cameraBusy = isCameraBusy(err);
@@ -1758,7 +1759,7 @@ function onVisibilityChange(): void {
     if (!room || st.cameraPending) return;
     useVoiceStore.setState({ camPausedByHide: false, cameraPending: true });
     const q = qualityTiers[st.quality];
-    enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, st.backgroundBlur)
+    enableCamera(room.localParticipant, withCamDevice(q.camCapture), q.camPublish, st.backgroundBlur, st.mirrored)
       .then(() => {
         if (useVoiceStore.getState().room !== room) return;
         hintCamera();

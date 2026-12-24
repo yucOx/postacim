@@ -1,3 +1,4 @@
+import { mirrorLabels } from '../lib/mirror';
 import BlurControl from './BlurControl';
 import CallStats from './CallStats';
 import { useEffect, useRef, useState } from 'react';
@@ -70,7 +71,9 @@ export default function CallControls({
   const toggleScreen = useVoiceStore((s) => s.toggleScreen);
   const volume = useVoiceStore((s) => s.volume);
   const deafened = useVoiceStore((s) => s.deafened);
-  const mirrored = useVoiceStore((s) => s.mirrored);
+  const blurred = useVoiceStore((s) => s.backgroundBlur);
+  const mirrored = useVoiceStore((s) => s.mirrored) && !blurred;
+  const mirrorLabel = mirrorLabels[useI18nStore((s) => s.locale)][blurred ? 1 : 0];
   const toggleMirror = useVoiceStore((s) => s.toggleMirror);
   const setVolume = useVoiceStore((s) => s.setVolume);
   const toggleDeafen = useVoiceStore((s) => s.toggleDeafen);
@@ -177,7 +180,7 @@ export default function CallControls({
             title={cameraLabel} aria-label={cameraLabel} onClick={() => void toggleCam()}>
             {camOn ? <Video /> : <VideoOff />}
           </button>
-          {camOn && <button type="button" className="call-key" data-on={mirrored} aria-pressed={mirrored} aria-label="kamerayı aynala" title="kamerayı aynala" onClick={() => void toggleMirror()}><FlipHorizontal /></button>}
+          {camOn && <button type="button" className="call-key" data-on={mirrored} aria-pressed={mirrored} disabled={cameraPending || blurred} aria-label={mirrorLabel} title={mirrorLabel} onClick={() => void toggleMirror()}><FlipHorizontal /></button>}
           <button type="button" className="call-key" data-on={screenOn} aria-pressed={screenOn}
             title={screenLabel} aria-label={screenLabel}
             onClick={() => screenOn ? void toggleScreen() : setScreenPrompt(true)}>
