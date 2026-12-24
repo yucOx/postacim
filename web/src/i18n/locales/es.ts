@@ -492,6 +492,8 @@ export default {
     zoomIn: "Acercar",
     zoomOut: "Alejar",
     sealed: 'sellado de extremo a extremo',
+    searchSenders: 'Todos los remitentes',
+    searchDay: 'Fecha del mensaje',
     searchLabel: 'buscar en mensajes',
     searchPlaceholder: 'buscar…',
     searchResults: '{n} resultados · {total} mensajes explorados',

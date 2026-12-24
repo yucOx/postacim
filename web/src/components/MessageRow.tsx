@@ -240,7 +240,17 @@ export default function MessageRow({ libraryActions, m, prev, replyBody, onToggl
       </div>
       <div className="min-w-0 flex-1">
         {m.replyTo && (
-          <div className="mb-0.5 flex items-center gap-1 text-xs text-paper-500">
+          <button type="button" disabled={!replyBody}
+            className="mb-0.5 flex max-w-full items-center gap-1 text-left text-xs text-paper-500 enabled:hover:text-paper-100 enabled:hover:underline"
+            onClick={event => {
+              const doc = event.currentTarget.ownerDocument;
+              const target = doc.getElementById(`msg-${m.replyTo!.id}`);
+              if (!target) return;
+              const reduced = doc.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              target.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
+              target.querySelector<HTMLElement>('.message-line')?.focus({ preventScroll: true });
+              if (!reduced) target.animate([{ backgroundColor: 'var(--color-lamp-100)' }, { backgroundColor: 'transparent' }], 1800);
+            }}>
             <CornerDownRight size={11} className="shrink-0 text-brass-500" aria-hidden />
             <span className="truncate">
               <span className="font-semibold" style={{ color: nickColor(m.replyTo.nick) }}>
@@ -248,7 +258,7 @@ export default function MessageRow({ libraryActions, m, prev, replyBody, onToggl
               </span>
               {replyBody ? t('message.replySnippet', { body: fileSnippet(replyBody).slice(0, 90) }) : t('message.deletedSnippet')}
             </span>
-          </div>
+          </button>
         )}
         {!grouped && (
           <div className="flex items-baseline gap-2">

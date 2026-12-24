@@ -517,6 +517,8 @@ export default {
     zoomIn: "Yakınlaştır",
     zoomOut: "Uzaklaştır",
     sealed: 'uçtan uca mühürlü',
+    searchSenders: 'Tüm gönderenler',
+    searchDay: 'Mesaj tarihi',
     searchLabel: 'mesajlarda ara',
     searchPlaceholder: 'ara…',
     searchResults: '{n} sonuç · {total} mesaj tarandı',

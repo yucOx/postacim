@@ -492,6 +492,8 @@ export default {
     zoomIn: "Vergrößern",
     zoomOut: "Verkleinern",
     sealed: 'ende zu ende versiegelt',
+    searchSenders: 'Alle Absender',
+    searchDay: 'Nachrichtendatum',
     searchLabel: 'Nachrichten durchsuchen',
     searchPlaceholder: 'suchen…',
     searchResults: '{n} Treffer · {total} Nachrichten durchsucht',

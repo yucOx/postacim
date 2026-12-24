@@ -497,6 +497,8 @@ export default {
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
     sealed: 'sealed end to end',
+    searchSenders: 'All senders',
+    searchDay: 'Message date',
     searchLabel: 'search messages',
     searchPlaceholder: 'search…',
     searchResults: '{n} results · {total} messages scanned',
