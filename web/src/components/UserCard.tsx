@@ -19,6 +19,8 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
   const { t } = useT();
   const me = useAuthStore((s) => s.user);
   const publicKey = useAppStore((s) => s.publicKeys[userId]);
+  const online = useAppStore((s) => !!s.online[userId]);
+  const commonCommunities = useAppStore((s) => s.communities.filter((c) => c.members.some((m) => m.id === userId)).map((c) => c.name));
   const role = useAppStore(
     (s) => s.communities.find((c) => c.id === s.activeCommunityId)?.members.find((m) => m.id === userId)?.role ?? null,
   );
@@ -115,6 +117,15 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
               </span>
             )}
           </span>
+          <span className={`flex items-center gap-1 text-[11px] ${online ? 'text-lamp-300' : 'text-paper-500'}`}>
+            <span className={`size-2 rounded-full ${online ? 'bg-lamp-400' : 'bg-paper-600'}`} aria-hidden />
+            {online ? 'çevrimiçi' : 'çevrimdışı'}
+          </span>
+          {commonCommunities.length > 0 && (
+            <span className="max-w-full truncate text-[11px] text-paper-500" title={commonCommunities.join(', ')}>
+              ortak topluluklar · {commonCommunities.slice(0, 3).join(' · ')}{commonCommunities.length > 3 ? ` +${commonCommunities.length - 3}` : ''}
+            </span>
+          )}
           {role && (
             <span className="flex items-center gap-1 text-xs text-paper-500">
               {role === 'owner' && <Crown size={11} className="text-lamp-500" aria-hidden />}
