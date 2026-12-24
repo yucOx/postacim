@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RoomContext, AudioTrack, useTracks } from '@livekit/components-react';
 import type { TrackReference } from '@livekit/components-react';
 import { Track } from 'livekit-client';
-import { Bell, LogOut, Menu, Search, Users, X, Settings as SettingsIcon } from 'lucide-react';
+import { Bell, Home, LogOut, Menu, MessageCircle, Search, Users, X, Settings as SettingsIcon } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
 import { wsConnect, wsDisconnect, onWsStatus, lastCloseInfo, type WsStatus } from '../ws/socket';
@@ -153,6 +153,8 @@ export default function Shell() {
   const [drawer, setDrawer] = useState<'nav' | 'members' | null>(null);
   const navOpen = drawer === 'nav';
   const closeNav = () => setDrawer(null);
+  const selectCommunity = useAppStore((s) => s.selectCommunity);
+  const showDmHome = useAppStore((s) => s.showDmHome);
   const openSwitcher = () => {
     setDrawer(null);
     setSwitching(true);
@@ -480,7 +482,7 @@ export default function Shell() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 max-[899px]:pb-14">
         {/* desktop rails */}
         <div role="navigation" aria-label={t('shell.drawerLabel')} className="hidden min-[900px]:flex">
           <ServerRail onOpenSettings={() => setSettingsModal(true)} />
@@ -547,6 +549,23 @@ export default function Shell() {
           </div>
         )}
       </div>
+
+      {/* Persistent mobile navigation, Discord-style. Keeps primary destinations
+          reachable without reopening the drawer after every conversation switch. */}
+      <nav className="mobile-bottom-nav" aria-label={t('shell.drawerLabel')}>
+        <button type="button" className={view === 'community' ? 'is-active' : ''}
+          onClick={() => { selectCommunity(useAppStore.getState().activeCommunityId ?? useAppStore.getState().communities[0]?.id ?? ''); closeNav(); }}
+          aria-current={view === 'community' ? 'page' : undefined}>
+          <Home size={18} /><span>{t('shell.brand')}</span>
+        </button>
+        <button type="button" className={view === 'dm' ? 'is-active' : ''}
+          onClick={() => { showDmHome(); closeNav(); }} aria-current={view === 'dm' ? 'page' : undefined}>
+          <MessageCircle size={18} /><span>{t('nav.dmHome')}</span>
+        </button>
+        <button type="button" onClick={() => setDrawer('nav')} aria-label={t('shell.menu')}>
+          <Menu size={18} /><span>{t('shell.menu')}</span>
+        </button>
+      </nav>
 
       {/* mobile drawer — rail + channels as one pull-out sorting tray */}
       {drawer && (
