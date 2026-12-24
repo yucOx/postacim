@@ -17,6 +17,7 @@ function loadVolume(): number {
 const SOUND_KEY = 'pgv_sound';
 const DESKTOP_KEY = 'pgv_desktop';
 const MUTE_KEY = 'pgv_muted_coms';
+const CONVERSATION_MUTE_KEY = 'pgv_muted_conversations';
 const ASKED_KEY = 'pgv_desktop_asked';
 const PTT_KEY = 'pgv_ptt';
 const PTT_HOTKEY = 'pgv_ptt_key';
@@ -110,6 +111,7 @@ interface SettingsState {
   desktopOn: boolean;
   /** per-community sound mute — the unread badges stay, only the sound stops */
   mutedCommunities: string[];
+  mutedConversations: string[];
   /** the one-time startup prompt was shown (never nag again) */
   desktopAsked: boolean;
   /** push-to-talk modu — kalıcı tercih; canlı uygulanması voiceStore'da */
@@ -123,6 +125,7 @@ interface SettingsState {
   disableDesktop: () => void;
   markDesktopAsked: () => void;
   toggleCommunityMute: (communityId: string) => void;
+  toggleConversationMute: (conversationId: string) => void;
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
@@ -161,6 +164,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   desktopOn: loadBool(DESKTOP_KEY, false),
   mutedCommunities: loadMuted(),
+  mutedConversations: (() => { try { return JSON.parse(localStorage.getItem(CONVERSATION_MUTE_KEY) ?? '[]') as string[]; } catch { return []; } })(),
   desktopAsked: loadBool(ASKED_KEY, false),
   pushToTalk: loadBool(PTT_KEY, false),
   pttKey: loadPttKey(),
@@ -241,5 +245,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       // ignore
     }
     set({ mutedCommunities: next });
+  },
+  toggleConversationMute: (conversationId) => {
+    const cur = get().mutedConversations;
+    const next = cur.includes(conversationId) ? cur.filter((id) => id !== conversationId) : [...cur, conversationId];
+    try { localStorage.setItem(CONVERSATION_MUTE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    set({ mutedConversations: next });
   },
 }));

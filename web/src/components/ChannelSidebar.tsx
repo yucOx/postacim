@@ -28,6 +28,8 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
   const deleteCommunity = useAppStore((s) => s.deleteCommunity);
   const muted = useSettingsStore((s) => !!community && s.mutedCommunities.includes(community.id));
   const toggleCommunityMute = useSettingsStore((s) => s.toggleCommunityMute);
+  const mutedConversations = useSettingsStore((s) => s.mutedConversations);
+  const toggleConversationMute = useSettingsStore((s) => s.toggleConversationMute);
   const [modalType, setModalType] = useState<'text' | 'voice' | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -167,6 +169,7 @@ export default function ChannelSidebar({ onNavigate }: { onNavigate?: () => void
     return (
       <div key={id} className={`group flex items-center rounded-xl ${active ? 'bg-night-700 shadow-[inset_3px_0_var(--color-lamp-500)]' : 'hover:bg-night-800/70'}`}>
         {body}
+        <button type="button" className="ui-tool mr-1 size-7" title={mutedConversations.includes(id) ? 'Bildirimleri aç' : 'Kanalı sessize al'} aria-label={mutedConversations.includes(id) ? 'Bildirimleri aç' : 'Kanalı sessize al'} onClick={() => toggleConversationMute(id)}>{mutedConversations.includes(id) ? <BellOff size={14} /> : <Bell size={14} />}</button>
         {isStaff && actions(id, chName)}
       </div>
     );

@@ -45,7 +45,7 @@ const IS_ELECTRON = typeof navigator !== 'undefined' && /Electron/i.test(navigat
 
 export function notifyIncomingMessage(m: IncomingMessage): void {
   const s = useSettingsStore.getState();
-  const muted = !!m.communityId && s.mutedCommunities.includes(m.communityId);
+  const muted = (!!m.communityId && s.mutedCommunities.includes(m.communityId)) || s.mutedConversations.includes(m.channelId);
   const owner = useAuthStore.getState().user?.id;
   if (!owner) return;
   const app = useAppStore.getState();

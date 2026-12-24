@@ -1,13 +1,14 @@
 import { useFriendAliases } from '../state/friendAliases';
 import { useState } from 'react';
 import OnlineDot from './OnlineDot';
-import { Search, Users, UsersRound } from 'lucide-react';
+import { Bell, BellOff, Search, Users, UsersRound } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useDmChatStore } from '../state/dmChatStore';
 import { unreadCount, useUnreadStore } from '../state/unreadStore';
 import Avatar from './Avatar';
 import { useT } from '../i18n/I18nProvider';
 import { formatTime } from '../lib/format';
+import { useSettingsStore } from '../state/settingsStore';
 
 // persistent DM list — Discord-style left column, so the chat picker never
 // disappears while a conversation is open
@@ -27,6 +28,8 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const openDmChat = useAppStore((s) => s.openDmChat);
   const showDmHome = useAppStore((s) => s.showDmHome);
   const dmMessages = useDmChatStore((s) => s.messages);
+  const mutedConversations = useSettingsStore((s) => s.mutedConversations);
+  const toggleConversationMute = useSettingsStore((s) => s.toggleConversationMute);
   useUnreadStore((s) => s.readMap); // re-render when markers change
 
   const recentAt = (id: string, fallback: number | null): number => {
@@ -90,6 +93,7 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
             {unread > 99 ? '99+' : unread}
           </span>
         )}
+        {!blocked && <span role="button" tabIndex={0} className="ui-tool ml-1 size-7" title={mutedConversations.includes(id) ? 'Bildirimleri aç' : 'Sohbeti sessize al'} aria-label={mutedConversations.includes(id) ? 'Bildirimleri aç' : 'Sohbeti sessize al'} onClick={(e) => { e.stopPropagation(); toggleConversationMute(id); }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggleConversationMute(id); } }}>{mutedConversations.includes(id) ? <BellOff size={14} /> : <Bell size={14} />}</span>}
       </button>
     );
   };
