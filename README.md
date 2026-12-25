@@ -176,6 +176,7 @@ The receiving clients decrypt the frames for playback.
 | Message keys | Per-sender ratchet and X25519 | Derives distinct keys as the conversation advances |
 | Media encryption | SFrame | Protects audio, camera and screen frames before forwarding |
 | Key transparency | Hash chain and peer comparisons | Helps clients detect inconsistent public key histories |
+| Registration lock | Argon2id PIN verifier | Optional PIN gates account deletion; kept outside all key derivation; recovery words reset it |
 
 **What changes when a member leaves?** The remaining members receive a new channel key.
 Messages sent after rotation use the new key. Rotation cannot take back old keys or copies of previous messages.

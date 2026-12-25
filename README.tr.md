@@ -177,6 +177,7 @@ Alıcı cihazlar oynatma sırasında medya karelerini çözer.
 | Mesaj anahtarları | Gönderen başına ratchet ve X25519 | Sohbet ilerledikçe farklı mesaj anahtarları türetir |
 | Medya şifreleme | SFrame | Ses, kamera ve ekran paylaşımı karelerini iletimden önce şifreler |
 | Anahtar şeffaflığı | Özet zinciri ve istemciler arası karşılaştırma | Açık anahtar geçmişindeki tutarsızlıkların fark edilmesine yardımcı olur |
+| Kayıt kilidi | Argon2id PIN doğrulayıcı | İsteğe bağlı PIN hesap silmeyi korur; hiçbir anahtar türetimine girmez; kurtarma kelimeleri sıfırlar |
 
 **Üye ayrıldığında ne değişir?** Kalan üyeler yeni bir kanal anahtarı alır.
 Yenilemeden sonra gönderilen mesajlar yeni anahtarı kullanır. Eski anahtarlar ve daha önce kaydedilmiş mesajlar geri alınamaz.
