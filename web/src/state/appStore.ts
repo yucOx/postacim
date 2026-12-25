@@ -29,6 +29,7 @@ import { verifyBootstrapPublicKeys } from '../crypto/keyTransparency';
 import { fetchFullLog } from '../lib/keytransparency';
 import { observeVerifiedIdentityKeys } from '../lib/keyChange';
 import { isVerified } from '../lib/keypins';
+import { createPqWindowGate, shouldRekeyWindow } from '../lib/pqWindowRekey';
 
 export interface Channel {
   id: string;
@@ -83,6 +84,7 @@ export interface GdmInfo {
 
 // channelId -> key_version -> raw channel key; epochs kept so rotated history stays readable
 type KeyEpochs = Record<string, Record<number, Uint8Array>>;
+type PqWindowState = { establishedAt: number; messageCount: number; epochVersion?: number };
 
 interface AppState {
   loaded: boolean;
@@ -117,6 +119,7 @@ interface AppState {
   activeCommunityId: string | null;
   activeChannelId: string | null;
   channelKeys: KeyEpochs;
+  pqWindowStates: Record<string, PqWindowState>;
   /** kabul bekleyen sunucu daveti (staff "üye ekle" → hedefte onay modalı) */
   pendingInvite: { code: string; communityName: string; fromNick: string } | null;
   setPendingInvite: (v: { code: string; communityName: string; fromNick: string } | null) => void;
@@ -129,6 +132,7 @@ interface AppState {
   currentKey: (channelId: string) => Uint8Array | null;
   ensureChannelKey: (channelId: string) => Promise<Uint8Array>;
   rekeyAffected: (communityId: string, channelIds: string[]) => Promise<void>;
+  recordPqMessage: (channelId: string) => Promise<void>;
   createCommunity: (name: string) => Promise<void>;
   renameCommunity: (communityId: string, name: string) => Promise<void>;
   setCommunityAvatar: (communityId: string, dataUrl: string | null) => Promise<void>;
@@ -222,6 +226,7 @@ function unwrapBootstrap(
 }
 
 export const useAppStore = create<AppState>((set, get) => {
+  const pqWindowGate = createPqWindowGate();
   // drop a community from local state: used by self-leave, delete, and the
   // member_removed broadcast. Falls back to the first remaining community,
   // or to the DM home when none are left.
@@ -289,8 +294,44 @@ export const useAppStore = create<AppState>((set, get) => {
   activeCommunityId: null,
   activeChannelId: null,
   channelKeys: {},
+  pqWindowStates: {},
   pendingInvite: null,
   setPendingInvite: (v) => set({ pendingInvite: v }),
+
+  recordPqMessage: async (channelId) => {
+    const now = Date.now();
+    const channelVersion = get().communities.flatMap((c) => c.channels).find((c) => c.id === channelId)?.key_version
+      ?? get().dms.find((d) => d.id === channelId)?.key_version
+      ?? get().gdms.find((g) => g.id === channelId)?.key_version;
+    const current = get().pqWindowStates[channelId] ?? { establishedAt: now, messageCount: 0, epochVersion: channelVersion };
+    const next = { ...current, messageCount: current.messageCount + 1 };
+    set((s) => ({ pqWindowStates: { ...s.pqWindowStates, [channelId]: next } }));
+    if (!shouldRekeyWindow(next.establishedAt, next.messageCount, now) || !pqWindowGate.tryStart(channelId)) return;
+    try {
+      const community = get().communities.find((c) => c.channels.some((ch) => ch.id === channelId));
+      // Existing server rekey path is staff-owned. DM/GDM and non-staff channel
+      // sends retain current rejoin/sync behavior until their approved endpoint.
+      if (!community || !['owner', 'admin'].includes(community.role)) {
+        toast.info(t('settings.devices.rekeyRequired'));
+        return;
+      }
+      await get().rekeyAffected(community.id, [channelId]);
+      set((s) => ({
+        pqWindowStates: {
+          ...s.pqWindowStates,
+          [channelId]: {
+            establishedAt: Date.now(),
+            messageCount: 0,
+            epochVersion: get().communities.flatMap((c) => c.channels).find((c) => c.id === channelId)?.key_version,
+          },
+        },
+      }));
+    } catch {
+      toast.error(t('chat.rekeyFailed'));
+    } finally {
+      pqWindowGate.finish(channelId);
+    }
+  },
 
   // görünmez mod: iyimser set — sunucu reddederse eski değere dön
   setPresenceHidden: async (hidden) => {
@@ -370,6 +411,29 @@ export const useAppStore = create<AppState>((set, get) => {
         }
       }
     }
+    const now = Date.now();
+    const previousWindows = get().pqWindowStates;
+    const nextWindows: Record<string, PqWindowState> = { ...previousWindows };
+    for (const community of communities) {
+      for (const channel of community.channels) {
+        const old = previousWindows[channel.id];
+        if (!old || old.epochVersion !== channel.key_version) {
+          nextWindows[channel.id] = { establishedAt: now, messageCount: 0, epochVersion: channel.key_version };
+        }
+      }
+    }
+    for (const dm of dms) {
+      const old = previousWindows[dm.id];
+      if (!old || old.epochVersion !== dm.key_version) {
+        nextWindows[dm.id] = { establishedAt: now, messageCount: 0, epochVersion: dm.key_version };
+      }
+    }
+    for (const gdm of gdms) {
+      const old = previousWindows[gdm.id];
+      if (!old || old.epochVersion !== gdm.key_version) {
+        nextWindows[gdm.id] = { establishedAt: now, messageCount: 0, epochVersion: gdm.key_version };
+      }
+    }
     set({
       loaded: true,
       communities,
@@ -386,6 +450,7 @@ export const useAppStore = create<AppState>((set, get) => {
       presenceHidden: !!data.presence_hidden,
       torOnly: data.tor_only === true,
       attachmentRetentionDays: data.attachment_retention_days ?? 0,
+      pqWindowStates: nextWindows,
     });
     void get().ensurePqKey();
     // keep selection if still valid, otherwise pick first text channel of first

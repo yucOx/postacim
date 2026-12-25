@@ -351,6 +351,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               ...(replyTo ? { reply_to: replyTo } : {}),
             },
           });
+          await useAppStore.getState().recordPqMessage(channelId);
           return;
         } catch (err) {
           if (err instanceof ApiError && err.status === 409 && attempt === 0) {
@@ -430,6 +431,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             ...(replyTo ? { reply_to: replyTo } : {}),
             attachment_id: secret.id,
           }, { name: file.name, bytes: blob });
+          await useAppStore.getState().recordPqMessage(channelId);
           return;
         } catch (err) {
           if (err instanceof ApiError && err.status === 409 && attempt === 0) {

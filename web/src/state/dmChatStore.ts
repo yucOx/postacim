@@ -368,6 +368,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
           ...(replyTo ? { reply_to: replyTo } : {}),
         },
       });
+      await useAppStore.getState().recordPqMessage(dmId);
     } finally {
       set({ sending: false });
     }
@@ -426,6 +427,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
         ...(replyTo ? { reply_to: replyTo } : {}),
         attachment_id: secret.id,
       }, { name: file.name, bytes: blob });
+      await useAppStore.getState().recordPqMessage(dmId);
     } finally {
       set({ sending: false });
     }
