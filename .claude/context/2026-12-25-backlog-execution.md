@@ -1,0 +1,57 @@
+# BACKLOG EXECUTION ROADMAP — 25 Aralık 2026 (kaynaksız devralınabilir)
+
+## ANCHOR — kayıt noktaları
+- **codex session (postacim):** `codex exec --sandbox workspace-write resume 01a2aa05-968a-74a3-9447-21d8b351cf2d -` (tüm geçmiş bu oturumda)
+- **postacim-cli:** codex FRESH session her seferinde (cd ~/Desktop/postacim-cli && codex exec -) — geçmiş taşınmaz, görev self-contained verilmeli
+- **Ana repo son push:** `2b434be` (Tor kill switch) — 744/744 test
+- **Desktop son push:** `f469f67` (0.12.1, desktop-v0.12.1 tag, CI release) — 16 test
+- **Tag'ler:** v1.7.0 (web, CI release SUCCESS), desktop-v0.12.1
+- **Codex çalışan görev olabilir mi:** kontrol → Bash: `git log --oneline -2` + `git status --short`
+
+## DURUM (bu günün toplamı)
+- 36+ commit, 632→744 test; v1 roadmap 6/7 (Tor erteleme) + v2 6/6 TAMAMLANDI
+- Mock audit (auditor rolü) must-fix'ler KAPALI (117592d, ae6f229, 81433d0)
+- Anonimlik/Electron persona denetimi: fail-closed pinned (desktop), log retention (51f68b4), Tor kill switch (2b434be)
+- README: showcase + Security FAQ + Protocol deep dive + Documentation tablosu tepe
+- Checkpoint anahtarı: CHECKPOINT_SIGNING_KEY secret set, public key repo'da (imza canlıya girmez — VPS deploy bekler)
+
+## BACKLOG (SECURITY-ROADMAP.md "Backlog" bölümü — formal tablo)
+| # | Madde | Durum | Gate |
+|---|---|---|---|
+| 1 | Sealed sender (XL) | SIRADA — Wave 3 brief | tasarım brief + KULLANICI onayı |
+| 2 | Sosyal grafik gizleme (XL) | #1'e bağlı | " |
+| 3 | Key-change state machine (L/XL) | SIRADA — Wave 2 brief | brief + onay (AUDIT-FIX-2 DM düzeyini yaptı) |
+| 4 | Electron update zinciri (L) | SIRADA — Wave 1 (desktop) | brief+impl bir arada |
+| 5 | Tor voice kill switch (M) | ✅ 2b434be | — |
+| 6 | Fingerprint minimizasyon (M) | ✅ 2b434be (kalanı platform sınırı) | — |
+| 7 | Profil değişim coalesce (L) | SIRADA — Wave 4 | — |
+| 8 | CLI onion endpoint/profile (M) | SIRADA — Wave 1 (desktop) | — |
+| 10 | PQ ratchet (L/XL) | araştırma brief sonrası | araştırma kapısı |
+| 11 | MLS | tetikleyici: openmls-wasm 1.0 | — |
+| 12 | SQLCipher | koşullar: benchmark + restore tatbikatı | — |
+| 13 | Witness ağı | tetikleyici: çok instance talebi | — |
+
+## DALGA PLANI
+- **Wave 1 (desktop, fresh codex session):** #8 CLI onion endpoint + #4 update zinciri (signing key + downgrade reddi + imza doğrulama testi). desktop-v0.12.2 tag sonrası CI.
+- **Wave 2 (postacim session):** #3 key-change state machine — ÖNCE design brief (protocol-level: GDM/grup, offline queue, multi-device) → LEAD + KULLANICI onayı → sonra implement.
+- **Wave 3 (postacim session):** #1 sealed sender — ÖNCE design brief (envelope, rollout, abuse) → onay → fazlı implement (server zarf → client → rollout flag).
+- **Wave 4:** #7 profil coalesce + #10 PQ ratchet araştırma brief.
+- **Paralel lead işleri:** backlog tablo güncelleme, README senkron, memory.
+
+## KURALLAR (bozma)
+1. İddia = diff kanıtı — pazarlama iddiası YOK; dürüst sınırlar bölümü asla silinmez.
+2. codex COMMIT ATMAM — lead diff review eder, test koşar, commit eder.
+3. Test-kanıt kuralı: her fix için reproducing test; davranışı testle kanıtlanamayan düzeltme yazılmaz, "test-edilemedi" rapora.
+4. Kripto semantiği değişimi = tasarım brief + kullanıcı onayı şart (state machine/UI düzeyi serbest).
+5. Minimum diff; dil senkron (EN/TR + 5 locale voice metinleri); server plaintext invariant korunur.
+6. Yanlış pozitif filtresi: lead her bulguyu kodda doğrular (geçmişte 2/10 yanlış pozitif çıktı).
+7. Full test suite commit öncesi: `npm test` (744+); desktop: `npm test` (16+).
+
+## KULLANICIYA KALAN (kod değil)
+- VPS v1.7.0 deploy (ssh kendi) → checkpoint imzası + PQ otomatik canlıya girer
+- OPSEC-CHECKLIST.md 9 madde (MFA, branch protection, secret envanter...)
+- Dış audit başvurusu (paket hazır: docs/SECURITY-REVIEW.md + AUDIT-FUNDING.md)
+- Deploy sonrası: `gh workflow run keylog-checkpoint` tetikle (imzalı checkpoint ilk yazım)
+
+## MEMORY DOSYALARI (gözden geçir)
+- postacim-cli-desktop-repo.md, release-flow-canliya-al.md, codex-driving-workflow.md, signal-privacy-audit-session.md
