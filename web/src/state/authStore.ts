@@ -27,6 +27,7 @@ import { sodium, sodiumReady } from '../crypto/sodium';
 import { serverMsg } from '../lib/serverMsg';
 import { deriveDeviceAuthKeypair, deriveDeviceKek } from '../crypto/deviceTransfer';
 import { clearDhKeyCaches } from '../crypto/dhratchet';
+import { useProfileCoalesceStore } from './profileCoalesceStore';
 
 // Discard the legacy plaintext cache on upgrade, even if /auth/me is offline.
 try {
@@ -586,12 +587,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   setAvatar: async (dataUrl) => {
-    await api('/users/me/avatar', { method: 'PATCH', body: { data_url: dataUrl } });
+    await useProfileCoalesceStore.getState().schedule('avatar', () => api('/users/me/avatar', { method: 'PATCH', body: { data_url: dataUrl } }));
     set((s) => (s.user ? { user: { ...s.user, avatar_updated_at: Date.now() } } : s));
   },
 
   clearAvatar: async () => {
-    await api('/users/me/avatar', { method: 'PATCH', body: { clear: true } });
+    await useProfileCoalesceStore.getState().schedule('avatar', () => api('/users/me/avatar', { method: 'PATCH', body: { clear: true } }));
     set((s) => (s.user ? { user: { ...s.user, avatar_updated_at: null } } : s));
   },
 }));

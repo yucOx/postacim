@@ -32,6 +32,7 @@ import { playSound } from '../lib/sound';
 import { useSettingsStore, pttKeyLabel, type SoundKey } from '../state/settingsStore';
 import { useVoiceStore } from '../state/voiceStore';
 import { useMessageDelayStore, type MessageDelay } from '../state/messageDelayStore';
+import { useProfileCoalesceStore } from '../state/profileCoalesceStore';
 import { useI18nStore } from '../i18n/store';
 import { LOCALES, LOCALE_LABEL, LOCALE_FLAG, type Locale } from '../i18n/types';
 import { useT } from '../i18n/I18nProvider';
@@ -236,6 +237,7 @@ function SecurityTab(): React.ReactNode {
       <AccountLockBlock />
       <BackupBlock />
       <MessageDelayBlock />
+      <ProfileCoalesceBlock />
       <hr className="border-night-700" />
       <DhIdBlock />
       <BlockedBlock />
@@ -338,6 +340,22 @@ function MessageDelayBlock(): React.ReactNode {
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+function ProfileCoalesceBlock(): React.ReactNode {
+  const { t } = useT();
+  const enabled = useProfileCoalesceStore((s) => s.enabled);
+  const setEnabled = useProfileCoalesceStore((s) => s.setEnabled);
+  return (
+    <div className="rounded border border-night-700 bg-night-900 px-3 py-2">
+      <div className="text-sm text-paper-100">{t('settings.security.profileCoalesceTitle')}</div>
+      <p className="mt-0.5 text-xs text-paper-500">{t('settings.security.profileCoalesceHint')}</p>
+      <button type="button" aria-pressed={enabled} onClick={() => setEnabled(!enabled)}
+        className={`btn-ghost mt-2 !text-xs ${enabled ? '!border-lamp-500/70 !text-lamp-300' : ''}`}>
+        {enabled ? t('settings.security.profileCoalesceOn') : t('settings.security.profileCoalesceOff')}
+      </button>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Activity, Check } from 'lucide-react';
 import { api } from '../api/client';
 import { useT } from '../i18n/I18nProvider';
+import { useProfileCoalesceStore } from '../state/profileCoalesceStore';
 
 const banners = {
   amber: 'linear-gradient(120deg,#492732,#b77c40 65%,#f2bd6d)',
@@ -41,7 +42,7 @@ export function ProfileDetails({ id, edit = false }: { id: string; edit?: boolea
     if (state === 'busy') return;
     setState('busy');
     try {
-      await api('/users/me/profile', { method: 'PATCH', body: data });
+      await useProfileCoalesceStore.getState().schedule('profile', () => api('/users/me/profile', { method: 'PATCH', body: data }));
       setState('saved');
     } catch { setState('failed'); }
   }}>

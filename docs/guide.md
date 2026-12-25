@@ -18,6 +18,9 @@
   The profile delays only text and attachment sends. Calls, typing relay,
   device/rekey actions, and connection frames are not delayed. Size buckets,
   presence coalescing, and typing debounce are applied automatically.
+- **Private profile updates** — optional, off by default. Avatar and profile edits
+  are coalesced and sent after a random 60–120 second window when enabled. When
+  disabled, updates are sent immediately.
 - **Voice/video rooms** — true E2EE via SFrame over a LiveKit SFU, dozens
   of participants
 - **Communities** — Discord-style server → channel structure, owner/member

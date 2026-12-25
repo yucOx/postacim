@@ -8,6 +8,7 @@
 - **Yazı odaları** — XChaCha20-Poly1305 ile istemci tarafında şifreli, gerçek zamanlı (WebSocket)
 - **Kaybolan mesajlar** — composer'dan mesaj başına TTL (kapalı / 1 saat / 1 gün / 1 hafta), kanal ve DM/grup başına hatırlanır; süre dolan mesajlar sunucuda tombstone'a çevrilir, istemcide "süresi doldu" olarak görünür (TTL sunucu için metadata — bkz. Bilinen sınırlar)
 - **Gizlilik profili** — Ayarlar → Güvenlik → mesaj gecikmesi bölümünde kapalı (varsayılan), hafif (rastgele en fazla 1 saniye) ve dengeli (rastgele en fazla 5 saniye) seçenekleri bulunur. Profil yalnız metin ve ek gönderimlerini geciktirir. Aramalar, typing relay'i, cihaz/rekey işlemleri ve bağlantı frame'leri gecikmez. Boyut bucket'ları, presence coalescing ve typing debounce otomatik uygulanır.
+- **Gizli profil güncellemeleri** — isteğe bağlı ve varsayılan olarak kapalıdır. Açıldığında avatar ve profil değişiklikleri birleştirilir ve rastgele 60–120 saniye aralığında gönderilir. Kapalıyken değişiklikler anında gönderilir.
 - **Sesli/görüntülü odalar** — LiveKit SFU üzerinde SFrame ile gerçek E2EE, onlarca katılımcı
 - **Topluluklar** — Discord benzeri sunucu → kanal yapısı, sahip/üye rolleri
 - **Anahtar dağıtımı** — kanal anahtarları her üyeye sealed-box ile sarılır; sunucu açamaz
