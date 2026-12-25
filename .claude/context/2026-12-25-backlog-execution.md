@@ -3,7 +3,7 @@
 ## ANCHOR — kayıt noktaları
 - **codex session (postacim):** `codex exec --sandbox workspace-write resume 01a2aa05-968a-74a3-9447-21d8b351cf2d -` (tüm geçmiş bu oturumda)
 - **postacim-cli:** codex FRESH session her seferinde (cd ~/Desktop/postacim-cli && codex exec -) — geçmiş taşınmaz, görev self-contained verilmeli
-- **Ana repo son push:** `2b434be` (Tor kill switch) — 744/744 test
+- **Ana repo son push:** `5dbfdfc` (Wave 2b key-change) — 748/748 test
 - **Desktop son push:** `7f29214` (0.12.2, desktop-v0.12.2 tag) — 19 test (updateGuard + hardening)
 - **Tag'ler:** v1.7.0 (web, CI release SUCCESS), desktop-v0.12.1
 - **Codex çalışan görev olabilir mi:** kontrol → Bash: `git log --oneline -2` + `git status --short`
@@ -18,9 +18,9 @@
 ## BACKLOG (SECURITY-ROADMAP.md "Backlog" bölümü — formal tablo)
 | # | Madde | Durum | Gate |
 |---|---|---|---|
-| 1 | Sealed sender (XL) | SIRADA — Wave 3 brief | tasarım brief + KULLANICI onayı |
+| 1 | Sealed sender (XL) | 🔄 Wave 3 BRIEF ÇALIŞIYOR | brief + KULLANICI onayı (son kapı) |
 | 2 | Sosyal grafik gizleme (XL) | #1'e bağlı | " |
-| 3 | Key-change state machine (L/XL) | SIRADA — Wave 2 brief | brief + onay (AUDIT-FIX-2 DM düzeyini yaptı) |
+| 3 | Key-change state machine (L/XL) | ✅ KAPANDI — Wave 2b (5dbfdfc): key_log kaynak, DM kilidi, grup bandı G1, queue hold Q2, call blok; multi-device ayrı kapı | — |
 | 4 | Electron update zinciri (L) | ✅ KAPANDI — desktop 0.12.2 (7f29214) | — |
 | 5 | Tor voice kill switch (M) | ✅ 2b434be | — |
 | 6 | Fingerprint minimizasyon (M) | ✅ 2b434be (kalanı platform sınırı) | — |
