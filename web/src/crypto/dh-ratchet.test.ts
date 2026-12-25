@@ -25,6 +25,7 @@ import {
   saveDhStep,
   shouldDhStep,
   SkippedKeyCache,
+  clearDhKeyCaches,
   verifyDhUpdate,
   type DhStepState,
 } from './dhratchet';
@@ -61,11 +62,13 @@ describe('bounded skipped-key window', () => {
 
   it('başarılı skipped-key okuması anahtarı tüketir — peek tüketmez', () => {
     const c = new SkippedKeyCache();
-    c.put('sender', 'step', 4, new Uint8Array([9]), 10);
+    const stored = new Uint8Array([9]);
+    c.put('sender', 'step', 4, stored, 10);
     expect(c.peek('sender', 'step', 4, 10)).toEqual(new Uint8Array([9]));
     expect(c.consume('sender', 'step', 4, 10)).toEqual(new Uint8Array([9]));
     expect(c.peek('sender', 'step', 4, 10)).toBeNull();
     expect(c.consume('sender', 'step', 4, 10)).toBeNull();
+    expect(stored).toEqual(new Uint8Array([0]));
   });
 
   it('çok sayıda bucket toplam cache sınırını aşamaz', () => {
@@ -74,6 +77,13 @@ describe('bounded skipped-key window', () => {
     let live = 0;
     for (let i = 0; i < 5100; i++) if (c.peek(`sender-${i}`, 'step', 0, 10)) live++;
     expect(live).toBeLessThanOrEqual(5000);
+  });
+
+  it('DH cache temizleme sonrası yeniden türetim çalışır', () => {
+    const root = new Uint8Array(32).fill(3);
+    expect(dhMsgKey(root, 1)).toHaveLength(32);
+    clearDhKeyCaches();
+    expect(dhMsgKey(root, 1)).toHaveLength(32);
   });
 });
 

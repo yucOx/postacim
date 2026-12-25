@@ -6,7 +6,7 @@
 //   pinned + doğrulanmış   + anahtar değişti  → KİLİT (yeniden doğrulama zorunlu)
 //   yeniden güven (pinKey) sonrası            → serbest
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkPin, ensurePinned, isVerified, pinKey, setVerified, verifiedKeyChanged } from './keypins';
+import { checkPin, ensurePinned, isVerified, pinKey, resetKeypinStorageStatus, setVerified, verifiedKeyChanged } from './keypins';
 
 const store = new Map<string, string>();
 vi.stubGlobal('localStorage', {
@@ -21,6 +21,7 @@ const K2 = 'key-iki-b64';
 
 beforeEach(() => {
   store.clear();
+  resetKeypinStorageStatus();
 });
 
 describe('TOFU pin', () => {
@@ -80,6 +81,22 @@ describe('interstitial guard — verifiedKeyChanged', () => {
     expect(verifiedKeyChanged(U, K2)).toBe(true);
   });
 
+  it('storage yazımı/okuması başarısızsa doğrulanmış gönderim fail-closed olur', () => {
+    setVerified(U, true);
+    vi.stubGlobal('localStorage', {
+      getItem: () => { throw new Error('storage disabled'); },
+      setItem: () => { throw new Error('storage disabled'); },
+      removeItem: () => { throw new Error('storage disabled'); },
+    });
+    expect(verifiedKeyChanged(U, K1)).toBe(true);
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+    resetKeypinStorageStatus();
+  });
+
   it('yeniden güven (pin) sonrası engel kalkar — doğrulama işareti korunur', () => {
     ensurePinned(U, K1);
     setVerified(U, true);
@@ -90,9 +107,9 @@ describe('interstitial guard — verifiedKeyChanged', () => {
     expect(isVerified(U)).toBe(true);
   });
 
-  it('anahtar bilinmiyorsa engel yok — ağ hatası güvenli bozulma', () => {
+  it('doğrulanmış peer anahtarı bilinmiyorsa fail-closed engel vardır', () => {
     ensurePinned(U, K1);
     setVerified(U, true);
-    expect(verifiedKeyChanged(U, undefined)).toBe(false);
+    expect(verifiedKeyChanged(U, undefined)).toBe(true);
   });
 });

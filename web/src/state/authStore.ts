@@ -26,6 +26,7 @@ import {
 import { sodium, sodiumReady } from '../crypto/sodium';
 import { serverMsg } from '../lib/serverMsg';
 import { deriveDeviceAuthKeypair, deriveDeviceKek } from '../crypto/deviceTransfer';
+import { clearDhKeyCaches } from '../crypto/dhratchet';
 
 // Discard the legacy plaintext cache on upgrade, even if /auth/me is offline.
 try {
@@ -486,6 +487,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
+    clearDhKeyCaches();
     // cihaz kilidi kaydı bilinçli olarak kalır — login ekranındaki passkey
     // butonu ona bağlı; RAM'deki anahtarlar temizlenir
     set({
@@ -497,6 +499,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   // oturum zaten ölü — sunucuya logout isteği anlamsız; RAM temizliği yeter
   expireSession: () => {
+    clearDhKeyCaches();
     set({
       status: 'anonymous',
       user: null,

@@ -160,28 +160,42 @@ export class SkippedKeyCache {
     const remaining = live.filter((e) => e !== hit);
     if (remaining.length) this.byStep.set(id, remaining);
     else this.byStep.delete(id);
-    return hit.key;
+    const result = hit.key.slice();
+    hit.key.fill(0);
+    return result;
   }
 
   put(sender: string, step: string, index: number, key: Uint8Array, now = Date.now()): void {
     const id = `${sender}\0${step}`;
     const bucket = (this.byStep.get(id) ?? []).filter((e) => now - e.ts < DH_SKIPPED_KEY_TTL_MS && e.index !== index);
     bucket.push({ key, index, ts: now });
-    while (bucket.length > DH_SKIPPED_KEY_MAX) bucket.shift();
+    while (bucket.length > DH_SKIPPED_KEY_MAX) bucket.shift()!.key.fill(0);
     this.byStep.set(id, bucket);
     let total = [...this.byStep.values()].reduce((sum, entries) => sum + entries.length, 0);
     while (total > SkippedKeyCache.GLOBAL_MAX) {
       const oldest = this.byStep.keys().next().value as string | undefined;
       if (oldest === undefined) break;
-      total -= this.byStep.get(oldest)?.length ?? 0;
+      const evicted = this.byStep.get(oldest) ?? [];
+      total -= evicted.length;
+      for (const entry of evicted) entry.key.fill(0);
       this.byStep.delete(oldest);
     }
   }
 
-  clear(): void { this.byStep.clear(); }
+  clear(): void {
+    for (const entries of this.byStep.values()) for (const entry of entries) entry.key.fill(0);
+    this.byStep.clear();
+  }
 }
 
 export const skippedKeyCache = new SkippedKeyCache();
+
+/** Best-effort cleanup for logout/session reset. JavaScript GC may retain copies. */
+export function clearDhKeyCaches(): void {
+  for (const roots of stepCache.values()) for (const root of roots) root.fill(0);
+  stepCache.clear();
+  skippedKeyCache.clear();
+}
 
 /** adım içi l. mesajın AEAD anahtarı — 'step'/'msg' etiketleri v2 ile aynı */
 export function dhMsgKey(stepRoot: Uint8Array, l: number): Uint8Array {
@@ -191,6 +205,7 @@ export function dhMsgKey(stepRoot: Uint8Array, l: number): Uint8Array {
     if (stepCache.size >= STEP_CACHE_MAX_CHAINS) {
       // en eski zinciri düşür — kökler deterministik türetilir, kayıp yok
       for (const oldest of stepCache.keys()) {
+        for (const root of stepCache.get(oldest) ?? []) root.fill(0);
         stepCache.delete(oldest);
         if (stepCache.size < STEP_CACHE_MAX_CHAINS) break;
       }

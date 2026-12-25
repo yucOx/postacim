@@ -30,6 +30,16 @@ never enters localStorage or server storage. v5 keeps v4 AEAD nonce and
 ciphertext behavior. `PAD_MAGIC_V5 = 0x05` identifies the encrypted payload and
 the 32-byte MAC is carried in the opaque ciphertext envelope.
 
+### Key hygiene
+
+Ratchet roots, skipped message keys, epoch-derived key material and decrypted
+backup material are JavaScript `Uint8Array` values. At discard points the
+implementation performs best-effort `fill(0)` cleanup for owned buffers and
+clears bounded caches. JavaScript garbage collection, copies made by crypto
+libraries, browser snapshots and devtools memory are outside this guarantee.
+This reduces residual lifetime in RAM, but does not provide native constant-time
+zeroization.
+
 ## Identity and voice boundaries
 
 `sign_public_key` remains in the key log. It is still needed for safety numbers,

@@ -5,6 +5,7 @@
 // explicitly accepts the new key.
 
 const STORAGE_KEY = 'postacim.keypins.v1';
+let pinStorageFailed = false;
 
 type PinMap = Record<string, string>; // userId -> base64 public key
 
@@ -14,6 +15,7 @@ function load(): PinMap {
     return raw ? (JSON.parse(raw) as PinMap) : {};
   } catch {
     // corrupt JSON or blocked storage — degrade to "nothing pinned"
+    pinStorageFailed = true;
     return {};
   }
 }
@@ -22,7 +24,8 @@ function save(pins: PinMap): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(pins));
   } catch {
-    // private mode / quota exceeded — pinning silently degrades this session
+    // private mode / quota exceeded — pinning fails closed for verified peers
+    pinStorageFailed = true;
   }
 }
 
@@ -57,6 +60,7 @@ export function ensurePinned(userId: string, publicKeyB64: string): PinStatus {
 // pin store'da ayrı tutulur — burada yalnızca işaret saklanır.
 
 const VERIFIED_STORAGE_KEY = 'pgv_verified';
+let verifiedStorageFailed = false;
 
 type VerifiedMap = Record<string, true>;
 
@@ -66,6 +70,7 @@ function loadVerified(): VerifiedMap {
     return raw ? (JSON.parse(raw) as VerifiedMap) : {};
   } catch {
     // bozuk JSON / engellenen depo — "hiç doğrulanmamış" olarak bozul
+    verifiedStorageFailed = true;
     return {};
   }
 }
@@ -83,14 +88,25 @@ export function setVerified(userId: string, on: boolean): void {
   try {
     localStorage.setItem(VERIFIED_STORAGE_KEY, JSON.stringify(verified));
   } catch {
-    // private mode / kota — bu oturumda kalıcılık yok
+    // private mode / kota — verification fails closed for sending
+    verifiedStorageFailed = true;
   }
 }
 
-/** interstitial guard'ı: doğrulanmış peer'in pin'lenen anahtarı eldeki anahtardan
- *  farklıysa gönderim engellenmelidir. Saf okuma; anahtar bilinmiyorsa (ağ hatası)
- *  yanlış kilit atmamak için engellemez. */
+/** interstitial guard'ı: doğrulanmış peer'in anahtarı değişmiş veya henüz
+ *  yüklenmemişse gönderimi engeller. Ağ/storage belirsizliği fail-closed'dur. */
 export function verifiedKeyChanged(userId: string, publicKeyB64: string | undefined): boolean {
-  if (!publicKeyB64) return false;
-  return isVerified(userId) && checkPin(userId, publicKeyB64) === 'changed';
+  const verified = isVerified(userId);
+  if (pinStorageFailed || verifiedStorageFailed) return true;
+  if (!verified) return false;
+  // Verified peers stay blocked while current key is unavailable. This covers
+  // offline/bootstrap races and prevents a first send before key comparison.
+  if (!publicKeyB64) return true;
+  return checkPin(userId, publicKeyB64) === 'changed';
+}
+
+/** Test isolation and session reset hook for storage capability changes. */
+export function resetKeypinStorageStatus(): void {
+  pinStorageFailed = false;
+  verifiedStorageFailed = false;
 }
