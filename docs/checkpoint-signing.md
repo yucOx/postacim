@@ -24,3 +24,18 @@ Each signed file contains `tree_size`, `root`, `timestamp`, `server` and
 that order. Legacy `head`, `count` and `checked_at` fields remain for old
 clients. A verifier checks the Ed25519 signature before trusting the root,
 then checks inclusion and consistency proofs against the live log.
+
+
+## Checkpoint branch (25 Aralık 2026)
+
+`main` branch protection modernized to rulesets; GITHUB_TOKEN pushes from
+workflows cannot bypass protection on personal repositories. The signed
+checkpoint is therefore written to the unprotected `checkpoints` branch:
+
+- canonical file: `https://raw.githubusercontent.com/yucOx/postacim/checkpoints/keylog-checkpoint.json`
+- clients fetch this URL (constants in `web/src/crypto/keyTransparency.ts`
+  and `web/src/lib/keytransparency.ts`)
+- the workflow compares against the remote copy on `checkpoints` and writes
+  there on change
+- `main` keeps the public-key placeholder and full protection (pull request
+  rule, no force pushes, admin bypass only)

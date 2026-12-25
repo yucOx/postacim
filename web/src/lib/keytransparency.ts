@@ -142,10 +142,10 @@ export function headFingerprint(head: KeyLogHead): string {
   return head.entry_hash.slice(0, 16).replace(/(.{4})(?=.)/g, '$1 ');
 }
 
-/** Bant dışı denetim noktası: CI günlük repoya yazar (keylog-checkpoint.yml),
+/** Bant dışı denetim noktası: CI günlük checkpoints branch'ine yazar (keylog-checkpoint.yml),
  *  istemci açılışta karşılaştırır. Geri dönüş null = kanal yok (offline /
  *  erişilemedi) — sessiz atlanır, mevcut zincir doğrulaması aynen sürer. */
-const CHECKPOINT_URL = 'https://raw.githubusercontent.com/yucOx/postacim/main/keylog-checkpoint.json';
+const CHECKPOINT_URL = 'https://raw.githubusercontent.com/yucOx/postacim/checkpoints/keylog-checkpoint.json';
 
 export interface CheckpointFile {
   head: { id: number; entry_hash: string } | null;
