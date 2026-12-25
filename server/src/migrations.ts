@@ -483,4 +483,23 @@ ALTER TABLE sessions ADD COLUMN revoked_at INTEGER;
 CREATE INDEX sessions_device_idx ON sessions(device_id, revoked_at);
 UPDATE sessions SET revoked_at = strftime('%s','now') * 1000 WHERE revoked_at IS NULL;
 `,
+  // v27 — asynchronous/off-band QR device linking invites.
+  `
+CREATE TABLE qr_link_invites(
+  id TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  primary_device_id TEXT NOT NULL,
+  claim_device_id TEXT,
+  joinee_ephemeral_pub TEXT,
+  expires_at INTEGER NOT NULL,
+  claimed_at INTEGER,
+  approved_at INTEGER,
+  consumed_at INTEGER,
+  envelope_nonce TEXT,
+  envelope_ciphertext TEXT,
+  envelope_aad TEXT
+);
+CREATE INDEX qr_link_invites_pending_idx ON qr_link_invites(user_id, primary_device_id, expires_at);
+`,
 ];

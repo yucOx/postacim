@@ -383,6 +383,117 @@ describe('linked device auth + encrypted blob', () => {
   });
 });
 
+describe('QR device linking', () => {
+  it('start → claim → pending → approve → status', async () => {
+    const u = await makeUser(srv.baseUrl, 'qrflow');
+    const started = await u.call('POST', '/devices/link/qr/start');
+    expect(started.status).toBe(201);
+    const invite = await started.json() as { invite_token: string; user_id: string; primary_device_id: string; primary_ed25519_public_key: string };
+    const deviceId = Buffer.alloc(16, 111).toString('base64');
+    const eph = validKey(112);
+    expect((await u.call('POST', '/devices/link/qr/claim', { invite_token: invite.invite_token, device_id: deviceId, ephemeral_pub: eph })).status).toBe(202);
+    const pending = await u.call('GET', '/devices/link/qr/pending');
+    expect(pending.status).toBe(200);
+    const row = (await pending.json() as { invites: { token_hash: string; claim_device_id: string; joinee_ephemeral_pub: string }[] }).invites[0]!;
+    const nonce = Buffer.alloc(24, 113).toString('base64');
+    const ciphertext = Buffer.alloc(48, 114).toString('base64');
+    const aad = Buffer.from('qr-aad').toString('base64');
+    const transcript = ['postacim/device-qr-link/v1', row.token_hash, invite.primary_device_id, deviceId, eph, nonce, ciphertext, aad].join('\x00');
+    const { sodiumReady, sodium } = await import('../../web/src/crypto/sodium');
+    const { b64 } = await import('../../web/src/crypto/bytes');
+    await sodiumReady;
+    const approval = { version: 1, primary_device_id: invite.primary_device_id, device_id: deviceId, ephemeral_pub: eph, envelope_nonce: nonce, envelope_ciphertext: ciphertext, envelope_aad: aad, signature: b64(sodium.crypto_sign_detached(new TextEncoder().encode(transcript), u.sign.signPrivateKey)) };
+    expect((await u.call('POST', '/devices/link/qr/approve', { invite_token: invite.invite_token, approval })).status).toBe(204);
+    const status = await u.call('GET', `/devices/link/qr/status?invite_token=${encodeURIComponent(invite.invite_token)}`);
+    expect(status.status).toBe(200);
+    expect((await status.json() as { approved: boolean }).approved).toBe(true);
+  });
+
+  it('claim replay and unapproved status/finish are rejected', async () => {
+    const u = await makeUser(srv.baseUrl, 'qrnegative');
+    const started = await u.call('POST', '/devices/link/qr/start');
+    const token = (await started.json() as { invite_token: string }).invite_token;
+    const first = { invite_token: token, device_id: Buffer.alloc(16, 115).toString('base64'), ephemeral_pub: validKey(116) };
+    expect((await u.call('POST', '/devices/link/qr/claim', first)).status).toBe(202);
+    expect((await u.call('POST', '/devices/link/qr/claim', { ...first, device_id: Buffer.alloc(16, 117).toString('base64') })).status).toBe(409);
+    const status = await u.call('GET', `/devices/link/qr/status?invite_token=${encodeURIComponent(token)}`);
+    expect(status.status).toBe(200);
+    expect((await u.call('POST', '/devices/link/qr/approve', { invite_token: token, approval: {} })).status).toBe(400);
+  });
+});
+
+describe('async QR device linking', () => {
+  const qrApproval = async (u: TestUser, inviteToken: string, pending: { token_hash: string; primary_device_id: string; claim_device_id: string; joinee_ephemeral_pub: string }) => {
+    const { sodiumReady, sodium } = await import('../../web/src/crypto/sodium');
+    const { b64 } = await import('../../web/src/crypto/bytes');
+    await sodiumReady;
+    const envelope = {
+      version: 1 as const,
+      primary_device_id: pending.primary_device_id,
+      device_id: pending.claim_device_id,
+      ephemeral_pub: pending.joinee_ephemeral_pub,
+      envelope_nonce: b64(new Uint8Array(24).fill(141)),
+      envelope_ciphertext: b64(new Uint8Array(48).fill(142)),
+      envelope_aad: b64(new TextEncoder().encode('qr-aad')),
+    };
+    const transcript = ['postacim/device-qr-link/v1', pending.token_hash, envelope.primary_device_id, envelope.device_id, envelope.ephemeral_pub, envelope.envelope_nonce, envelope.envelope_ciphertext, envelope.envelope_aad].join('\x00');
+    return { ...envelope, signature: b64(sodium.crypto_sign_detached(new TextEncoder().encode(transcript), u.sign.signPrivateKey)) };
+  };
+
+  it('start → claim → pending → approve → status → finish is device-bound', async () => {
+    const u = await makeUser(srv.baseUrl, 'qrpositive');
+    const started = await u.call('POST', '/devices/link/qr/start');
+    expect(started.status).toBe(201);
+    const invite = await started.json() as { invite_token: string; primary_device_id: string };
+    const deviceId = Buffer.alloc(16, 151).toString('base64');
+    const eph = validKey(152);
+    expect((await u.call('POST', '/devices/link/qr/claim', { invite_token: invite.invite_token, device_id: deviceId, ephemeral_pub: eph })).status).toBe(202);
+    const pending = (await (await u.call('GET', '/devices/link/qr/pending')).json() as { invites: { token_hash: string; primary_device_id: string; claim_device_id: string; joinee_ephemeral_pub: string }[] }).invites[0]!;
+    const approval = await qrApproval(u, invite.invite_token, pending);
+    expect((await u.call('POST', '/devices/link/qr/approve', { invite_token: invite.invite_token, approval })).status).toBe(204);
+    const status = await u.call('GET', `/devices/link/qr/status?invite_token=${encodeURIComponent(invite.invite_token)}`);
+    expect(status.status).toBe(200);
+    const sj = await status.json() as { approved: boolean; envelope_ciphertext: string };
+    expect(sj.approved).toBe(true);
+    expect(sj.envelope_ciphertext).toBe(approval.envelope_ciphertext);
+    const finish = await u.call('POST', '/devices/link/finish', {
+      qr_invite_token: invite.invite_token, name: 'qr-linked', device_id: deviceId,
+      x25519_public_key: validKey(153), ed25519_public_key: validKey(154),
+      identity_blob: Buffer.alloc(64, 155).toString('base64'), identity_blob_version: 1,
+      device_auth_public_key: validKey(156),
+    });
+    expect(finish.status).toBe(201);
+    const consumed = await u.call('GET', `/devices/link/qr/status?invite_token=${encodeURIComponent(invite.invite_token)}`);
+    expect(consumed.status).toBe(410);
+  });
+
+  it('rejects wrong user claim, replayed claim, and unapproved finish', async () => {
+    const owner = await makeUser(srv.baseUrl, 'qrwrongowner');
+    const other = await makeUser(srv.baseUrl, 'qrwrongother');
+    const start = await owner.call('POST', '/devices/link/qr/start');
+    const invite = await start.json() as { invite_token: string };
+    expect((await other.call('POST', '/devices/link/qr/claim', { invite_token: invite.invite_token, device_id: Buffer.alloc(16, 161).toString('base64'), ephemeral_pub: validKey(162) })).status).toBe(403);
+    const id = Buffer.alloc(16, 163).toString('base64');
+    expect((await owner.call('POST', '/devices/link/qr/claim', { invite_token: invite.invite_token, device_id: id, ephemeral_pub: validKey(164) })).status).toBe(202);
+    expect((await owner.call('POST', '/devices/link/qr/claim', { invite_token: invite.invite_token, device_id: Buffer.alloc(16, 165).toString('base64'), ephemeral_pub: validKey(166) })).status).toBe(409);
+    const finish = await owner.call('POST', '/devices/link/finish', { qr_invite_token: invite.invite_token, name: 'premature', device_id: id, x25519_public_key: validKey(167), ed25519_public_key: validKey(168) });
+    expect(finish.status).toBe(409);
+  });
+
+  it('rejects replayed and tampered QR approval', async () => {
+    const u = await makeUser(srv.baseUrl, 'qrreplay');
+    const start = await u.call('POST', '/devices/link/qr/start');
+    const invite = await start.json() as { invite_token: string };
+    const id = Buffer.alloc(16, 171).toString('base64');
+    await u.call('POST', '/devices/link/qr/claim', { invite_token: invite.invite_token, device_id: id, ephemeral_pub: validKey(172) });
+    const pending = (await (await u.call('GET', '/devices/link/qr/pending')).json() as { invites: any[] }).invites[0]!;
+    const approval = await qrApproval(u, invite.invite_token, pending);
+    expect((await u.call('POST', '/devices/link/qr/approve', { invite_token: invite.invite_token, approval: { ...approval, envelope_aad: validKey(173) } })).status).toBe(400);
+    expect((await u.call('POST', '/devices/link/qr/approve', { invite_token: invite.invite_token, approval })).status).toBe(204);
+    expect((await u.call('POST', '/devices/link/qr/approve', { invite_token: invite.invite_token, approval })).status).toBe(409);
+  });
+});
+
 describe('linked device negative matrix', () => {
   it('replayed approval is rejected with 409', async () => {
     const u = await makeUser(srv.baseUrl, 'devreplayapproval');

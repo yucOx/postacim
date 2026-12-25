@@ -74,6 +74,12 @@ const validB64Bytes = (value: string, bytes: number): boolean => {
     return false;
   }
 };
+const QR_TTL_MS = 10 * 60 * 1000;
+const qrTokenHash = (token: string): string => crypto.createHash('sha256').update(token).digest('hex');
+const qrInviteId = (): string => crypto.randomUUID();
+export function pruneQrInvites(): void {
+  db.prepare('DELETE FROM qr_link_invites WHERE expires_at <= ? OR consumed_at IS NOT NULL').run(Date.now());
+}
 
 const validB64 = (value: unknown, minBytes: number, maxBytes: number): value is string => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return false;
@@ -108,6 +114,59 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
     { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
     async (req) => ({ devices: deviceList(req.user.id) }),
   );
+
+  app.post('/devices/link/qr/start', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const primary = requirePrimaryDevice(req.user.id);
+    if (req.sessionDeviceId && req.sessionDeviceId !== primary.id) return reply.code(403).send({ error: 'primary cihaz gerekli' });
+    const token = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = Date.now() + QR_TTL_MS;
+    db.prepare(`INSERT INTO qr_link_invites(id, token_hash, user_id, primary_device_id, expires_at) VALUES (?, ?, ?, ?, ?)`)
+      .run(qrInviteId(), qrTokenHash(token), req.user.id, primary.id, expiresAt);
+    return reply.code(201).send({ version: 1, invite_token: token, user_id: req.user.id, primary_device_id: primary.id, primary_x25519_public_key: primary.x25519_public_key, primary_ed25519_public_key: primary.ed25519_public_key, expires_at: expiresAt, blob_version: 1 });
+  });
+
+  app.post('/devices/link/qr/claim', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['invite_token', 'device_id', 'ephemeral_pub'], additionalProperties: false, properties: { invite_token: { type: 'string', minLength: 20, maxLength: 128 }, device_id: { type: 'string', minLength: 20, maxLength: 32 }, ephemeral_pub: { type: 'string', minLength: 44, maxLength: 44 } } } } }, async (req, reply) => {
+    const body = req.body as { invite_token: string; device_id: string; ephemeral_pub: string };
+    if (!validB64Bytes(body.device_id, 16) || !validB64Bytes(body.ephemeral_pub, 32)) return reply.code(400).send({ error: 'geçersiz cihaz verisi' });
+    const invite = db.prepare('SELECT * FROM qr_link_invites WHERE token_hash = ?').get(qrTokenHash(body.invite_token)) as any;
+    if (!invite || invite.expires_at <= Date.now() || invite.consumed_at) return reply.code(410).send({ error: 'davet süresi doldu' });
+    if (invite.user_id !== req.user.id) return reply.code(403).send({ error: 'yetkisiz davet' });
+    if (invite.claim_device_id) return reply.code(409).send({ error: 'davet zaten kullanıldı' });
+    db.prepare('UPDATE qr_link_invites SET claim_device_id = ?, joinee_ephemeral_pub = ?, claimed_at = ? WHERE id = ? AND claim_device_id IS NULL').run(body.device_id, body.ephemeral_pub, Date.now(), invite.id);
+    hub.sendToUser(req.user.id, { type: 'device:qr_claimed', invite_token_hash: invite.token_hash, claim_device_id: body.device_id, joinee_ephemeral_pub: body.ephemeral_pub });
+    return reply.code(202).send({ claimed: true });
+  });
+
+  app.get('/devices/link/qr/pending', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const primary = requirePrimaryDevice(req.user.id);
+    if (req.sessionDeviceId && req.sessionDeviceId !== primary.id) return reply.code(403).send({ error: 'primary cihaz gerekli' });
+    const rows = db.prepare('SELECT token_hash, primary_device_id, claim_device_id, joinee_ephemeral_pub, expires_at, claimed_at FROM qr_link_invites WHERE user_id = ? AND primary_device_id = ? AND claimed_at IS NOT NULL AND consumed_at IS NULL AND expires_at > ? ORDER BY claimed_at').all(req.user.id, primary.id, Date.now());
+    return { invites: rows };
+  });
+
+  app.post('/devices/link/qr/approve', { config: { rateLimit: { max: 10, timeWindow: '1 hour' } }, schema: { body: { type: 'object', required: ['invite_token', 'approval'], additionalProperties: false, properties: { invite_token: { type: 'string', minLength: 20, maxLength: 128 }, approval: { type: 'object', required: ['version', 'primary_device_id', 'device_id', 'ephemeral_pub', 'envelope_nonce', 'envelope_ciphertext', 'envelope_aad', 'signature'], additionalProperties: false, properties: { version: { const: 1 }, primary_device_id: { type: 'string' }, device_id: { type: 'string' }, ephemeral_pub: { type: 'string' }, envelope_nonce: { type: 'string' }, envelope_ciphertext: { type: 'string' }, envelope_aad: { type: 'string' }, signature: { type: 'string' } } } } } } }, async (req, reply) => {
+    const body = req.body as { invite_token: string; approval: VersionedApproval };
+    const primary = requirePrimaryDevice(req.user.id);
+    if (req.sessionDeviceId && req.sessionDeviceId !== primary.id) return reply.code(403).send({ error: 'primary cihaz gerekli' });
+    const invite = db.prepare('SELECT * FROM qr_link_invites WHERE token_hash = ?').get(qrTokenHash(body.invite_token)) as any;
+    if (!invite || invite.expires_at <= Date.now()) return reply.code(410).send({ error: 'davet süresi doldu' });
+    if (!invite.claim_device_id || invite.approved_at || invite.consumed_at) return reply.code(409).send({ error: 'davet onaylanamaz' });
+    const pending: PendingLink = { userId: req.user.id, deviceName: 'qr', ephemeralPub: invite.joinee_ephemeral_pub, deviceId: invite.claim_device_id, primaryDeviceId: invite.primary_device_id, createdAt: invite.claimed_at };
+    if (!primary.ed25519_public_key || !verifyVersionedApproval(pending, invite.token_hash, body.approval, primary.ed25519_public_key, 'postacim/device-qr-link/v1')) return reply.code(400).send({ error: 'geçersiz QR onayı' });
+    const approved = db.prepare('UPDATE qr_link_invites SET approved_at = ?, envelope_nonce = ?, envelope_ciphertext = ?, envelope_aad = ? WHERE id = ? AND approved_at IS NULL').run(Date.now(), body.approval.envelope_nonce, body.approval.envelope_ciphertext, body.approval.envelope_aad, invite.id);
+    if (approved.changes !== 1) return reply.code(409).send({ error: 'davet onaylanamaz' });
+    return reply.code(204).send();
+  });
+
+  app.get('/devices/link/qr/status', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const q = req.query as { invite_token?: string };
+    if (typeof q.invite_token !== 'string') return reply.code(400).send({ error: 'davet gerekli' });
+    const invite = db.prepare('SELECT * FROM qr_link_invites WHERE token_hash = ? AND user_id = ?').get(qrTokenHash(q.invite_token), req.user.id) as any;
+    if (!invite) return reply.code(404).send({ error: 'davet bulunamadı' });
+    if (invite.consumed_at) return reply.code(410).send({ error: 'davet tüketildi' });
+    if (invite.expires_at <= Date.now()) return reply.code(410).send({ error: 'davet süresi doldu' });
+    return { claimed: Boolean(invite.claimed_at), approved: Boolean(invite.approved_at), claim_device_id: invite.claim_device_id, joinee_ephemeral_pub: invite.joinee_ephemeral_pub, envelope_nonce: invite.envelope_nonce, envelope_ciphertext: invite.envelope_ciphertext, envelope_aad: invite.envelope_aad };
+  });
 
   // 1) Joinee: ephemeral X25519 keypair + cihaz adı → opak link_token.
   //    Sunucu WS ile primary'a device:link_request frame'i yollar.
@@ -238,7 +297,7 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
       schema: {
         body: {
           type: 'object',
-          required: ['link_token', 'name', 'x25519_public_key', 'ed25519_public_key'],
+          required: ['name', 'x25519_public_key', 'ed25519_public_key'],
           additionalProperties: false,
           properties: {
             link_token: { type: 'string', minLength: 32, maxLength: 64 },
@@ -249,13 +308,14 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
             identity_blob: { type: 'string', minLength: 48, maxLength: 4096 },
             identity_blob_version: { type: 'integer', minimum: 1, maximum: 1 },
             device_auth_public_key: { type: 'string', minLength: 44, maxLength: 44 },
+            qr_invite_token: { type: 'string', minLength: 20, maxLength: 128 },
           },
         },
       },
     },
     async (req, reply) => {
-      const { link_token, name, x25519_public_key, ed25519_public_key, device_id, identity_blob, identity_blob_version, device_auth_public_key } = req.body as {
-        link_token: string;
+      const { link_token, name, x25519_public_key, ed25519_public_key, device_id, identity_blob, identity_blob_version, device_auth_public_key, qr_invite_token } = req.body as {
+        link_token?: string;
         name: string;
         x25519_public_key: string;
         ed25519_public_key: string;
@@ -263,8 +323,11 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
         identity_blob?: string;
         identity_blob_version?: number;
         device_auth_public_key?: string;
+        qr_invite_token?: string;
       };
-      const pending = pendingLinks.get(link_token);
+      const qrInvite = qr_invite_token ? db.prepare('SELECT * FROM qr_link_invites WHERE token_hash = ?').get(qrTokenHash(qr_invite_token)) as any : undefined;
+      if (qrInvite && (qrInvite.expires_at <= Date.now() || qrInvite.consumed_at || !qrInvite.approved_at)) return reply.code(qrInvite.consumed_at ? 410 : 409).send({ error: 'QR daveti geçersiz' });
+      const pending = (link_token ? pendingLinks.get(link_token) : undefined) ?? (qrInvite ? { userId: qrInvite.user_id, deviceName: name, ephemeralPub: qrInvite.joinee_ephemeral_pub, deviceId: qrInvite.claim_device_id, primaryDeviceId: qrInvite.primary_device_id, createdAt: qrInvite.claimed_at, approval: { version: 1, primary_device_id: qrInvite.primary_device_id, device_id: qrInvite.claim_device_id, ephemeral_pub: qrInvite.joinee_ephemeral_pub, envelope_nonce: qrInvite.envelope_nonce, envelope_ciphertext: qrInvite.envelope_ciphertext, envelope_aad: qrInvite.envelope_aad, signature: '' } as VersionedApproval } as PendingLink : undefined);
       if (!pending) return reply.code(404).send({ error: 'link bulunamadı veya süresi doldu' });
       if (pending.userId !== req.user.id) return reply.code(403).send({ error: 'yetkisiz' });
       if (!pending.approval) return reply.code(409).send({ error: 'primary onayı bekleniyor' });
@@ -289,13 +352,23 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
       if (db.prepare('SELECT 1 FROM users_devices WHERE id = ?').get(storedDeviceId)) {
         return reply.code(409).send({ error: 'cihaz kimliği zaten kullanılıyor' });
       }
-      db.prepare(
-        `INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_key, is_primary, linked_at, identity_blob, identity_blob_version, blob_created_at, device_auth_public_key)
-         VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-      ).run(storedDeviceId, req.user.id, name, x25519_public_key, ed25519_public_key, Date.now(),
-        provisioned ? identity_blob : null, provisioned ? identity_blob_version : 0,
-        provisioned ? Date.now() : null, provisioned ? device_auth_public_key : null);
-      pendingLinks.delete(link_token);
+      const finishTx = db.transaction(() => {
+        if (qrInvite) {
+          const consumed = db.prepare('UPDATE qr_link_invites SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL').run(Date.now(), qrInvite.id);
+          if (consumed.changes !== 1) throw new Error('QR daveti zaten tüketildi');
+        }
+        db.prepare(
+          `INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_key, is_primary, linked_at, identity_blob, identity_blob_version, blob_created_at, device_auth_public_key)
+           VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+        ).run(storedDeviceId, req.user.id, name, x25519_public_key, ed25519_public_key, Date.now(),
+          provisioned ? identity_blob : null, provisioned ? identity_blob_version : 0,
+          provisioned ? Date.now() : null, provisioned ? device_auth_public_key : null);
+      });
+      try { finishTx(); } catch (error) {
+        if (error instanceof Error && error.message === 'QR daveti zaten tüketildi') return reply.code(409).send({ error: error.message });
+        throw error;
+      }
+      if (link_token) pendingLinks.delete(link_token);
       // primary'a "bağlandı" bildirimi (UI kapatma için)
       hub.sendToUser(req.user.id, { type: 'device:link_completed', device_id: storedDeviceId });
       if (provisioned) {
@@ -361,38 +434,7 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
 function verifyApproval(pending: PendingLink, linkToken: string, approval: string | VersionedApproval, primarySignPublic: string | null): boolean {
   if (!primarySignPublic) return false;
   if (typeof approval !== 'string') {
-    if (
-      approval.version !== 1 ||
-      !pending.deviceId ||
-      approval.device_id !== pending.deviceId ||
-      approval.primary_device_id !== pending.primaryDeviceId ||
-      approval.ephemeral_pub !== pending.ephemeralPub ||
-      !validB64Bytes(approval.envelope_nonce, 24) ||
-      !validB64(approval.envelope_ciphertext, 1, 3072) ||
-      !validB64(approval.envelope_aad, 1, 768) ||
-      !validB64Bytes(approval.signature, 64)
-    ) return false;
-    try {
-      const fields = [
-        'postacim/device-link/v1',
-        linkToken,
-        approval.primary_device_id,
-        approval.device_id,
-        approval.ephemeral_pub,
-        approval.envelope_nonce,
-        approval.envelope_ciphertext,
-        approval.envelope_aad,
-      ];
-      const message = Buffer.from(fields.join('\x00'));
-      const key = crypto.createPublicKey({
-        key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(primarySignPublic, 'base64')]),
-        format: 'der',
-        type: 'spki',
-      });
-      return crypto.verify(null, message, key, Buffer.from(approval.signature, 'base64'));
-    } catch {
-      return false;
-    }
+    return verifyVersionedApproval(pending, linkToken, approval, primarySignPublic, 'postacim/device-link/v1');
   }
   const [sigB64, pubB64, ...extra] = approval.split('.');
   if (!sigB64 || !pubB64 || extra.length || pubB64 !== primarySignPublic) return false;
@@ -409,6 +451,15 @@ function verifyApproval(pending: PendingLink, linkToken: string, approval: strin
   } catch {
     return false;
   }
+}
+
+function verifyVersionedApproval(pending: PendingLink, token: string, approval: VersionedApproval, primarySignPublic: string, label: string): boolean {
+  if (approval.version !== 1 || !pending.deviceId || approval.device_id !== pending.deviceId || approval.primary_device_id !== pending.primaryDeviceId || approval.ephemeral_pub !== pending.ephemeralPub || !validB64Bytes(approval.envelope_nonce, 24) || !validB64(approval.envelope_ciphertext, 1, 3072) || !validB64(approval.envelope_aad, 1, 768) || !validB64Bytes(approval.signature, 64)) return false;
+  try {
+    const msg = Buffer.from([label, token, approval.primary_device_id, approval.device_id, approval.ephemeral_pub, approval.envelope_nonce, approval.envelope_ciphertext, approval.envelope_aad].join('\x00'));
+    const key = crypto.createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(primarySignPublic, 'base64')]), format: 'der', type: 'spki' });
+    return crypto.verify(null, msg, key, Buffer.from(approval.signature, 'base64'));
+  } catch { return false; }
 }
 
 // Identity rotation uçları — primary cihaz kendi keypair'ini yeniler.

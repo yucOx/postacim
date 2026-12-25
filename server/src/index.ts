@@ -32,7 +32,7 @@ import { dmRoutes } from './routes/dms.js';
 import { gdmRoutes } from './routes/gdms.js';
 import { userRoutes } from './routes/users.js';
 import { keyRoutes, backfillKeyLog } from './routes/keys.js';
-import { deviceRoutes } from './routes/devices.js';
+import { deviceRoutes, pruneQrInvites } from './routes/devices.js';
 import { noiseRoutes } from './routes/noise.js';
 import { attachWs } from './ws/index.js';
 import { expireExpiredMessages } from './lib/expire.js';
@@ -152,11 +152,13 @@ attachWs(app);
 
 const start = async (): Promise<void> => {
   pruneSessions();
+  pruneQrInvites();
   expireExpiredMessages();
   // ek retention süpürmesi — retention 0 (süresiz) no-op; zarfa dokunmaz
   cleanupExpiredAttachments();
   setInterval(() => {
     pruneSessions();
+    pruneQrInvites();
     expireExpiredMessages();
   }, config.messageTtlSweepMs).unref();
   setInterval(() => {
