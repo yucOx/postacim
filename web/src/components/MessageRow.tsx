@@ -372,11 +372,9 @@ export default function MessageRow({ libraryActions, m, prev, replyBody, onToggl
               }
             })}
           {onEdit && own && readable && !file && item(t('message.edit'), <Pencil size={16} />, false, onEdit)}
-          {m.sealedSender && own && readable && !file && item(t('message.edit'), <Pencil size={16} />, false, () => {}, true, t('message.sealedSenderDisabled'))}
           <div className="my-1 h-px bg-night-700" aria-hidden />
           {onDeleteForMe && item(t('message.ctxDeleteForMe'), <EyeOff size={16} />, true, onDeleteForMe)}
           {canDeleteAll && onDeleteAll && item(t('message.ctxDeleteAll'), <Trash2 size={16} />, true, onDeleteAll)}
-          {m.sealedSender && own && item(t('message.ctxDeleteAll'), <Trash2 size={16} />, true, () => {}, true, t('message.sealedSenderDisabled'))}
         </MessageContextMenu>
       )}
       {userCard && <UserCard userId={m.senderId} nick={m.nick} onClose={() => setUserCard(false)} />}

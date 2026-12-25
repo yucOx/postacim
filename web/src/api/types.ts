@@ -30,8 +30,8 @@ export interface BootstrapCommunity {
 export interface ChatMessage {
   id: number;
   channel_id: string;
-  sender_id: string;
-  nick: string;
+  sender_id: string | null;
+  nick: string | null;
   key_version: number;
   nonce: string;
   ciphertext: string;

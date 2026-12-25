@@ -6,9 +6,9 @@ import { getGdm, gdmMemberIds } from './gdms.js';
 import { hub } from '../ws/hub.js';
 
 // Prepared once per table — no string-built SQL on the request path.
-const msgRow = db.prepare('SELECT sender_id, deleted FROM messages WHERE id = ? AND channel_id = ?');
-const dmRow = db.prepare('SELECT sender_id, deleted FROM dm_messages WHERE id = ? AND channel_id = ?');
-const gdmRow = db.prepare('SELECT sender_id, deleted FROM gdm_messages WHERE id = ? AND channel_id = ?');
+const msgRow = db.prepare('SELECT sender_id, capability, deleted FROM messages WHERE id = ? AND channel_id = ?');
+const dmRow = db.prepare('SELECT sender_id, capability, deleted FROM dm_messages WHERE id = ? AND channel_id = ?');
+const gdmRow = db.prepare('SELECT sender_id, capability, deleted FROM gdm_messages WHERE id = ? AND channel_id = ?');
 
 // Düzenleme: satır yerinde kalır (id/sent_at/reply_to/expires_at dokunulmaz),
 // yalnızca içerik kolonları yenisiyle değişir + edited_at damgalanır. AAD
@@ -28,27 +28,27 @@ const gdmEdit = db.prepare(
 // kopyalarını değiştirir. Tepkiler bilinçli olarak yok: "me" bayrağı
 // alıcıya özeldir, istemci elindeki tepkileri korur.
 const msgFull = db.prepare(
-  `SELECT m.id, m.channel_id, m.sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, ru.nick AS reply_nick
+  `SELECT m.id, m.channel_id, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE m.sender_id END AS sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE ru.nick END AS reply_nick
    FROM messages m
-   JOIN users u ON u.id = m.sender_id
+   LEFT JOIN users u ON u.id = NULLIF(m.sender_id, '__sealed__')
    LEFT JOIN messages r ON r.id = m.reply_to
-   LEFT JOIN users ru ON ru.id = r.sender_id
+   LEFT JOIN users ru ON ru.id = NULLIF(r.sender_id, '__sealed__')
    WHERE m.id = ? AND m.channel_id = ?`,
 );
 const dmFull = db.prepare(
-  `SELECT m.id, m.channel_id, m.sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, ru.nick AS reply_nick
+  `SELECT m.id, m.channel_id, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE m.sender_id END AS sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE ru.nick END AS reply_nick
    FROM dm_messages m
-   JOIN users u ON u.id = m.sender_id
+   LEFT JOIN users u ON u.id = NULLIF(m.sender_id, '__sealed__')
    LEFT JOIN dm_messages r ON r.id = m.reply_to
-   LEFT JOIN users ru ON ru.id = r.sender_id
+   LEFT JOIN users ru ON ru.id = NULLIF(r.sender_id, '__sealed__')
    WHERE m.id = ? AND m.channel_id = ?`,
 );
 const gdmFull = db.prepare(
-  `SELECT m.id, m.channel_id, m.sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, ru.nick AS reply_nick
+  `SELECT m.id, m.channel_id, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE m.sender_id END AS sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE ru.nick END AS reply_nick
    FROM gdm_messages m
-   JOIN users u ON u.id = m.sender_id
+   LEFT JOIN users u ON u.id = NULLIF(m.sender_id, '__sealed__')
    LEFT JOIN gdm_messages r ON r.id = m.reply_to
-   LEFT JOIN users ru ON ru.id = r.sender_id
+   LEFT JOIN users ru ON ru.id = NULLIF(r.sender_id, '__sealed__')
    WHERE m.id = ? AND m.channel_id = ?`,
 );
 
@@ -64,6 +64,7 @@ interface EditBody {
   ciphertext?: string;
   client_id?: string;
   sent_at_client?: number;
+  capability?: string;
 }
 
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -78,6 +79,11 @@ const validBinding = (clientId: unknown, sentAtClient: unknown): boolean =>
   Number.isInteger(sentAtClient) &&
   sentAtClient >= 0 &&
   sentAtClient <= SENT_AT_CLIENT_MAX;
+const CAPABILITY_RE = /^[A-Za-z0-9+/]{43}=$/;
+const canEdit = (row: { sender_id: string; capability?: string | null }, uid: string, capability?: unknown): boolean =>
+  row.sender_id === '__sealed__'
+    ? typeof capability === 'string' && CAPABILITY_RE.test(capability) && capability === row.capability
+    : row.sender_id === uid;
 
 export async function messageEditRoutes(app: FastifyInstance): Promise<void> {
   // scope: ch = community channel, dm = 1:1, gdm = group DM.
@@ -114,9 +120,9 @@ export async function messageEditRoutes(app: FastifyInstance): Promise<void> {
         if (!memberRole(ch.community_id, uid)) {
           return reply.code(403).send({ error: 'üye değilsin' });
         }
-        const row = msgRow.get(id, channelId) as { sender_id: string; deleted: number } | undefined;
+        const row = msgRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
-        if (row.sender_id !== uid) {
+        if (!canEdit(row, uid, body.capability)) {
           return reply.code(403).send({ error: 'bu mesajı düzenleme yetkin yok' });
         }
         if (row.deleted) return reply.code(400).send({ error: 'silinmiş mesaj düzenlenemez' });
@@ -137,9 +143,9 @@ export async function messageEditRoutes(app: FastifyInstance): Promise<void> {
       if (scope === 'dm') {
         const dm = getDm(channelId, uid);
         if (!dm) return reply.code(404).send({ error: 'DM bulunamadı' });
-        const row = dmRow.get(id, channelId) as { sender_id: string; deleted: number } | undefined;
+        const row = dmRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
-        if (row.sender_id !== uid) {
+        if (!canEdit(row, uid, body.capability)) {
           return reply.code(403).send({ error: 'bu mesajı düzenleme yetkin yok' });
         }
         if (row.deleted) return reply.code(400).send({ error: 'silinmiş mesaj düzenlenemez' });
@@ -156,10 +162,10 @@ export async function messageEditRoutes(app: FastifyInstance): Promise<void> {
       if (scope === 'gdm') {
         const gdm = getGdm(channelId, uid);
         if (!gdm) return reply.code(404).send({ error: 'grup bulunamadı' });
-        const row = gdmRow.get(id, channelId) as { sender_id: string; deleted: number } | undefined;
+        const row = gdmRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
         // silmeden ayrılan kural: kurucu bile başkasının mesajını düzenleyemez
-        if (row.sender_id !== uid) {
+        if (!canEdit(row, uid, body.capability)) {
           return reply.code(403).send({ error: 'bu mesajı düzenleme yetkin yok' });
         }
         if (row.deleted) return reply.code(400).send({ error: 'silinmiş mesaj düzenlenemez' });

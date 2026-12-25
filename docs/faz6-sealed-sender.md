@@ -93,6 +93,14 @@ Bu faz tam Signal sealed sender değildir:
 
 ## W3-2 DM sealed delivery kararı
 
+## W3-3 capability ve grup aktörü kararı
+
+V6 gönderimi 32 bayt rastgele bearer capability üretir. Server capability'yi opaque kolon olarak saklar. Edit ve delete endpoint'leri sealed satırda `sender_id` yerine capability eşleştirir. Delete tombstone işlemi capability'yi atomik olarak NULL'lar, böylece token tekrar kullanılamaz. Client token'ı `client_id` anahtarıyla localStorage'da tutar. Bu token cihaz erişimi olan kişinin kendi mesajını düzenleyip silebilmesini sağlar, sender identity'yi server'a açıklamaz.
+
+V5 ve eski satırlar sender-based authorization kullanır. Kanal/GDM reaction actor'ı görünür kalır. Bu grup içi ürün davranışıdır ve Signal grup reaction semantiğiyle uyumludur. Anonymous credential veya tam senderless grup reaction bu fazın hedefi değildir.
+
+Attachment ownership ve quota authenticated sender hesabına bağlı kalır. Bu yapısal sınır W3-4 anonymous ingress/capability çalışmasına bırakılmıştır.
+
 ### Reply
 
 V6 mesajı reply hedefinin sender kimliğini `reply_sender_id` olarak şifreli payload'a ekler. Server sealed satırlarda `reply_nick` üretmez ve API/WS yanıtında `null` döner. Client decrypt sonrası hedef sender'ı DM member cache'inden nick'e çevirir. `reply_to` message id metadata'sı kalır.

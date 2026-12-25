@@ -19,6 +19,7 @@ import { waitMessageDelay } from './messageDelayStore';
 import { onServerEvent } from '../ws/socket';
 import { serverMsg } from '../lib/serverMsg';
 import { b64 } from '../crypto/bytes';
+import { createMessageCapability, getMessageCapability } from '../lib/messageCapability';
 
 // dm_/gdm_ ids never collide with chatStore's channel ids — separate filter is safe
 const replays = new ReplayFilter();
@@ -238,8 +239,8 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
     return {
       id: raw.id,
       channelId: raw.channel_id,
-      senderId: raw.sender_id,
-      nick: raw.nick,
+      senderId: raw.sender_id ?? '',
+      nick: raw.nick ?? '',
       sentAt: raw.sent_at,
       clientId: raw.client_id ?? undefined,
       clientSentAt: raw.sent_at_client ?? undefined,
@@ -338,6 +339,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     if (!signPrivateKey) throw new Error(serverMsg('imza anahtarı yok'));
     // replay hardening: client id rides the AAD and the body as one logical message
     const clientId = crypto.randomUUID();
+    const capability = createMessageCapability(clientId);
     const clientSentAt = Date.now();
     const replySenderId = replyTo ? get().messages[dmId]?.find((m) => m.id === replyTo)?.senderId : undefined;
     const ttl = ttlSeconds(dmId);
@@ -359,6 +361,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
           client_id: clientId,
           sent_at_client: clientSentAt,
           sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
+          capability,
           // kaybolan mesajlar: seçili TTL varsa expires_at body'ye eklenir
           // (AAD dışı sunucu metadata'sı)
           ...(ttl > 0 ? { expires_at: Date.now() + ttl * 1000 } : {}),
@@ -401,6 +404,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
       secret.keyB64,
     );
     const clientId = crypto.randomUUID();
+    const capability = createMessageCapability(clientId);
     const clientSentAt = Date.now();
     const replySenderId = replyTo ? get().messages[dmId]?.find((m) => m.id === replyTo)?.senderId : undefined;
     const ttl = ttlSeconds(dmId);
@@ -448,6 +452,8 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     if (!signPrivateKey) throw new Error(serverMsg('imza anahtarı yok'));
     // her düzenleme mantıksal yeni payload: taze bağ (replay filtresi + AAD)
     const clientId = crypto.randomUUID();
+    const original = get().messages[dmId]?.find((m) => m.id === messageId);
+    const capability = original?.sealedSender ? getMessageCapability(original.clientId) : null;
     const clientSentAt = Date.now();
     const index = nextSendIndex(dmId, keyInfo.version);
     const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
@@ -465,6 +471,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
           client_id: clientId,
           sent_at_client: clientSentAt,
           sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
+          capability,
         },
       });
       // anında yerel yansıma — WS olayı aynı veriyi idempotent taşır

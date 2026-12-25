@@ -7,20 +7,20 @@ import { getGdm, gdmMemberIds } from './gdms.js';
 import { hub } from '../ws/hub.js';
 
 // Prepared once per table — no string-built SQL on the request path.
-const msgRow = db.prepare('SELECT sender_id, deleted FROM messages WHERE id = ? AND channel_id = ?');
-const dmRow = db.prepare('SELECT sender_id, deleted FROM dm_messages WHERE id = ? AND channel_id = ?');
-const gdmRow = db.prepare('SELECT sender_id, deleted FROM gdm_messages WHERE id = ? AND channel_id = ?');
+const msgRow = db.prepare('SELECT sender_id, capability, deleted FROM messages WHERE id = ? AND channel_id = ?');
+const dmRow = db.prepare('SELECT sender_id, capability, deleted FROM dm_messages WHERE id = ? AND channel_id = ?');
+const gdmRow = db.prepare('SELECT sender_id, capability, deleted FROM gdm_messages WHERE id = ? AND channel_id = ?');
 
 // Tombstone: keep the row (clients render "silindi"), wipe the content —
 // the server never needs the nonce/ciphertext again.
 const msgTomb = db.prepare(
-  'UPDATE messages SET deleted = 1, deleted_by = ?, deleted_at = ?, nonce = NULL, ciphertext = NULL WHERE id = ? AND channel_id = ?',
+  'UPDATE messages SET deleted = 1, deleted_by = ?, deleted_at = ?, nonce = NULL, ciphertext = NULL, capability = NULL WHERE id = ? AND channel_id = ?',
 );
 const dmTomb = db.prepare(
-  'UPDATE dm_messages SET deleted = 1, deleted_by = ?, deleted_at = ?, nonce = NULL, ciphertext = NULL WHERE id = ? AND channel_id = ?',
+  'UPDATE dm_messages SET deleted = 1, deleted_by = ?, deleted_at = ?, nonce = NULL, ciphertext = NULL, capability = NULL WHERE id = ? AND channel_id = ?',
 );
 const gdmTomb = db.prepare(
-  'UPDATE gdm_messages SET deleted = 1, deleted_by = ?, deleted_at = ?, nonce = NULL, ciphertext = NULL WHERE id = ? AND channel_id = ?',
+  'UPDATE gdm_messages SET deleted = 1, deleted_by = ?, deleted_at = ?, nonce = NULL, ciphertext = NULL, capability = NULL WHERE id = ? AND channel_id = ?',
 );
 
 interface DelParams {
@@ -43,16 +43,21 @@ export async function messageDeleteRoutes(app: FastifyInstance): Promise<void> {
       if (!/^\d+$/.test(rawId)) return reply.code(404).send({ error: 'mesaj bulunamadı' });
       const id = Number(rawId);
       const uid = req.user.id;
+      const capability = (req.body as { capability?: unknown } | undefined)?.capability ?? (req.query as { capability?: unknown }).capability;
+      const canDelete = (row: { sender_id: string; capability?: string | null }, role?: 'owner' | 'admin' | 'member'): boolean =>
+        row.sender_id === '__sealed__'
+          ? typeof capability === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(capability) && capability === row.capability
+          : row.sender_id === uid || (!!role && isStaff(role));
 
       if (scope === 'ch') {
         const ch = getChannel(channelId);
         if (!ch) return reply.code(404).send({ error: 'kanal bulunamadı' });
         const role = memberRole(ch.community_id, uid);
         if (!role) return reply.code(403).send({ error: 'üye değilsin' });
-        const row = msgRow.get(id, channelId) as { sender_id: string; deleted: number } | undefined;
+        const row = msgRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
         // sender may pull their own; owner/admin may pull anyone's
-        if (row.sender_id !== uid && !isStaff(role)) {
+        if (!canDelete(row, role)) {
           return reply.code(403).send({ error: 'bu mesajı silme yetkin yok' });
         }
         if (!row.deleted) {
@@ -68,11 +73,11 @@ export async function messageDeleteRoutes(app: FastifyInstance): Promise<void> {
       if (scope === 'dm') {
         const dm = getDm(channelId, uid);
         if (!dm) return reply.code(404).send({ error: 'DM bulunamadı' });
-        const row = dmRow.get(id, channelId) as { sender_id: string; deleted: number } | undefined;
+        const row = dmRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
         // only the sender tombstones for everyone; the recipient hides it for
         // themselves (benim için sil) — Discord model
-        if (row.sender_id !== uid) {
+        if (!canDelete(row)) {
           return reply.code(403).send({ error: 'bu mesajı silme yetkin yok' });
         }
         if (!row.deleted) {
@@ -91,10 +96,10 @@ export async function messageDeleteRoutes(app: FastifyInstance): Promise<void> {
       if (scope === 'gdm') {
         const gdm = getGdm(channelId, uid);
         if (!gdm) return reply.code(404).send({ error: 'grup bulunamadı' });
-        const row = gdmRow.get(id, channelId) as { sender_id: string; deleted: number } | undefined;
+        const row = gdmRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
         // sender or the group creator may tombstone
-        if (row.sender_id !== uid && gdm.creator_id !== uid) {
+        if (!canDelete(row) && !(row.sender_id !== '__sealed__' && gdm.creator_id === uid)) {
           return reply.code(403).send({ error: 'bu mesajı silme yetkin yok' });
         }
         if (!row.deleted) {

@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import { formatTime } from '../lib/format';
 import { QUICK_EMOJIS } from '../lib/reactions';
 import { useT } from '../i18n/I18nProvider';
+import { getMessageCapability, forgetMessageCapability } from '../lib/messageCapability';
 import EmojiPicker from './EmojiPicker';
 
 // dm_/gdm_ channel ids pick their own endpoint + AAD scope; community channels are 'ch'
@@ -11,8 +12,10 @@ const scopeOf = (channelId: string): 'ch' | 'dm' | 'gdm' =>
   channelId.startsWith('gdm_') ? 'gdm' : channelId.startsWith('dm_') ? 'dm' : 'ch';
 
 /** delete for everyone — the server tombstones the row and pushes message:deleted */
-export async function deleteForEveryone(channelId: string, messageId: number): Promise<void> {
-  await api(`/messages/${scopeOf(channelId)}/${channelId}/${messageId}`, { method: 'DELETE' });
+export async function deleteForEveryone(channelId: string, messageId: number, clientId?: string): Promise<void> {
+  const capability = getMessageCapability(clientId);
+  await api(`/messages/${scopeOf(channelId)}/${channelId}/${messageId}`, { method: 'DELETE', body: capability ? { capability } : undefined });
+  forgetMessageCapability(clientId);
 }
 
 /** muted placeholder rendered in place of a tombstoned message (or one whose

@@ -517,4 +517,14 @@ CREATE TABLE account_locks(
   `
 ALTER TABLE users_devices ADD COLUMN pq_public_key TEXT;
 `,
+  // v30 — opaque bearer capability for sealed-sender v6 edit/delete.
+  // Legacy messages remain NULL and continue sender_id authorization.
+  `
+ALTER TABLE messages ADD COLUMN capability TEXT;
+ALTER TABLE dm_messages ADD COLUMN capability TEXT;
+ALTER TABLE gdm_messages ADD COLUMN capability TEXT;
+CREATE UNIQUE INDEX messages_capability_idx ON messages(capability) WHERE capability IS NOT NULL;
+CREATE UNIQUE INDEX dm_messages_capability_idx ON dm_messages(capability) WHERE capability IS NOT NULL;
+CREATE UNIQUE INDEX gdm_messages_capability_idx ON gdm_messages(capability) WHERE capability IS NOT NULL;
+`,
 ];

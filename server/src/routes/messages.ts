@@ -26,10 +26,12 @@ interface PostBody {
   /** dosya eki: istemci üretimi uuid — `file` parçasıyla birlikte zorunlu */
   attachment_id?: string;
   sealed_sender?: boolean;
+  capability?: string;
 }
 
 const SEALED_SENDER_PLACEHOLDER = '__sealed__';
 const isSealedSender = (value: unknown): boolean => value === true || value === 'true' || value === 1 || value === '1';
+const CAPABILITY_RE = /^[A-Za-z0-9+/]{43}=$/;
 
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 // 64 KiB decoded → ~87.5k base64 chars
@@ -125,6 +127,7 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
       }
       const now = Date.now();
       const sealedSender = isSealedSender(body.sealed_sender);
+      if (sealedSender && (typeof body.capability !== 'string' || !CAPABILITY_RE.test(body.capability))) return reply.code(400).send({ error: 'geçersiz mesaj verisi' });
       const senderId = sealedSender ? SEALED_SENDER_PLACEHOLDER : req.user.id;
       // kaybolan mesajlar: null = kapalı; süresi geçmiş veya tavan üstü reddedilir
       const expiresAt = parseExpiresAt(body.expires_at, now);
@@ -153,17 +156,17 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
       const clientId = hasBinding ? body.client_id ?? null : null;
       const sentAtClient = hasBinding ? body.sent_at_client ?? null : null;
       const msgInsert = db.prepare(
-        'INSERT INTO messages(channel_id, sender_id, key_version, nonce, ciphertext, sent_at, client_id, sent_at_client, reply_to, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO messages(channel_id, sender_id, key_version, nonce, ciphertext, sent_at, client_id, sent_at_client, reply_to, expires_at, capability) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       // dosya eki varsa mesaj satırı + attachments satırı tek işlemde açılır
       // (yarım çift kalmasın); blob şifreli — sunucu yalnız boyutu taşır
       const insertWithAttachment = db.transaction((): number => {
-        const info = msgInsert.run(id, senderId, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt);
+        const info = msgInsert.run(id, senderId, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt, body.capability ?? null);
         attachInsert.run(body.attachment_id, 'ch', id, Number(info.lastInsertRowid), req.user.id, attachment!.length, now, attachment);
         return Number(info.lastInsertRowid);
       });
       const message = {
-        id: attachment ? insertWithAttachment() : Number(msgInsert.run(id, senderId, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt).lastInsertRowid),
+        id: attachment ? insertWithAttachment() : Number(msgInsert.run(id, senderId, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt, body.capability ?? null).lastInsertRowid),
         channel_id: id,
         sender_id: sealedSender ? null : req.user.id,
         nick: sealedSender ? null : req.user.nick,
