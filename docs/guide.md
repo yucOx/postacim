@@ -530,3 +530,8 @@ linking) lives in the
 project's primary language). An external-audit package with the full
 crypto specification:
 [docs/SECURITY-REVIEW.md](SECURITY-REVIEW.md).
+
+
+### Encrypted client-side backup
+
+Settings → Security → Encrypted backup exports identity, linked-device secrets and wrapped channel keys into a `.pgvbackup` file. The file is encrypted with a separate passphrase. Keep file and passphrase apart, and never enter the passphrase on a site claiming to be Postacım. With an active session, restore merges missing local keys into the current account. Fresh-register restore on a new server imports identity only. Channel history, server membership and channel-key records do not move to that server. Browsers without WebAuthn PRF keep restored device secrets for the current session only.

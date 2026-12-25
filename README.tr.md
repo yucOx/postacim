@@ -179,6 +179,7 @@ Alıcı cihazlar oynatma sırasında medya karelerini çözer.
 | Medya şifreleme | SFrame | Ses, kamera ve ekran paylaşımı karelerini iletimden önce şifreler |
 | Anahtar şeffaflığı | Özet zinciri ve istemciler arası karşılaştırma | Açık anahtar geçmişindeki tutarsızlıkların fark edilmesine yardımcı olur |
 | Kayıt kilidi | Argon2id PIN doğrulayıcı | İsteğe bağlı PIN hesap silmeyi korur; hiçbir anahtar türetimine girmez; kurtarma kelimeleri sıfırlar |
+| Şifreli yedek | İstemci tarafı `.pgvbackup` | Kimlik ve sarılı anahtarları dışa aktarır; fresh-register yalnız kimliği taşır, kanal geçmişini veya sunucu üyeliğini taşımaz |
 
 **Üye ayrıldığında ne değişir?** Kalan üyeler yeni bir kanal anahtarı alır.
 Yenilemeden sonra gönderilen mesajlar yeni anahtarı kullanır. Eski anahtarlar ve daha önce kaydedilmiş mesajlar geri alınamaz.
@@ -203,7 +204,7 @@ Trafik önlemleri bu görünürlüğü azaltır, tamamen kaldırmaz. Mesaj ve ek
 
 ### Güvenlik ve gizlilik durumu
 
-Mesajlar, ekler ve LiveKit medyası istemci tarafında uçtan uca şifrelenir. Sunucu yine yönlendirme metadata'sını, zamanlamayı, hesap kimliklerini ve şifreli boyutları görür. Tarayıcı özel anahtarları şifreli blob'lardan yerel olarak açılır. Bağlı cihaz sırrının kalıcı tutulması WebAuthn PRF desteğine bağlıdır. Üretimde `docker-compose.tls.yml` veya eşdeğer HTTPS reverse proxy kullan, güçlü `LIVEKIT_SECRET` değerleri ayarla ve API/SFU portlarını genel arayüze açma. Ses oturumları kısa ömürlü token kullanır, anahtar rotasyonunda veya üyelik kaldırıldığında durur. Yayınlanan web bundle'larını bağımsız bütünlük manifestiyle karşılaştır. Host düzeyi veritabanı ve yedek şifrelemesi için [disk şifreleme rehberini](deploy/disk-encryption.tr.md) uygula. Genel instance çalıştırmadan önce [güvenlik yol haritasını](SECURITY-ROADMAP.md) ve [tehdit modelini](docs/guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar) oku.
+Mesajlar, ekler ve LiveKit medyası istemci tarafında uçtan uca şifrelenir. İstemci tarafı şifreli yedek, tarayıcı verisi veya cihaz kaybında kimliği ve sarılı anahtarları korur. Yedek dosyasını ve passphrase’ini ayrı yerlerde tut. Fresh-register yalnız kimliği taşır, kanal geçmişini veya kanal üyeliğini taşımaz. Sunucu yine yönlendirme metadata'sını, zamanlamayı, hesap kimliklerini ve şifreli boyutları görür. Tarayıcı özel anahtarları şifreli blob'lardan yerel olarak açılır. Bağlı cihaz sırrının kalıcı tutulması WebAuthn PRF desteğine bağlıdır. Üretimde `docker-compose.tls.yml` veya eşdeğer HTTPS reverse proxy kullan, güçlü `LIVEKIT_SECRET` değerleri ayarla ve API/SFU portlarını genel arayüze açma. Ses oturumları kısa ömürlü token kullanır, anahtar rotasyonunda veya üyelik kaldırıldığında durur. Yayınlanan web bundle'larını bağımsız bütünlük manifestiyle karşılaştır. Host düzeyi veritabanı ve yedek şifrelemesi için [disk şifreleme rehberini](deploy/disk-encryption.tr.md) uygula. Genel instance çalıştırmadan önce [güvenlik yol haritasını](SECURITY-ROADMAP.md) ve [tehdit modelini](docs/guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar) oku.
 
 ## Geliştirme
 

@@ -39,6 +39,7 @@ import { useAuthStore } from '../state/authStore';
 import { useAppStore } from '../state/appStore';
 import { useSecurityStore } from '../state/securityStore';
 import { useDeviceStore, parseQrInvitePayload, type DeviceInfo, type QrClaim, type QrInvite, type QrStatus } from '../state/deviceStore';
+import { useBackupStore } from '../state/backupStore';
 import { wsSend } from '../ws/socket';
 import { newDhEphemeral } from '../crypto/dhratchet';
 import { encodeDhUpdatePayload } from '../lib/dhupdate';
@@ -233,6 +234,7 @@ function SecurityTab(): React.ReactNode {
     <div className="flex flex-col gap-3">
       <PasskeyBlock />
       <AccountLockBlock />
+      <BackupBlock />
       <MessageDelayBlock />
       <hr className="border-night-700" />
       <DhIdBlock />
@@ -259,6 +261,58 @@ function SecurityTab(): React.ReactNode {
           <span className="block text-xs text-paper-500">{t('settings.security.passwordHint')}</span>
         </span>
       </button>
+    </div>
+  );
+}
+
+function BackupBlock(): React.ReactNode {
+  const { t } = useT();
+  const exportBackup = useBackupStore((s) => s.exportBackup);
+  const restore = useBackupStore((s) => s.restoreToCurrentAccount);
+  const busy = useBackupStore((s) => s.busy);
+  const [passphrase, setPassphrase] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const valid = passphrase.length >= 12 || passphrase.trim().split(/\s+/).filter(Boolean).length >= 4;
+
+  const download = async (): Promise<void> => {
+    setError(null);
+    if (!valid || passphrase !== repeat) { setError(t('settings.security.backupPassphraseMismatch')); return; }
+    try {
+      const text = await exportBackup(passphrase);
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `postacim-${Date.now()}.pgvbackup`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) { setError(e instanceof Error ? e.message : t('settings.security.backupFailed')); }
+  };
+
+  const restoreFile = async (file: File): Promise<void> => {
+    setError(null);
+    try { await restore(passphrase, await file.text()); }
+    catch (e) { setError(e instanceof Error ? e.message : t('settings.security.backupFailed')); }
+  };
+
+  return (
+    <div className="rounded border border-night-700 bg-night-900 px-3 py-2">
+      <div className="text-sm text-paper-100">{t('settings.security.backupTitle')}</div>
+      <p className="mt-0.5 text-xs text-paper-500">{t('settings.security.backupHint')}</p>
+      <div className="mt-2 grid gap-2">
+        <input className="input" type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={t('settings.security.backupPassphrase')} />
+        <input className="input" type="password" value={repeat} onChange={(e) => setRepeat(e.target.value)} placeholder={t('settings.security.backupPassphraseRepeat')} />
+        <p className={`text-xs ${valid ? 'text-lamp-300' : 'text-paper-500'}`}>{t('settings.security.backupPolicy')}</p>
+        <p className="text-xs text-amber-300">{t('settings.security.backupRecoveryWarning')}</p>
+        <p className="text-xs text-paper-500">{t('settings.security.backupThreat')}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-lamp !text-xs" disabled={busy} onClick={() => void download()}>{t('settings.security.backupExport')}</button>
+          <button type="button" className="btn-ghost !text-xs" disabled={busy || !valid} onClick={() => fileRef.current?.click()}>{t('settings.security.backupRestore')}</button>
+          <input ref={fileRef} hidden type="file" accept=".pgvbackup,application/octet-stream" onChange={(e) => { const file = e.target.files?.[0]; if (file) void restoreFile(file); e.currentTarget.value = ''; }} />
+        </div>
+        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      </div>
     </div>
   );
 }

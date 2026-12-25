@@ -526,3 +526,8 @@ Kod ayrı repoda: **[yucOx/postacim-cli](https://github.com/yucOx/postacim-cli)*
   sürece).
 - **Session TTL** — AYNI. 7 gün (env ile ayarlanabilir); şifre değişimi
   tüm oturumları düşürür.
+
+
+### İstemci tarafı şifreli yedek
+
+Ayarlar → Güvenlik → Şifreli yedek, kimliği, bağlı cihaz sırlarını ve sarılı kanal anahtarlarını `.pgvbackup` dosyasına aktarır. Dosya ayrı bir passphrase ile şifrelenir. Dosyayı ve passphrase’i ayrı tut, Postacım olduğunu söyleyen bir siteye passphrase girme. Aktif oturumda geri yükleme eksik yerel anahtarları mevcut hesaba birleştirir. Yeni sunucuda fresh-register yalnız kimliği içe aktarır. Kanal geçmişi, sunucu üyeliği ve kanal anahtar kayıtları o sunucuya taşınmaz. WebAuthn PRF olmayan tarayıcılarda geri yüklenen cihaz sırları yalnız mevcut oturumda tutulur.

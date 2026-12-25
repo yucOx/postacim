@@ -178,6 +178,7 @@ The receiving clients decrypt the frames for playback.
 | Media encryption | SFrame | Protects audio, camera and screen frames before forwarding |
 | Key transparency | Hash chain and peer comparisons | Helps clients detect inconsistent public key histories |
 | Registration lock | Argon2id PIN verifier | Optional PIN gates account deletion; kept outside all key derivation; recovery words reset it |
+| Encrypted backup | Client-side `.pgvbackup` | Exports identity and wrapped keys only; fresh-register restore carries identity, not channel history or server channel membership |
 
 **What changes when a member leaves?** The remaining members receive a new channel key.
 Messages sent after rotation use the new key. Rotation cannot take back old keys or copies of previous messages.
@@ -202,7 +203,7 @@ Traffic-shaping mitigations reduce, but do not remove, this visibility. Message 
 
 ### Security and privacy status
 
-Messages, attachments, and LiveKit media use client-side end-to-end encryption. The server still sees routing metadata, timing, account identifiers, and encrypted sizes. Browser private keys are opened locally from encrypted blobs. Linked-device secret persistence depends on WebAuthn PRF support. Production deployments must use `docker-compose.tls.yml` or an equivalent HTTPS reverse proxy, set strong `LIVEKIT_SECRET` values, and keep API/SFU ports off the public interface. Voice sessions use short-lived tokens and stop on key rotation or membership removal. Verify released web bundles against the independently published integrity manifest. For host-level database and backup encryption, follow the [disk encryption guide](deploy/disk-encryption.md). See the [security roadmap](SECURITY-ROADMAP.md) and [threat model](docs/guide.md#threat-model-and-known-limits) before operating a public instance.
+Messages, attachments, and LiveKit media use client-side end-to-end encryption. Encrypted client-side backups protect identity and wrapped keys when browser storage or a device is lost. Keep backup file and passphrase separate. Fresh-register restore carries identity only, not channel history or channel membership. The server still sees routing metadata, timing, account identifiers, and encrypted sizes. Browser private keys are opened locally from encrypted blobs. Linked-device secret persistence depends on WebAuthn PRF support. Production deployments must use `docker-compose.tls.yml` or an equivalent HTTPS reverse proxy, set strong `LIVEKIT_SECRET` values, and keep API/SFU ports off the public interface. Voice sessions use short-lived tokens and stop on key rotation or membership removal. Verify released web bundles against the independently published integrity manifest. For host-level database and backup encryption, follow the [disk encryption guide](deploy/disk-encryption.md). See the [security roadmap](SECURITY-ROADMAP.md) and [threat model](docs/guide.md#threat-model-and-known-limits) before operating a public instance.
 
 ## Development
 

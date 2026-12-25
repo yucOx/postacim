@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Copy, Download, EyeOff, Fingerprint, Info, KeyRound, ServerOff, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '../state/authStore';
+import { useBackupStore } from '../state/backupStore';
 import { generateMnemonic, quizPositions, validateMnemonic } from '../crypto/bip39';
 import { hasDeviceUnlock } from '../crypto/devicekey';
 import { useT } from '../i18n/I18nProvider';
@@ -12,7 +13,7 @@ import { SponsorNote } from './SponsorNote';
 import LocalePicker from './LocalePicker';
 import { HOW_IT_WORKS_ROUTE } from '../router';
 
-type Step = 'login' | 'register' | 'phrase' | 'forgot';
+type Step = 'login' | 'register' | 'phrase' | 'forgot' | 'backup';
 
 export default function Login() {
   const { t } = useT();
@@ -209,6 +210,8 @@ export default function Login() {
             />
           ) : step === 'forgot' ? (
             <ForgotStep onBack={() => setStep('login')} />
+          ) : step === 'backup' ? (
+            <FreshBackupStep onBack={() => setStep('login')} />
           ) : (
           <form
             onSubmit={submit}
@@ -340,6 +343,11 @@ export default function Login() {
                   {step === 'login' ? t('auth.switchToRegister') : t('auth.switchToLogin')}
                 </button>
                 {step === 'login' && (
+                  <button type="button" onClick={() => { setStep('backup'); setError(null); }} disabled={busy} className="btn-ghost min-h-10 w-full">
+                    {t('auth.backupRestoreBtn')}
+                  </button>
+                )}
+                {step === 'login' && (
                   <button
                     type="button"
                     onClick={() => {
@@ -378,6 +386,36 @@ export default function Login() {
       </footer>
     </main>
   );
+}
+
+function FreshBackupStep({ onBack }: { onBack: () => void }): React.ReactNode {
+  const { t } = useT();
+  const restore = useBackupStore((s) => s.restoreFreshRegister);
+  const [nick, setNick] = useState('');
+  const [password, setPassword] = useState('');
+  const [passphrase, setPassphrase] = useState('');
+  const [fileText, setFileText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent): Promise<void> => {
+    e.preventDefault(); setError(null); setBusy(true);
+    try { await restore(passphrase, nick, password, undefined, fileText ?? undefined); }
+    catch (err) { setError(err instanceof Error ? err.message : t('auth.genericError')); }
+    finally { setBusy(false); }
+  };
+  return <form onSubmit={(e) => void submit(e)} className="relative w-full rounded-3xl border border-night-600 bg-night-900 p-4 shadow-2xl sm:p-6">
+    <div className="mb-5 border-b border-night-700 pb-4"><div className="font-display text-xl font-semibold text-paper-50">{t('auth.backupRestoreTitle')}</div><p className="mt-1 text-sm text-paper-400">{t('auth.backupRestoreHint')}</p></div>
+    <div className="grid gap-3">
+      <input className="input" value={nick} onChange={(e) => setNick(e.target.value)} placeholder={t('auth.labelNick')} required />
+      <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.labelPassword')} required />
+      <input className="input" type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} placeholder={t('settings.security.backupPassphrase')} required />
+      <input className="input" type="file" accept=".pgvbackup,application/octet-stream" onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(setFileText); }} required />
+      <p className="text-xs text-amber-300">{t('auth.backupRestoreWarning')}</p>
+      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      <button className="btn-lamp min-h-11" disabled={busy || !fileText}>{busy ? t('auth.keyDeriving') : t('auth.backupRestoreSubmit')}</button>
+      <button type="button" className="btn-ghost min-h-10" onClick={onBack}>{t('call.cancel')}</button>
+    </div>
+  </form>;
 }
 
 // --- reload re-auth: session cookie alive, KEK gone with the old tab ---
