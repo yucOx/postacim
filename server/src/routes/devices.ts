@@ -154,6 +154,7 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
         device_name: name,
         ephemeral_pub: ephemeral_pub,
         primary_device_id: primary.id,
+        ...(requestedDeviceId ? { requested_device_id: requestedDeviceId } : {}),
       });
       return reply.code(201).send({ link_token: token });
     },

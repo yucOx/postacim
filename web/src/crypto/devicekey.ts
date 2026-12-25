@@ -53,6 +53,8 @@ export interface DeviceUnlock {
   signPrivateKey: Uint8Array | null;
   /** Faz 7: cihaz UUID; eski kayıtlarda null → primary alias */
   deviceId: Uint8Array | null;
+  /** transient PRF-derived wrapping key, never persisted */
+  deviceKek: Uint8Array;
 }
 
 // --- WebAuthn arayüzü: gerçek tarayıcı impl'i + testlerde sahte impl ---
@@ -296,17 +298,52 @@ export async function unlockWithPasskey(
   if (!rec) return null;
   try {
     const { prf } = await agent.assert(unb64(rec.prfSalt));
-    const payload = openDeviceBlob(rec.blob, deriveDeviceKek(prf));
+    const deviceKek = deriveDeviceKek(prf);
+    const payload = openDeviceBlob(rec.blob, deviceKek);
     return {
       nick: rec.nick,
       authMaterial: payload.am,
       privateKey: unb64(payload.pk),
       signPrivateKey: payload.sk ? unb64(payload.sk) : null,
       deviceId: payload.did ? unb64(payload.did) : null,
+      deviceKek,
     };
   } catch {
     return null;
   }
+}
+
+const LINKED_SECRET_PREFIX = 'pgv_device_secret_';
+const linkedSecretKey = (deviceId: Uint8Array): string => `${LINKED_SECRET_PREFIX}${b64(deviceId)}`;
+
+/** Wrap linked device_secret under transient PRF-derived device KEK. */
+export function wrapLinkedDeviceSecret(deviceId: Uint8Array, deviceSecret: Uint8Array, deviceKek: Uint8Array): void {
+  if (deviceId.length !== 16 || deviceSecret.length !== 32 || deviceKek.length !== 32) throw new Error('invalid linked secret');
+  const nonce = sodium.randombytes_buf(24);
+  const aad = `linked-device-secret-v1:${b64(deviceId)}`;
+  const ciphertext = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(deviceSecret, aad, null, nonce, deviceKek);
+  const wrapped = b64(concat(nonce, ciphertext));
+  if (wrapped.includes(b64(deviceSecret))) throw new Error('plaintext secret storage');
+  localStorage.setItem(linkedSecretKey(deviceId), wrapped);
+}
+
+export function unwrapLinkedDeviceSecret(deviceId: Uint8Array, deviceKek: Uint8Array): Uint8Array | null {
+  if (deviceId.length !== 16 || deviceKek.length !== 32) return null;
+  const wrapped = localStorage.getItem(linkedSecretKey(deviceId));
+  if (!wrapped) return null;
+  try {
+    const raw = unb64(wrapped);
+    if (raw.length < 24 + 16) return null;
+    const aad = `linked-device-secret-v1:${b64(deviceId)}`;
+    const secret = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(null, raw.slice(24), aad, raw.slice(0, 24), deviceKek);
+    return secret.length === 32 ? secret : null;
+  } catch {
+    return null;
+  }
+}
+
+export function removeLinkedDeviceSecret(deviceId: Uint8Array): void {
+  try { localStorage.removeItem(linkedSecretKey(deviceId)); } catch { /* storage disabled */ }
 }
 
 /**

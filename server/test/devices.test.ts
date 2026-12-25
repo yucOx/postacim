@@ -130,6 +130,37 @@ describe('GET /devices', () => {
 });
 
 describe('POST /devices/link/start', () => {
+  it('provision isteğinde WS frame requested_device_id taşır', async () => {
+    const { WebSocket } = await import('ws');
+    const u = await makeUser(srv.baseUrl, 'devframe');
+    const deviceId = Buffer.alloc(16, 41).toString('base64');
+    const ws = new WebSocket(srv.baseUrl.replace('/api', '').replace(/^http/, 'ws') + '/ws', {
+      headers: { Authorization: `Bearer ${u.token}` },
+    });
+    const authed = new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('ws auth timeout')), 5000);
+      ws.on('message', function onReady(raw: { toString(): string }) {
+        const parsed = JSON.parse(raw.toString()) as Record<string, unknown>;
+        if (parsed.type === 'ready') { clearTimeout(timer); ws.off('message', onReady); resolve(); }
+      });
+      ws.on('error', reject);
+      ws.on('open', () => ws.send(JSON.stringify({ type: 'auth', token: u.token })));
+    });
+    await authed;
+    const event = new Promise<Record<string, unknown>>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('link request frame timeout')), 5000);
+      ws.on('message', (raw: { toString(): string }) => {
+        const parsed = JSON.parse(raw.toString()) as Record<string, unknown>;
+        if (parsed.type === 'device:link_request') { clearTimeout(timer); resolve(parsed); }
+      });
+    });
+    const started = await u.call('POST', '/devices/link/start', { name: 'frame', device_id: deviceId, ephemeral_pub: validKey(42) });
+    expect(started.status).toBe(201);
+    const frame = await event;
+    expect(frame.requested_device_id).toBe(deviceId);
+    ws.close();
+  });
+
   it('joinee ephemeral pub + name → link_token + WS broadcast', async () => {
     const u = await makeUser(srv.baseUrl, 'devstart');
     const { link_token: token } = await startLink(u);
@@ -333,10 +364,15 @@ describe('linked device auth + encrypted blob', () => {
     expect(cookie).toBeTruthy();
     const me = await fetch(`${srv.baseUrl}/auth/me`, { headers: { cookie: cookie! } });
     expect(me.status).toBe(200);
+    const meBody = await me.json() as { user: { device_id?: string } };
+    expect(meBody.user.device_id).toBe(deviceId);
   });
 
   it('challenge proof is single-use and invalid signatures fail', async () => {
     const u = await makeUser(srv.baseUrl, 'devchallenge');
+    const legacyMe = await u.call('GET', '/auth/me');
+    expect(legacyMe.status).toBe(200);
+    expect((await legacyMe.json() as { user: { device_id?: string } }).user.device_id).toBeUndefined();
     const r = await fetch(`${srv.baseUrl}/auth/device-challenge?nick=${encodeURIComponent(u.nick)}&device_id=${encodeURIComponent(`${u.userId}:primary`)}`);
     expect(r.status).toBe(404);
     const invalid = await fetch(`${srv.baseUrl}/auth/login`, {

@@ -14,6 +14,8 @@ import {
   removeDeviceUnlockRecord,
   sealDeviceBlob,
   unlockWithPasskey,
+  unwrapLinkedDeviceSecret,
+  wrapLinkedDeviceSecret,
   type DevicePayload,
   type WebAuthnAgent,
 } from './devicekey';
@@ -220,5 +222,18 @@ describe('teklif bayrağı', () => {
     expect(deviceOfferDeclined()).toBe(false);
     declineDeviceOffer();
     expect(deviceOfferDeclined()).toBe(true);
+  });
+});
+
+describe('linked device secret wrapping', () => {
+  it('roundtrips under device KEK and rejects wrong KEK', () => {
+    const id = randomBytes(16);
+    const secret = randomBytes(32);
+    const kek = randomBytes(32);
+    wrapLinkedDeviceSecret(id, secret, kek);
+    const stored = localStorage.getItem(`pgv_device_secret_${b64(id)}`)!;
+    expect(stored).not.toContain(b64(secret));
+    expect(unwrapLinkedDeviceSecret(id, kek)).toEqual(secret);
+    expect(unwrapLinkedDeviceSecret(id, randomBytes(32))).toBeNull();
   });
 });

@@ -358,6 +358,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         public_key: row.public_key,
         key_blob: keyBlob,
         avatar_updated_at: row.avatar_updated_at ?? null,
+        ...(req.sessionDeviceId ? { device_id: req.sessionDeviceId } : {}),
       },
     };
   });

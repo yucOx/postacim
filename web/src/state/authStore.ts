@@ -19,6 +19,8 @@ import {
   refreshDeviceUnlockAm,
   removeDeviceUnlockRecord,
   unlockWithPasskey,
+  unwrapLinkedDeviceSecret,
+  wrapLinkedDeviceSecret,
   type DeviceUnlock,
 } from '../crypto/devicekey';
 import { sodium, sodiumReady } from '../crypto/sodium';
@@ -272,6 +274,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (res.device_id !== deviceIdB64 || !patch.deviceId || b64(patch.deviceId) !== deviceIdB64) throw new Error('linked session device mismatch');
       await validateLinkedIdentity(res.user, patch.deviceId, patch.privateKey, patch.signPrivateKey);
       set(patch);
+      try {
+        const unlock = await unlockWithPasskey();
+        if (unlock?.deviceKek) wrapLinkedDeviceSecret(deviceId, deviceSecret, unlock.deviceKek);
+      } catch {
+        // Optional device lock unavailable. Session remains valid and secret is not persisted.
+      }
     } catch (error) {
       await api('/auth/logout', { method: 'POST' }).catch(() => {});
       set({ status: 'anonymous', user: null, ...lockedKeys });
@@ -504,6 +512,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const u = await unlockWithPasskey();
     if (u && matchesIdentity(me.user, u.privateKey)) {
       try {
+        if (u.deviceId) {
+          const secret = unwrapLinkedDeviceSecret(u.deviceId, u.deviceKek);
+          if (secret) {
+            const linkedKek = deriveDeviceKek(secret, me.user.id, b64(u.deviceId));
+            const linked = authedPatch(me.user, linkedKek, null);
+            if (!linked.deviceId || b64(linked.deviceId) !== b64(u.deviceId)) throw new Error('linked device mismatch');
+            await validateLinkedIdentity(me.user, linked.deviceId, linked.privateKey, linked.signPrivateKey);
+            set(linked);
+            return;
+          }
+        }
         const next = deviceAuthedPatch(me.user, u);
         set(next);
         if (next.deviceId) await validateLinkedIdentity(me.user, next.deviceId, next.privateKey, next.signPrivateKey);
@@ -512,6 +531,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       } catch {
         get().expireSession();
         return;
+      }
+    }
+    if (u?.deviceKek) {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith('pgv_device_secret_')) continue;
+        try {
+          const did = unb64(key.slice('pgv_device_secret_'.length));
+          const secret = unwrapLinkedDeviceSecret(did, u.deviceKek);
+          if (!secret) continue;
+          const linkedKek = deriveDeviceKek(secret, me.user.id, b64(did));
+          const next = authedPatch(me.user, linkedKek, null);
+          set(next);
+          await validateLinkedIdentity(me.user, did, next.privateKey, next.signPrivateKey);
+          return;
+        } catch { /* try next device record */ }
       }
     }
     set({
