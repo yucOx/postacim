@@ -288,9 +288,10 @@ recovery words PIN'i sıfırlar, 5 denemede üstel cooldown). **A deniability
 (imza → katılımcı-MAC) + B post-quantum (X25519 + ML-KEM hybrid) ortak v5
 kripto kapısı tamamlandı** — v5-1 MAC (`83853b6`, `f59f8fc`) ve v5-2 PQ
 temeli/entegrasyonu (`5515250`, `ff43aae`, `7d64dc0`) kapandı. Deniability
-kararı kayıtlıdır. G encrypted
-backup (identity+key-only) A/B sonrası; D KT Merkle proof checkpoint
-sonrası; H dış audit paketi tasarımlardan sonra. **Roadmap dışı:** tam
+kararı kayıtlıdır. G encrypted backup tamamlandı (`548d2db`, `fd4720d`,
+`b20008a`, `ecbfd57`, `1468d55`) — identity, device/PQ secrets and wrapped
+keys, same-server and fresh-register restore modes. D KT Merkle proof
+checkpoint sonrası; H dış audit paketi tasarımlardan sonra. **Roadmap dışı:** tam
 sealed sender (XL efor, self-hosted sosyal grafiği çözmüyor), tam mesaj
 arşiv backup, zorunlu witness ağı. Tor WebRTC kullanıcı ertelemesiyle
 açık — brief önerisi kayıtlı.

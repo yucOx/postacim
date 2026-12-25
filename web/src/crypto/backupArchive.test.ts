@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { b64, randomBytes } from './bytes';
+import { b64, randomBytes, unb64 } from './bytes';
 import { sodiumReady } from './sodium';
 import { deriveKeys } from './argon2';
 import { generateIdentity, openIdentityBlob, sealIdentityBlob } from './identity';
@@ -88,5 +88,74 @@ describe('encrypted backup archive', () => {
     const openedPayload = await openBackup(archive, 'correct horse battery staple');
     const opened = await openBackupIdentityRewrapped(archive, 'correct horse battery staple', openedPayload);
     expect(Array.from(opened.privateKey)).toEqual(Array.from(identity.privateKey));
+  });
+
+  it('rejects every mutable envelope field independently', async () => {
+    const passphrase = 'correct horse battery staple';
+    const source = JSON.parse(await sealBackup(payload(), passphrase, { saltHex: '00112233445566778899aabbccddeeff', created_at: 1700000000000 })) as Record<string, any>;
+    const mutations: Array<[string, (archive: Record<string, any>) => void]> = [
+      ['magic', (a) => { a.magic = 'NOT-PGVBACKUP'; }],
+      ['version', (a) => { a.version = 2; }],
+      ['kdf.algorithm', (a) => { a.kdf = { ...a.kdf, algorithm: 'scrypt' }; }],
+      ['kdf.parallelism', (a) => { a.kdf = { ...a.kdf, parallelism: 2 }; }],
+      ['kdf.iterations', (a) => { a.kdf = { ...a.kdf, iterations: 3 }; }],
+      ['kdf.memorySize', (a) => { a.kdf = { ...a.kdf, memorySize: 19457 }; }],
+      ['kdf.hashLength', (a) => { a.kdf = { ...a.kdf, hashLength: 31 }; }],
+      ['kdf.salt', (a) => { a.kdf = { ...a.kdf, salt: '10112233445566778899aabbccddeeff' }; }],
+      ['created_at', (a) => { a.created_at += 1; }],
+      ['nonce', (a) => { const n = unb64(a.nonce); n[0] ^= 1; a.nonce = b64(n); }],
+      ['ciphertext', (a) => { const c = unb64(a.ciphertext); c[0] ^= 1; a.ciphertext = b64(c); }],
+      ['tag', (a) => { const t = unb64(a.tag); t[0] ^= 1; a.tag = b64(t); }],
+      ['metadata_mac', (a) => { const m = unb64(a.metadata_mac); m[0] ^= 1; a.metadata_mac = b64(m); }],
+    ];
+    for (const [name, mutate] of mutations) {
+      const copy = JSON.parse(JSON.stringify(source)) as Record<string, any>;
+      mutate(copy);
+      await expect(openBackup(JSON.stringify(copy), passphrase), name).rejects.toThrow('invalid backup archive or passphrase');
+    }
+  });
+
+  it('rejects sampled ciphertext byte mutations', async () => {
+    const passphrase = 'correct horse battery staple';
+    const source = JSON.parse(await sealBackup(payload(), passphrase)) as Record<string, any>;
+    const bytes = unb64(source.ciphertext);
+    // AEAD herhangi bir ct mutasyonunu garanti reddeder; tam matris Argon2id
+    // türetimi tekrarlarıyla 30 sn'yi aşar — ilk/son + aralıklı örnekleme
+    const positions = [...new Set([0, bytes.length - 1, ...Array.from({ length: 10 }, (_, k) => Math.floor(((k + 1) * bytes.length) / 11))])];
+    for (const i of positions) {
+      const copy = JSON.parse(JSON.stringify(source)) as Record<string, any>;
+      const mutated = unb64(copy.ciphertext);
+      mutated[i] ^= 1;
+      copy.ciphertext = b64(mutated);
+      await expect(openBackup(JSON.stringify(copy), passphrase)).rejects.toThrow();
+    }
+  });
+
+  it('fails closed for 100 random serialized bit flips', async () => {
+    const passphrase = 'correct horse battery staple';
+    const source = await sealBackup(payload(), passphrase);
+    const bytes = new TextEncoder().encode(source);
+    for (let i = 0; i < 100; i++) {
+      const mutated = bytes.slice();
+      const offset = (randomBytes(2)[0] * 256 + randomBytes(2)[1]) % mutated.length;
+      mutated[offset] ^= 1 << (i % 8);
+      const text = new TextDecoder().decode(mutated);
+      await expect(openBackup(text, passphrase)).rejects.toThrow('invalid backup archive or passphrase');
+    }
+  });
+
+  it('keeps encryption and MAC domains separate', async () => {
+    const passphrase = 'correct horse battery staple';
+    const archive = JSON.parse(await sealBackup(payload(), passphrase)) as Record<string, any>;
+    const swapped = { ...archive, metadata_mac: archive.tag };
+    await expect(openBackup(JSON.stringify(swapped), passphrase)).rejects.toThrow('invalid backup archive or passphrase');
+  });
+
+  it('does not cross-open archives made with different passphrases', async () => {
+    const one = await sealBackup(payload(), 'correct horse battery staple', { saltHex: '00112233445566778899aabbccddeeff', created_at: 1700000000000 });
+    const two = await sealBackup(payload(), 'another correct horse battery staple', { saltHex: '00112233445566778899aabbccddeeff', created_at: 1700000000000 });
+    expect(one).not.toBe(two);
+    await expect(openBackup(one, 'another correct horse battery staple')).rejects.toThrow();
+    await expect(openBackup(two, 'correct horse battery staple')).rejects.toThrow();
   });
 });

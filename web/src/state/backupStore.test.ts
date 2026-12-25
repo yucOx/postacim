@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { b64, randomBytes } from '../crypto/bytes';
-import { generateIdentity, openIdentityBlob, sealIdentityBlob, wrapKeyFor } from '../crypto/identity';
+import { generateIdentity, generateSignIdentity, openIdentityBlob, sealIdentityBlob, wrapKeyFor } from '../crypto/identity';
 import { sodiumReady } from '../crypto/sodium';
 import { buildFreshRegisterMaterial, buildFreshRegisterMaterialFromOpened, classifyRestoreDevices, mergeBackupWrappedKeys, validateBackupIdentity } from './backupStore';
 import { deriveKeys } from '../crypto/argon2';
-import type { BackupPayload } from '../crypto/backupArchive';
+import { openBackup, sealBackup, type BackupPayload } from '../crypto/backupArchive';
 
 describe('backup restore state', () => {
   it('rejects identity mismatch before importing keys', async () => {
@@ -22,6 +22,7 @@ describe('backup restore state', () => {
   it('re-wraps imported identity with fresh password KEK and drops old device id', async () => {
     await sodiumReady;
     const identity = generateIdentity();
+    const signing = generateSignIdentity();
     const sourceKek = randomBytes(32);
     const payload: BackupPayload = {
       schema_version: 1, user_id: 'user-1', nick: 'alice', created_at: 1,
@@ -68,5 +69,30 @@ describe('backup restore state', () => {
     const result = classifyRestoreDevices(devices, new Set(['active']));
     expect(result.activeDevices.map((d) => d.device_id)).toEqual(['active']);
     expect(result.revokedDeviceIds).toEqual(['revoked']);
+  });
+
+  it('rejects identity rewrap bound to an unknown device', async () => {
+    await sodiumReady;
+    const identity = generateIdentity();
+    const signing = generateSignIdentity();
+    const kek = randomBytes(32);
+    const wrongDeviceId = randomBytes(16);
+    const payload: BackupPayload = {
+      schema_version: 1, user_id: 'user-1', nick: 'alice', created_at: 1,
+      identity_blob: sealIdentityBlob(identity.privateKey, kek, signing.signPrivateKey, wrongDeviceId), devices: [], wrapped_keys: [],
+    };
+    expect(() => validateBackupIdentity(payload, 'user-1', identity.publicKey, kek, [])).toThrow('backup identity mismatch');
+  });
+
+  it('preserves logical payload across export and restore sealing', async () => {
+    const p: BackupPayload = {
+      schema_version: 1, user_id: 'user-1', nick: 'alice', created_at: 1,
+      identity_blob: 'identity', devices: [], wrapped_keys: [],
+    };
+    const first = await sealBackup(p, 'correct horse battery staple', { saltHex: '00112233445566778899aabbccddeeff', created_at: 1 });
+    const second = await sealBackup(p, 'correct horse battery staple', { saltHex: '00112233445566778899aabbccddeeff', created_at: 1 });
+    expect(first).not.toBe(second);
+    await expect(openBackup(first, 'correct horse battery staple')).resolves.toEqual(p);
+    await expect(openBackup(second, 'correct horse battery staple')).resolves.toEqual(p);
   });
 });
