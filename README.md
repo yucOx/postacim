@@ -7,6 +7,15 @@ English · **[Türkçe](README.tr.md)**
 
 Self-hosted chat with end-to-end encrypted messages, voice, video and screen sharing, plus concrete Signal-parity security layers for deniability, post-quantum key agreement, encrypted device sessions and key transparency. Create a community with text and voice channels, or start a direct or group conversation. Registration takes a nickname and password. Store your 12 recovery words offline.
 
+## Documentation
+
+| Area | References |
+|---|---|
+| **Understand** | [Technical guide](docs/guide.md) · [Protocol designs](docs/faz5-v5-design.md), [key transparency](docs/key-transparency-design.md), [backup](docs/backup-design.md), [multi-device](docs/faz7-multidevice-design.md), [DH ratchet](docs/faz5-dh-ratchet-design.md) · [Threat model](docs/guide.md#threat-model-and-known-limits) |
+| **Deploy** | [VPS setup](deploy/vps-fresh-install.md) · [Networking](docs/NETWORKING.md) · [Secure deployment profile](deploy/secure-profile.md) · [Disk encryption](deploy/disk-encryption.md) |
+| **Secure** | [Security policy](docs/SECURITY.md) · [Incident response](docs/INCIDENT-RESPONSE.md) · [Operator OPSEC](docs/OPSEC-CHECKLIST.md) · [Security roadmap](SECURITY-ROADMAP.md) |
+| **Audit** | [Security review](docs/SECURITY-REVIEW.md) · [Audit funding](docs/AUDIT-FUNDING.md) · [Changelog](CHANGELOG.md) |
+
 [Open postacim](https://postacim.dev) · [Desktop client](https://github.com/yucOx/postacim-cli) · [Technical guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
 [![Design channel with a shared illustration, reactions and replies](docs/screenshots/desktop.png)](docs/screenshots/desktop.png)
@@ -23,7 +32,7 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 *Screenshots use sample accounts.*
 
-[Features](#features) · [Security and privacy](#security-and-privacy) · [Local setup](#local-setup) · [Message flow](#message-flow) · [Cryptography](#cryptography) · [Development](#development)
+[Features](#features) · [Security and privacy](#security-and-privacy) · [Local setup](#local-setup) · [Message flow](#message-flow) · [Cryptography](#cryptography) · [Documentation](#documentation) · [Development](#development)
 
 ## How it works
 
@@ -158,18 +167,18 @@ docker compose logs --tail=80 server web livekit
 ## Message flow
 
 When Alice sends a channel message, her browser encrypts it before sending it over WebSocket.
-Bob’s browser checks the signature and decrypts it locally.
+Bob’s browser checks the participant MAC and decrypts it locally.
 
 ```mermaid
 sequenceDiagram
     participant A as Alice
     participant S as Server
     participant B as Bob
-    A->>A: Encrypt and sign
-    A->>S: Ciphertext, nonce, signature and routing data
+    A->>A: Encrypt and MAC
+    A->>S: Ciphertext, nonce, MAC and routing data
     S->>S: Check membership and store encrypted message
     S->>B: Relay encrypted message
-    B->>B: Verify signature and decrypt
+    B->>B: Verify participant MAC and decrypt
 ```
 
 Voice and video take a separate path. The API issues a room token.
@@ -314,18 +323,6 @@ npx vitest run server/test/auth.test.ts
 npx vitest run server/test/devices.test.ts
 npx vitest run server/test/attachments.test.ts
 ```
-
-## Documentation
-
-| Task | Reference |
-|---|---|
-| Understand the protocol and media settings | [Technical guide](docs/guide.md) |
-| Run a public instance | [VPS setup](deploy/vps-fresh-install.md) |
-| Configure network access | [Networking](docs/NETWORKING.md) |
-| Review security work | [Security roadmap](SECURITY-ROADMAP.md) |
-| Follow changes between releases | [Changelog](CHANGELOG.md) |
-
-Most operational and contributor documentation is in Turkish.
 
 ## Contributing
 

@@ -7,6 +7,15 @@ Türkçe · **[English](README.md)**
 
 Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekran paylaşımını uçtan uca şifreleyen, reddedilebilirlik, post-quantum anahtar anlaşması, şifreli cihaz oturumları ve anahtar şeffaflığı için somut Signal-parite güvenlik katmanları sunan sohbet uygulaması. Yazılı ve sesli kanalları olan topluluklar kurabilir, bire bir veya grup sohbeti başlatabilirsin. Kayıt için takma ad ve parola yeterli. 12 kurtarma kelimesini çevrimdışı sakla.
 
+## Dokümantasyon
+
+| Alan | Kaynaklar |
+|---|---|
+| **Anla** | [Teknik rehber](docs/guide.tr.md) · [Protokol tasarımları](docs/faz5-v5-design.md), [anahtar şeffaflığı](docs/key-transparency-design.md), [yedek](docs/backup-design.md), [çoklu cihaz](docs/faz7-multidevice-design.md), [DH ratchet](docs/faz5-dh-ratchet-design.md) · [Tehdit modeli](docs/guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar) |
+| **Dağıt** | [VPS kurulumu](deploy/vps-fresh-install.md) · [Ağ](docs/NETWORKING.md) · [Güvenli dağıtım profili](deploy/secure-profile.tr.md) · [Disk şifreleme](deploy/disk-encryption.tr.md) |
+| **Güvenliği işlet** | [Güvenlik politikası](docs/SECURITY.md) · [Olay müdahalesi](docs/INCIDENT-RESPONSE.md) · [Operatör OPSEC](docs/OPSEC-CHECKLIST.md) · [Güvenlik yol haritası](SECURITY-ROADMAP.md) |
+| **Denetle** | [Güvenlik incelemesi](docs/SECURITY-REVIEW.md) · [Denetim fonlaması](docs/AUDIT-FUNDING.md) · [Sürüm geçmişi](CHANGELOG.md) |
+
 [postacim’i aç](https://postacim.dev) · [Masaüstü istemcisi](https://github.com/yucOx/postacim-cli) · [Teknik rehber](docs/guide.tr.md) · [Sürüm geçmişi](CHANGELOG.md)
 
 [![Atölye topluluğunda tasarım kanalı, görsel paylaşımı, yanıtlar ve tepkiler](docs/screenshots/desktop-tr.png)](docs/screenshots/desktop-tr.png)
@@ -23,7 +32,7 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 
 *Ekran görüntüleri örnek hesaplarla alındı.*
 
-[Özellikler](#özellikler) · [Güvenlik ve gizlilik](#güvenlik-ve-gizlilik) · [Yerel kurulum](#yerel-kurulum) · [Mesaj akışı](#mesaj-akışı) · [Kripto mimarisi](#kripto-mimarisi) · [Geliştirme](#geliştirme)
+[Özellikler](#özellikler) · [Güvenlik ve gizlilik](#güvenlik-ve-gizlilik) · [Yerel kurulum](#yerel-kurulum) · [Mesaj akışı](#mesaj-akışı) · [Kripto mimarisi](#kripto-mimarisi) · [Dokümantasyon](#dokümantasyon) · [Geliştirme](#geliştirme)
 
 ## Nasıl çalışır?
 
@@ -159,18 +168,18 @@ docker compose logs --tail=80 server web livekit
 ## Mesaj akışı
 
 Ayşe kanala mesaj gönderdiğinde tarayıcısı metni WebSocket üzerinden iletmeden önce şifreler.
-Can’ın tarayıcısı imzayı doğrular ve mesajı cihazda çözer.
+Can’ın tarayıcısı katılımcı MAC'ini doğrular ve mesajı cihazda çözer.
 
 ```mermaid
 sequenceDiagram
     participant A as Ayşe
     participant S as Sunucu
     participant B as Can
-    A->>A: Mesajı şifrele ve imzala
-    A->>S: Şifreli mesaj, nonce, imza ve yönlendirme bilgileri
+    A->>A: Mesajı şifrele ve MAC üret
+    A->>S: Şifreli mesaj, nonce, MAC ve yönlendirme bilgileri
     S->>S: Üyeliği kontrol et ve şifreli mesajı sakla
     S->>B: Şifreli mesajı ilet
-    B->>B: İmzayı doğrula ve mesajı çöz
+    B->>B: Katılımcı MAC'ini doğrula ve mesajı çöz
 ```
 
 Ses ve görüntü ayrı bir yol izler. API odaya giriş için erişim belirteci üretir.
@@ -179,13 +188,9 @@ Alıcı cihazlar oynatma sırasında medya karelerini çözer.
 
 ## Protokol derinlemesine
 
-The security layers above are fully specified — every construction below is
-implemented, tested and documented in the linked design documents.
+Yukarıdaki güvenlik katmanlarının tamamı uygulanır, test edilir ve bağlantılı tasarım belgelerinde açıklanır.
 
-**Message layer (v5).** Per-sender DH ratchet: `chain = H(epoch_key ‖ sender_id)`
-advances one step per message (`root_i = H(root_{i-1} ‖ "step")`,
-`msg_key_i = H(root_i ‖ "msg")`). A participant MAC replaces sender
-signatures:
+**Mesaj katmanı (v5).** Gönderen başına DH ratchet, `chain = H(epoch_key ‖ sender_id)` her mesajda bir adım ilerler. Gönderen imzasının yerini katılımcı MAC'i alır:
 
 ```text
 step_mac_key = BLAKE2b("postacim/msg-mac/v5" ‖ epoch_key ‖ sender_id ‖ device_id ‖ step)
@@ -193,47 +198,27 @@ MAC          = BLAKE2b(step_mac_key, version ‖ channel ‖ scope ‖ sender_id
                        device_id ‖ step ‖ dh_header ‖ aad ‖ ciphertext)
 ```
 
-Every field is length-delimited. The MAC key is RAM-only, follows the
-skipped-key cache lifetime and is never persisted. Out-of-order delivery is
-covered by a bounded per-sender skipped-key cache (100 keys / sender / step,
-24 h TTL).
+Her alan uzunlukla ayrılır. MAC anahtarı yalnız RAM'de yaşar ve skipped-key önbelleğiyle aynı yaşam döngüsünü izler. Sıra dışı teslimat, gönderen ve adım başına 100 anahtarlı, 24 saat TTL'li önbellekle desteklenir.
 
-**Post-quantum epochs.** Epoch keys combine X25519 and ML-KEM-768 with a
-domain-separated dual-input KDF:
+**Post-quantum epokları.** Epok anahtarları X25519 ile ML-KEM-768'i alanı ayrıştırılmış çift girdili KDF ile birleştirir:
 
 ```text
 epoch_key = BLAKE2b("postacim/epoch-kdf/v5", X25519_out ‖ ML-KEM768_shared ‖
                     channel_id ‖ epoch ‖ device bindings)
 ```
 
-Each epoch rekey encapsulates the PQ secret once per member device
-(1088 B ML-KEM-768 ciphertexts in an opaque relay map); a coverage guard
-falls back to DH-only when any device lacks PQ keys. Measured on Node 22:
-encaps/decaps **p95 < 0.75 ms**, package overhead 16 KB.
+Her epok rekey'i PQ sırrını her üye cihaz için bir kez kapsüller. Coverage guard, PQ anahtarı olmayan cihazlarda DH-only yoluna düşer. Node 22 ölçümünde encaps/decaps **p95 < 0.75 ms**, paket ek yükü 16 KB'dir.
 
-**Device provisioning.** `device_secret` (random 32 B) is sealed under a
-transfer KEK derived from `X25519(primary_priv, joinee_ephemeral)` and
-opened only by the joinee. Domain-separated derivations split it into the
-blob KEK, a separate Ed25519 device-auth keypair and the PQ secret. Primary
-approval is an Ed25519 signature over a versioned transcript that binds the
-entire provision envelope.
+**Cihaz sağlama.** `device_secret`, `X25519(primary_priv, joinee_ephemeral)` üzerinden türetilen transfer KEK'iyle sarılır ve yalnız joinee tarafından açılır. Alanı ayrıştırılmış türetimler blob KEK'i, ayrı Ed25519 cihaz kimlik doğrulama anahtar çifti ve PQ sırrı üretir. Ana cihaz onayı, tüm sağlama zarfını bağlayan sürümlü transcript'in Ed25519 imzasıdır.
 
-**Key transparency.** RFC 6962: `leaf = SHA-256(0x00 ‖ entry_hash)`,
-`node = SHA-256(0x01 ‖ left ‖ right)`. Clients verify inclusion proofs for
-every bootstrap key, consistency proofs between observed roots (TOFU), and
-an Ed25519 checkpoint cosigned by CI and published out-of-band on GitHub —
-closing first-connection MITM for fresh accounts even against a hacked
-server.
+**Anahtar şeffaflığı.** RFC 6962 leaf/node özetleri kullanılır. İstemciler her bootstrap anahtarı için inclusion proof, gözlenen kökler arasında consistency proof (TOFU) ve GitHub'da bant dışında yayımlanan CI imzalı Ed25519 checkpoint doğrular. Böylece ele geçirilmiş sunucuya karşı yeni hesabın ilk bağlantısındaki MITM fark edilir.
 
-**Encrypted backups.** Argon2id (19 MiB, t = 2) derives domain-separated
-encryption and MAC subkeys. The identity private key is additionally
-re-wrapped under an archive-derived key so offline fresh-register restore
-works without the original session.
+**Şifreli yedekler.** Argon2id (19 MiB, t = 2), alanı ayrıştırılmış şifreleme ve MAC alt anahtarları türetir. Kimlik özel anahtarı arşivden türetilen anahtarla yeniden sarılır. Böylece offline fresh-register restore özgün oturum olmadan da çalışır.
 
-Full specifications: [v5 message MAC](docs/faz5-v5-design.md) ·
-[key transparency](docs/key-transparency-design.md) ·
-[backup archive](docs/backup-design.md) ·
-[multi-device](docs/faz7-multidevice-design.md) ·
+Tam tasarımlar: [v5 mesaj MAC'i](docs/faz5-v5-design.md) ·
+[anahtar şeffaflığı](docs/key-transparency-design.md) ·
+[yedek arşivi](docs/backup-design.md) ·
+[çoklu cihaz](docs/faz7-multidevice-design.md) ·
 [DH ratchet](docs/faz5-dh-ratchet-design.md).
 
 ## Güvenlik SSS
@@ -315,16 +300,6 @@ npx vitest run server/test/auth.test.ts
 npx vitest run server/test/devices.test.ts
 npx vitest run server/test/attachments.test.ts
 ```
-
-## Dokümantasyon
-
-| Amaç | Kaynak |
-|---|---|
-| Protokolü ve medya ayarlarını incelemek | [Teknik rehber](docs/guide.tr.md) |
-| İnternete açık sunucu kurmak | [VPS kurulumu](deploy/vps-fresh-install.md) |
-| Ağ erişimini yapılandırmak | [Ağ rehberi](docs/NETWORKING.md) |
-| Güvenlik çalışmalarını incelemek | [Güvenlik yol haritası](SECURITY-ROADMAP.md) |
-| Sürümler arasındaki değişiklikleri görmek | [Sürüm geçmişi](CHANGELOG.md) |
 
 ## Katkıda bulunma
 
