@@ -22,9 +22,19 @@ describe('noise', () => {
 
   it('oturumla geçerli blob 204 döner, gövde boş', async () => {
     const u = await makeUser(srv.baseUrl, 'nz');
-    const r = await u.call('POST', '/noise', { b: Buffer.from('anlamsiz').toString('base64') });
+    const r = await u.call('POST', '/noise', { b: Buffer.alloc(256, 7).toString('base64') });
     expect(r.status).toBe(204);
     expect(await r.text()).toBe('');
+  });
+
+  it('yalnız sabit bucket boyutları kabul edilir', async () => {
+    const u = await makeUser(srv.baseUrl, 'nbk');
+    for (const size of [256, 1024, 4096, 8192]) {
+      expect((await u.call('POST', '/noise', { b: Buffer.alloc(size, 1).toString('base64') })).status).toBe(204);
+    }
+    for (const size of [255, 257, 2048, 8191]) {
+      expect((await u.call('POST', '/noise', { b: Buffer.alloc(size, 1).toString('base64') })).status).toBe(400);
+    }
   });
 
   it('8193+ byte blob 400 döner', async () => {
@@ -43,7 +53,7 @@ describe('noise', () => {
   it('hız sınırı 60/dk — 61. istek 429', async () => {
     // taze kullanıcı: kova oturum token'ına göre, önceki testler sayılmasın
     const u = await makeUser(srv.baseUrl, 'nq');
-    const b = Buffer.alloc(32, 1).toString('base64');
+    const b = Buffer.alloc(256, 1).toString('base64'); // bucket'lı payload
     for (let i = 1; i <= 65; i++) {
       const r = await u.call('POST', '/noise', { b });
       expect(r.status).toBe(i <= 60 ? 204 : 429);

@@ -31,6 +31,7 @@ interface DmCallRow {
 // daha az CPU. Tradeoff: oyuncu hissi hassas olan oyun oynamıyoruz,
 // 16 ms fark edilmez; mesaj 1-2 frame kayıyor (Discord/Slack benzeri).
 const BROADCAST_TICK_MS = 16;
+const PRESENCE_BUCKET_MS = 60_000;
 
 // Mobil tarayıcılar arka plana geçince presence WS'ini kapatır (OS radyo
 // yönetimi / iOS ~30 sn) — ama LiveKit medya hattı (WebRTC + istemci
@@ -61,6 +62,11 @@ class Hub {
   private batcher: NodeJS.Timeout | null = null;
   // userId -> pending leave grace timer (socket closed, waiting for reconnect)
   private leaveGraces = new Map<string, NodeJS.Timeout>();
+  // Presence transitions are coalesced per user. First transition is immediate
+  // for existing UX; later transitions wait for the 60s privacy bucket.
+  private presenceLastBroadcast = new Map<string, number>();
+  private pendingPresence = new Map<string, boolean>();
+  private presenceTimers = new Map<string, NodeJS.Timeout>();
   // görünmez mod (Discord invisible): herkeste çevrimdışı görünür; bu
   // kullanıcı için online/offline duyurusu ve snapshot'a eklenme yapılmaz.
   // Kullanıcının karşısındakilerin presence'ını görmesi etkilenmez.
@@ -377,8 +383,27 @@ class Hub {
     return false;
   }
 
-  /** ilk soket açıldı / son soket kapandı — kitleye duyur */
-  private broadcastPresence(userId: string, online: boolean): void {
+  /** ilk soket açıldı / son soket kapandı — kitleye duyur.
+   *  explicit=true: kullanıcı başlatmalı geçiş (görünmez mod toggle) —
+   *  privacy bucket'ı AŞAR, anında yayınlanır (pasif churn değil). */
+  private broadcastPresence(userId: string, online: boolean, explicit = false): void {
+    const now = Date.now();
+    const last = this.presenceLastBroadcast.get(userId);
+    if (!explicit && last != null && now - last < PRESENCE_BUCKET_MS) {
+      this.pendingPresence.set(userId, online);
+      if (!this.presenceTimers.has(userId)) {
+        const timer = setTimeout(() => {
+          this.presenceTimers.delete(userId);
+          const pending = this.pendingPresence.get(userId);
+          this.pendingPresence.delete(userId);
+          if (pending != null) this.broadcastPresence(userId, pending);
+        }, PRESENCE_BUCKET_MS - (now - last));
+        timer.unref?.();
+        this.presenceTimers.set(userId, timer);
+      }
+      return;
+    }
+    this.presenceLastBroadcast.set(userId, now);
     const payload = { type: 'presence:update', user_id: userId, online };
     const comms = db
       .prepare('SELECT community_id FROM members WHERE user_id = ?')
@@ -405,7 +430,7 @@ class Hub {
     if (hidden === this.hidden.has(userId)) return;
     if (hidden) this.hidden.add(userId);
     else this.hidden.delete(userId);
-    if (this.hasSocket(userId)) this.broadcastPresence(userId, !hidden);
+    if (this.hasSocket(userId)) this.broadcastPresence(userId, !hidden, true);
   }
 
   setVoice(userId: string, nick: string, communityId: string, channelId: string, joined: boolean, deafened = false): void {
