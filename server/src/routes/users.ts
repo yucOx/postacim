@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { revokeAllSessions } from '../auth/sessions.js';
 import { areFriends, removeFriend } from '../lib/social.js';
 import { hub } from '../ws/hub.js';
+import { verifyAccountPin } from '../auth/accountLock.js';
 
 export async function userRoutes(app: FastifyInstance): Promise<void> {
   // aktiflik tercihi (Discord "görünmez"): hidden=true iken sunucu bu
@@ -115,8 +116,12 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
   app.delete(
     '/users/me',
     { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } },
-    async (req) => {
+    async (req, reply) => {
       const uid = req.user.id;
+      const checked = await verifyAccountPin(uid, (req.body as { pin?: string } | undefined)?.pin);
+      if (checked.configured && !checked.ok) {
+        return reply.code(checked.locked ? 429 : 403).send({ error: checked.locked ? 'PIN geçici olarak kilitli' : 'PIN gerekli' });
+      }
       const del = db.transaction(() => {
         db.prepare('DELETE FROM messages WHERE sender_id = ?').run(uid);
         db.prepare('DELETE FROM dm_messages WHERE sender_id = ?').run(uid);

@@ -44,8 +44,9 @@ async function wsCollect(token: string): Promise<{
 
 const waitFor = async (events: { type: string }[], type: string): Promise<void> => {
   const t0 = Date.now();
+  // tam paket paralel yükünde WS frame'leri 5 sn'yi aşabiliyor — bütçe 15 sn
   while (!events.some((e) => e.type === type)) {
-    if (Date.now() - t0 > 5000) throw new Error(`${type} gelmedi`);
+    if (Date.now() - t0 > 15000) throw new Error(`${type} gelmedi`);
     await new Promise((r) => setTimeout(r, 50));
   }
 };

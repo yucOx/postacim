@@ -6,6 +6,7 @@ import { loginSchema, NICK_REGEX, registerSchema } from '../schemas.js';
 import { issueSession, revokeAllSessions, revokeSession, SESSION_COOKIE } from '../auth/sessions.js';
 import { config, clientIp } from '../config.js';
 import { appendKeyLog } from './keys.js';
+import { clearAccountPin, getLock, PIN_REGEX, setAccountPin, verifyAccountPin } from '../auth/accountLock.js';
 
 // Browser credentials leave the server only via Set-Cookie.
 function sessionCookie(reply: FastifyReply, req: FastifyRequest, token: string): void {
@@ -369,6 +370,44 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(204).send();
   });
 
+  app.post('/auth/lock/status', async (req) => {
+    const row = getLock(req.user.id);
+    return {
+      configured: Boolean(row),
+      locked_until: row?.pin_locked_until ?? null,
+      attempts: row?.pin_attempts ?? 0,
+    };
+  });
+
+  app.post('/auth/lock', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const body = (req.body ?? {}) as { pin?: string; old_pin?: string; auth_material?: string };
+    if (typeof body.pin !== 'string' || !PIN_REGEX.test(body.pin)) {
+      return reply.code(400).send({ error: 'PIN 6-8 hane olmalı' });
+    }
+    const existing = getLock(req.user.id);
+    if (existing) {
+      const checked = await verifyAccountPin(req.user.id, body.old_pin);
+      if (!checked.ok) return reply.code(checked.locked ? 429 : 401).send({ error: checked.locked ? 'PIN geçici olarak kilitli' : 'eski PIN hatalı' });
+    } else {
+      if (typeof body.auth_material !== 'string' || body.auth_material.length !== 44) {
+        return reply.code(400).send({ error: 'kurulumda mevcut kimlik bilgisi gerekli' });
+      }
+      const row = db.prepare('SELECT verifier FROM users WHERE id = ?').get(req.user.id) as { verifier: string } | undefined;
+      const ok = row && await argon2.verify(row.verifier, body.auth_material).catch(() => false);
+      if (!ok) return reply.code(401).send({ error: 'kimlik bilgisi hatalı' });
+    }
+    await setAccountPin(req.user.id, body.pin);
+    return reply.code(204).send();
+  });
+
+  app.delete('/auth/lock', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const checked = await verifyAccountPin(req.user.id, (req.body as { pin?: string } | undefined)?.pin);
+    if (!checked.configured) return reply.code(404).send({ error: 'PIN kurulmamış' });
+    if (!checked.ok) return reply.code(checked.locked ? 429 : 401).send({ error: checked.locked ? 'PIN geçici olarak kilitli' : 'PIN hatalı' });
+    clearAccountPin(req.user.id);
+    return reply.code(204).send();
+  });
+
   // Password change: verifies old material, replaces salt + verifier + blob.
   // Channel keys are untouched — they are wrapped to the X25519 identity, which
   // does not change with the password.
@@ -620,6 +659,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           row.id,
         );
         revokeAllSessions(row.id);
+        clearAccountPin(row.id);
       });
       tx();
       const token = issueSession(row.id);

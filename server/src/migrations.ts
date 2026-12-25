@@ -502,4 +502,14 @@ CREATE TABLE qr_link_invites(
 );
 CREATE INDEX qr_link_invites_pending_idx ON qr_link_invites(user_id, primary_device_id, expires_at);
 `,
+  // v28 — independent account registration lock. PIN verifier is deliberately
+  // separate from users so it never participates in password/key material.
+  `
+CREATE TABLE account_locks(
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  pin_verifier TEXT NOT NULL,
+  pin_attempts INTEGER NOT NULL DEFAULT 0,
+  pin_locked_until INTEGER
+);
+`,
 ];
