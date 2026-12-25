@@ -19,24 +19,26 @@ export async function verifyAccountPin(userId: string, pin: unknown): Promise<Pi
   const row = getLock(userId);
   if (!row) return { ok: false, configured: false, locked: false };
   const now = Date.now();
-  let attemptsSoFar = row.pin_attempts;
   if (row.pin_locked_until !== null && row.pin_locked_until > now) {
     return { ok: false, configured: true, locked: true };
   }
   if (row.pin_locked_until !== null && row.pin_locked_until <= now) {
     db.prepare('UPDATE account_locks SET pin_attempts = 0, pin_locked_until = NULL WHERE user_id = ?').run(userId);
-    attemptsSoFar = 0;
   }
   const valid = typeof pin === 'string' && await argon2.verify(row.pin_verifier, pin).catch(() => false);
   if (valid) {
     db.prepare('UPDATE account_locks SET pin_attempts = 0, pin_locked_until = NULL WHERE user_id = ?').run(userId);
     return { ok: true, configured: true };
   }
-  const attempts = attemptsSoFar + 1;
+  // atomic increment: the argon2 await above lets concurrent logins interleave,
+  // so the counter must not be recomputed from the stale read
+  db.prepare('UPDATE account_locks SET pin_attempts = pin_attempts + 1 WHERE user_id = ?').run(userId);
+  const fresh = getLock(userId)!;
+  const attempts = fresh.pin_attempts;
   const lockedUntil = attempts >= MAX_ATTEMPTS
-    ? now + BASE_COOLDOWN_MS * 2 ** Math.min(attempts - MAX_ATTEMPTS, 5)
+    ? Date.now() + BASE_COOLDOWN_MS * 2 ** Math.min(attempts - MAX_ATTEMPTS, 5)
     : null;
-  db.prepare('UPDATE account_locks SET pin_attempts = ?, pin_locked_until = ? WHERE user_id = ?').run(attempts, lockedUntil, userId);
+  db.prepare('UPDATE account_locks SET pin_locked_until = ? WHERE user_id = ?').run(lockedUntil, userId);
   return { ok: false, configured: true, locked: lockedUntil !== null };
 }
 
