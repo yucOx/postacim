@@ -286,8 +286,9 @@ lock — tamamlandı** (`c30cce0` + F-2; `account_locks` Argon2id PIN
 verifier, PIN hiçbir key türetimine girmez, hesap silmede zorunlu,
 recovery words PIN'i sıfırlar, 5 denemede üstel cooldown). **A deniability
 (imza → katılımcı-MAC) + B post-quantum (X25519 + ML-KEM hybrid) ortak v5
-kripto kapısı** — v5-1 MAC tamamlandı (`83853b6`), deniability kararı
-kayıtlıdır. v5-2 PQ tasarımı onaylı ve sıradaki iki aşamalı kapıdır. G encrypted
+kripto kapısı tamamlandı** — v5-1 MAC (`83853b6`, `f59f8fc`) ve v5-2 PQ
+temeli/entegrasyonu (`5515250`, `ff43aae`, `7d64dc0`) kapandı. Deniability
+kararı kayıtlıdır. G encrypted
 backup (identity+key-only) A/B sonrası; D KT Merkle proof checkpoint
 sonrası; H dış audit paketi tasarımlardan sonra. **Roadmap dışı:** tam
 sealed sender (XL efor, self-hosted sosyal grafiği çözmüyor), tam mesaj

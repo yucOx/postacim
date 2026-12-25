@@ -31,13 +31,13 @@ Akış: tarayıcı `web/` nginx'den yüklenir → `/api/*` server'a, `/ws` WS'e,
 
 ## DB şeması
 
-Kaynak: `server/src/migrations.ts` (v1–v26, sıralı, `schema_version` tablosuyla takip). Tüm tablolar `server/src/db.ts` açar (WAL, FK açık).
+Kaynak: `server/src/migrations.ts` (v1–v29, sıralı, `schema_version` tablosuyla takip). Tüm tablolar `server/src/db.ts` açar (WAL, FK açık).
 
 | Tablo | Kolonlar | Amaç | Yazan/okuyan route'lar |
 |---|---|---|---|
 | `users` | `id` TEXT PK · `nick` TEXT UNIQUE NOCASE · `kdf_salt` TEXT · `verifier` TEXT · `public_key` TEXT · `sign_public_key` TEXT (n) · `key_blob` TEXT · `created_at` INT · `recovery_salt`/`recovery_blob`/`recovery_verifier` TEXT (n) · `avatar_data` BLOB (n) · `avatar_updated_at` INT (n) | Kimlik + argon2id verifier + KEK altında sarılı private key blob'ları (v2 blob: X25519 + Ed25519 private); imza public key dağıtım kolonu; kurtarma ikinci sarma; küçük avatar | auth (register/login/password/recovery/recover), keys (sign), users (pubkey/avatar/me DELETE) |
 | `key_log` | `id` INT PK AUTOINC · `user_id` TEXT (bilinçli FK değil — kanıt hesap silinse de kalır) · `public_key` TEXT · `sign_public_key` TEXT (n) · `prev_hash`/`entry_hash` TEXT · `created_at` INT · `idx_key_log_user` | Append-only public key defteri; `entry_hash = sha256(prev_hash ‖ '\x00' ‖ user_id ‖ '\x00' ‖ public_key)` (imza anahtarı varsa sonuna `‖ '\x00' ‖ sign_public_key`), genesis 64×'0' | keys (appendKeyLog — tek yazı yolu, yalnız INSERT), auth (register), boot (backfill), users (me DELETE dokunmaz) |
-| `users_devices` | `id` TEXT PK · `user_id` FK · `name` TEXT · `x25519_public_key` TEXT · `ed25519_public_key` TEXT (n — eski hesaplar) · `is_primary` INT · `linked_at` INT · `last_seen_at` INT (n) · `revoked_at` INT (n) · `idx_users_devices_user` (partial: `revoked_at IS NULL`) | Kullanıcının aktif cihazları — her cihaz bağımsız X25519 + Ed25519 public key + cihaz adı. Sunucu private key/identity blob SAKLAMAZ. Primary kayıt anında otomatik (`auth/register` tek transaction); linked cihazlar `/devices/link/finish` ile eklenir; iptal soft-delete (`revoked_at` set). ESKİ kullanıcılar v17 backfill ile `id = 'legacy_<uid>'` primary olarak yazılır (v1/v2 blob geriye uyumlu) | devices (GET/list/link/start/approve/finish/revoke), bootstrap (hydrate), auth (register primary ekler) |
+| `users_devices` | `id` TEXT PK · `user_id` FK · `name` TEXT · `x25519_public_key` TEXT · `ed25519_public_key` TEXT (n — eski hesaplar) · `pq_public_key` TEXT (n, v29 ML-KEM-768) · `is_primary` INT · `linked_at` INT · `last_seen_at` INT (n) · `revoked_at` INT (n) · `idx_users_devices_user` (partial: `revoked_at IS NULL`) | Kullanıcının aktif cihazları — her cihaz bağımsız X25519 + Ed25519 + isteğe bağlı ML-KEM public key taşır. Sunucu private key/identity blob SAKLAMAZ. Primary kayıt anında otomatik; linked cihazlar `/devices/link/finish` ile eklenir; PQ public key `/devices/me/pq-key` ile kaydedilir; iptal soft-delete (`revoked_at` set). | devices (GET/list/link/start/approve/finish/revoke, pq-key), bootstrap (hydrate), auth (register primary ekler) |
 | `sessions` | `token_hash` TEXT PK (sha256) · `user_id` FK · `device_id` TEXT (n, FK users_devices) · `expires_at` INT · `created_at` INT · `revoked_at` INT (n) · `sessions_device_idx` | Oturum tokenları — ham token hiçbir yerde durmaz | auth (login/logout/password/recover), tüm auth hook (`index.ts`), janitor `pruneSessions` saatlik |
 | `qr_link_invites` | `id`, `token_hash`, `user_id`, `primary_device_id`, claim/approval/consume zamanları, joinee ephemeral public key, envelope nonce/ciphertext/AAD | 10 dakikalık async QR daveti; yalnız hash ve opak zarf alanları | devices QR uçları, janitor |
 | `communities` | `id` TEXT PK · `name` TEXT · `owner_id` FK · `created_at` INT · `join_kdf_salt`/`join_verifier` TEXT (n) | Topluluk + opsiyonel katılım şifresi argon2 verifier'ı | communities (create/join-password), bootstrap |
@@ -90,13 +90,14 @@ Presence online/offline duyuruları `hub.ts` içinde kullanıcı başına 60 san
 
 | Uç | Amaç | Auth |
 |---|---|---|
-| GET `/bootstrap` | tüm uygulama hidrasyonu: topluluklar + üyeler + kanallar + güncel epok sarılı anahtarlarım + public key'ler + arkadaşlar + DM'ler + grup DM'ler + cihazlar | evet |
+| GET `/bootstrap` | tüm uygulama hidrasyonu: topluluklar + üyeler + kanallar + güncel epok sarılı anahtarlarım + public key'ler + `pq_public_keys` + arkadaşlar + DM'ler + grup DM'ler + cihazlar | evet |
 
 ### Cihazlar (`routes/devices.ts`) — Faz 7
 
 | Uç | Amaç | Auth | Limit |
 |---|---|---|---|
 | GET `/devices` | kullanıcının aktif cihaz listesi (id, name, public keys, is_primary, linked_at, last_seen_at) | evet | 60/dk |
+| POST `/devices/me/pq-key` | oturum cihazının ML-KEM-768 public key'ini kaydet/güncelle; private key sunucuya gelmez | evet | 5/sa |
 | GET `/auth/device-challenge` | nick + device_id için tek kullanımlık 60s challenge | hayır | 10/dk |
 | POST `/devices/link/start` | joinee: ephemeral X25519 pub + cihaz adı + device_id → opak link_token + WS ile primary'a `device:link_request` | evet | 5/sa |
 | POST `/devices/link/approve` | primary: link_token + Ed25519 imzalı approval → WS ile joinee'e `device:link_approved` (sunucu approval'ı yorumlamaz, opak taşır) | evet + primary only | 10/sa |
@@ -239,7 +240,7 @@ Device linking frames carry `requested_device_id` when provisioned. QR hızland�
 | `message:new` | `channel_id`, `message` | topluluk kanalına canlı mesaj |
 | `message:deleted` | `channel_id`, `id` | tombstone yayını |
 | `channel:created` | `community_id`, `channel` | yeni kanal |
-| `channel:rotated` | `channel_id`, `key_version` | rekey tamam → istemci yeni anahtarı ister |
+| `channel:rotated` | `channel_id`, `key_version`, `pq_ciphertexts` (opsiyonel, device_id → opaque ciphertext map) | rekey tamam → istemci yeni anahtarı ister; PQ map sunucuda açılmaz |
 | `community:member_added` | `community_id`, `user`, `public_key` | üye katıldı (kick/ban/approve/davetle) |
 | `community:member_removed` | `community_id`, `user_id`, `affected_channel_ids` | üye çıktı — etkilenen kanallar donar |
 | `community:roles_updated` | `community_id` | admin değişimi |
@@ -251,7 +252,7 @@ Device linking frames carry `requested_device_id` when provisioned. QR hızland�
 | `dm:new` | `channel_id`, `from` | yeni DM kanalı |
 | `dm:message` | `message` | DM canlı mesaj |
 | `gdm:new` | `channel_id`, `name` | yeni gruba eklendin |
-| `gdm:updated` | `channel_id` | grup rekey/üye değişimi |
+| `gdm:updated` | `channel_id`, `pq_ciphertexts` (opsiyonel, opaque map) | grup rekey/üye değişimi |
 | `gdm:message` | `message` | grup canlı mesaj |
 | `voice:update` | `community_id`, `channel_id`, `participants[{user_id,nick}]` | ses odası kadrosu (bellek içi, sidebar UI) |
 | `call:incoming` | `channel_id`, `from` | karşı taraf arıyor |

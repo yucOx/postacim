@@ -174,6 +174,7 @@ Alıcı cihazlar oynatma sırasında medya karelerini çözer.
 | Kanal erişimi | Sealed box | Kanal anahtarını her yetkili üye için ayrı şifreler |
 | Mesaj şifreleme | XChaCha20-Poly1305 | Şifreli içeriğin bütünlüğünü sohbet bilgisi ve anahtar sürümüyle birlikte doğrular |
 | Katılımcı doğrulaması | v5 grup MAC'i; v4 geçmişi Ed25519 | MAC reddedilebilirliği korur; Ed25519 v4 geçmişi, voice attest ve safety number için kalır |
+| Post-quantum epoku | ML-KEM-768 hibrit | Epok kurulumu sırasında alanı ayrıştırılmış KDF ile klasik DH'ye birleştirilir; her mesaj PQ taşımaz |
 | Mesaj anahtarları | Gönderen başına ratchet ve X25519 | Sohbet ilerledikçe farklı mesaj anahtarları türetir |
 | Medya şifreleme | SFrame | Ses, kamera ve ekran paylaşımı karelerini iletimden önce şifreler |
 | Anahtar şeffaflığı | Özet zinciri ve istemciler arası karşılaştırma | Açık anahtar geçmişindeki tutarsızlıkların fark edilmesine yardımcı olur |

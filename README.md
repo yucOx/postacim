@@ -173,6 +173,7 @@ The receiving clients decrypt the frames for playback.
 | Channel access | Sealed boxes | Wraps a channel key for each authorized member |
 | Message encryption | XChaCha20-Poly1305 | Authenticates the ciphertext together with the conversation context and key version |
 | Participant verification | Group MAC in v5; Ed25519 v4 history | MAC preserves deniability; Ed25519 remains for v4 history, voice attest and safety numbers |
+| Post-quantum epoch | ML-KEM-768 hybrid | Combined with classical DH during epoch setup using a domain-separated KDF; PQ is not carried in every message |
 | Message keys | Per-sender ratchet and X25519 | Derives distinct keys as the conversation advances |
 | Media encryption | SFrame | Protects audio, camera and screen frames before forwarding |
 | Key transparency | Hash chain and peer comparisons | Helps clients detect inconsistent public key histories |

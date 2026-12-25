@@ -12,6 +12,7 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 - Added host-level disk encryption deployment guidance for database and backups. SQLCipher remains optional.
 - Added traffic-metadata minimization defaults: ciphertext size buckets, 60-second presence coalescing, typing debounce, fixed noise buckets, and optional message-delay profiles.
 - v5 participant MAC verification replaces new-message Ed25519 sender proof after cutover, preserving deniability while retaining v4 history, voice attest and safety-number Ed25519.
+- Added post-quantum epoch setup with ML-KEM-768 hybrid key agreement alongside classical DH.
 
 ## [v1.6.0] — 2026-12-22
 
