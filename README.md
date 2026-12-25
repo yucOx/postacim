@@ -176,6 +176,65 @@ Voice and video take a separate path. The API issues a room token.
 LiveKit forwards encrypted media tracks to subscribed participants.
 The receiving clients decrypt the frames for playback.
 
+## Protocol deep dive
+
+The security layers above are fully specified — every construction below is
+implemented, tested and documented in the linked design documents.
+
+**Message layer (v5).** Per-sender DH ratchet: `chain = H(epoch_key ‖ sender_id)`
+advances one step per message (`root_i = H(root_{i-1} ‖ "step")`,
+`msg_key_i = H(root_i ‖ "msg")`). A participant MAC replaces sender
+signatures:
+
+```text
+step_mac_key = BLAKE2b("postacim/msg-mac/v5" ‖ epoch_key ‖ sender_id ‖ device_id ‖ step)
+MAC          = BLAKE2b(step_mac_key, version ‖ channel ‖ scope ‖ sender_id ‖
+                       device_id ‖ step ‖ dh_header ‖ aad ‖ ciphertext)
+```
+
+Every field is length-delimited. The MAC key is RAM-only, follows the
+skipped-key cache lifetime and is never persisted. Out-of-order delivery is
+covered by a bounded per-sender skipped-key cache (100 keys / sender / step,
+24 h TTL).
+
+**Post-quantum epochs.** Epoch keys combine X25519 and ML-KEM-768 with a
+domain-separated dual-input KDF:
+
+```text
+epoch_key = BLAKE2b("postacim/epoch-kdf/v5", X25519_out ‖ ML-KEM768_shared ‖
+                    channel_id ‖ epoch ‖ device bindings)
+```
+
+Each epoch rekey encapsulates the PQ secret once per member device
+(1088 B ML-KEM-768 ciphertexts in an opaque relay map); a coverage guard
+falls back to DH-only when any device lacks PQ keys. Measured on Node 22:
+encaps/decaps **p95 < 0.75 ms**, package overhead 16 KB.
+
+**Device provisioning.** `device_secret` (random 32 B) is sealed under a
+transfer KEK derived from `X25519(primary_priv, joinee_ephemeral)` and
+opened only by the joinee. Domain-separated derivations split it into the
+blob KEK, a separate Ed25519 device-auth keypair and the PQ secret. Primary
+approval is an Ed25519 signature over a versioned transcript that binds the
+entire provision envelope.
+
+**Key transparency.** RFC 6962: `leaf = SHA-256(0x00 ‖ entry_hash)`,
+`node = SHA-256(0x01 ‖ left ‖ right)`. Clients verify inclusion proofs for
+every bootstrap key, consistency proofs between observed roots (TOFU), and
+an Ed25519 checkpoint cosigned by CI and published out-of-band on GitHub —
+closing first-connection MITM for fresh accounts even against a hacked
+server.
+
+**Encrypted backups.** Argon2id (19 MiB, t = 2) derives domain-separated
+encryption and MAC subkeys. The identity private key is additionally
+re-wrapped under an archive-derived key so offline fresh-register restore
+works without the original session.
+
+Full specifications: [v5 message MAC](docs/faz5-v5-design.md) ·
+[key transparency](docs/key-transparency-design.md) ·
+[backup archive](docs/backup-design.md) ·
+[multi-device](docs/faz7-multidevice-design.md) ·
+[DH ratchet](docs/faz5-dh-ratchet-design.md).
+
 ## Cryptography
 
 | Operation | Mechanism | Role |
