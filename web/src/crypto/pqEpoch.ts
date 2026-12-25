@@ -39,6 +39,31 @@ export function decapsulatePq(secretKey: Uint8Array, ciphertext: Uint8Array): Ui
   return ml_kem768.decapsulate(ciphertext, secretKey);
 }
 
+/** Build opaque per-device ciphertexts for a rekey frame. */
+export function encapsulateForDevices(publicKeys: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [deviceId, encoded] of Object.entries(publicKeys)) {
+    out[deviceId] = b64(encapsulatePq(unb64(encoded)).ciphertext);
+  }
+  return out;
+}
+
+export function pqPublicKeyB64(pair: PqKeyPair): string {
+  return b64(pair.publicKey);
+}
+
+/** Missing own entry is a failed PQ rekey, distinct from legacy field absence. */
+export function decapsulateForDevice(
+  ciphertexts: Record<string, string> | undefined,
+  deviceId: string,
+  secretKey: Uint8Array,
+): Uint8Array | null {
+  if (!ciphertexts || typeof ciphertexts !== 'object') return null;
+  const encoded = ciphertexts[deviceId];
+  if (typeof encoded !== 'string') throw new Error('PQ rekey does not include this device');
+  return decapsulatePq(secretKey, unb64(encoded));
+}
+
 export function epochKeyFromHybrid(
   dhOut: Uint8Array,
   pqShared: Uint8Array,

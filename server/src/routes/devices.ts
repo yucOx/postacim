@@ -127,7 +127,9 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
   );
 
   app.post('/devices/me/pq-key', {
-    config: { rateLimit: { max: 5, timeWindow: '1 hour' } },
+    // public per-device value; per-session re-registration is expected, so the
+    // limit only guards abuse — 30/hour keeps reloads unblocked
+    config: { rateLimit: { max: 30, timeWindow: '1 hour' } },
     schema: { body: { type: 'object', required: ['pq_public_key'], additionalProperties: false, properties: { pq_public_key: { type: 'string', minLength: 1580, maxLength: 1584 } } } },
   }, async (req, reply) => {
     const body = req.body as { pq_public_key: string };

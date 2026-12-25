@@ -24,6 +24,7 @@ import { playSound } from '../lib/sound';
 import { toast } from '../components/Toast';
 import { translate as t } from '../lib/translate';
 import { serverMsg } from '../lib/serverMsg';
+import { encapsulateForDevices, generatePqKeyPair, pqPublicKeyB64, type PqKeyPair } from '../crypto/pqEpoch';
 
 export interface Channel {
   id: string;
@@ -84,6 +85,8 @@ interface AppState {
   view: 'community' | 'dm';
   communities: Community[];
   publicKeys: Record<string, string>;
+  pqPublicKeys: Record<string, { device_id: string; pq_public_key: string }[]>;
+  pqKeyPair: PqKeyPair | null;
   friends: FriendInfo[];
   friendIncoming: FriendBrief[];
   friendOutgoing: FriendBrief[];
@@ -113,6 +116,7 @@ interface AppState {
   pendingInvite: { code: string; communityName: string; fromNick: string } | null;
   setPendingInvite: (v: { code: string; communityName: string; fromNick: string } | null) => void;
   loadBootstrap: () => Promise<void>;
+  ensurePqKey: () => Promise<void>;
   activeCommunity: () => Community | null;
   activeChannel: () => Channel | null;
   selectCommunity: (id: string) => void;
@@ -262,6 +266,8 @@ export const useAppStore = create<AppState>((set, get) => {
   view: 'dm',
   communities: [],
   publicKeys: {},
+  pqPublicKeys: {},
+  pqKeyPair: null,
   friends: [],
   friendIncoming: [],
   friendOutgoing: [],
@@ -303,6 +309,7 @@ export const useAppStore = create<AppState>((set, get) => {
       devices?: import('./deviceStore').DeviceInfo[];
       presence_hidden?: boolean | number;
       attachment_retention_days?: number;
+      pq_public_keys?: Record<string, { device_id: string; pq_public_key: string }[]>;
     }>('/bootstrap');
     // imza anahtarı haritası defterden beslenir — yeni üye/kayıt sonrası tazele
     void refreshSignKeys();
@@ -337,6 +344,7 @@ export const useAppStore = create<AppState>((set, get) => {
       loaded: true,
       communities,
       publicKeys: pubKeys,
+      pqPublicKeys: data.pq_public_keys ?? {},
       friends: data.friends.friends,
       friendIncoming: data.friends.incoming,
       friendOutgoing: data.friends.outgoing,
@@ -348,6 +356,7 @@ export const useAppStore = create<AppState>((set, get) => {
       presenceHidden: !!data.presence_hidden,
       attachmentRetentionDays: data.attachment_retention_days ?? 0,
     });
+    void get().ensurePqKey();
     // keep selection if still valid, otherwise pick first text channel of first
     // community — yalnız kullanıcı DAHA ÖNCE bir kanal seçtiyse: DM-öncelikli
     // kullanıcının seçimi (null) her bootstrap'ta hayali toplulukla
@@ -360,6 +369,20 @@ export const useAppStore = create<AppState>((set, get) => {
     } else if (prevActiveChannel && stillThere && !get().activeCommunityId) {
       const com = communities.find((c) => c.channels.some((ch) => ch.id === prevActiveChannel));
       set({ activeCommunityId: com?.id ?? null });
+    }
+  },
+
+  ensurePqKey: async () => {
+    if (get().pqKeyPair) return;
+    const auth = useAuthStore.getState();
+    const deviceId = auth.deviceId;
+    if (!deviceId || !auth.user) return;
+    const pair = generatePqKeyPair();
+    try {
+      await api('/devices/me/pq-key', { method: 'POST', body: { pq_public_key: pqPublicKeyB64(pair) } });
+      set({ pqKeyPair: pair });
+    } catch {
+      // Legacy/unsupported server keeps existing DH-only rekey behavior.
     }
   },
 
@@ -416,7 +439,8 @@ export const useAppStore = create<AppState>((set, get) => {
   // fresh key per affected channel to every remaining member.
   rekeyAffected: async (communityId, channelIds) => {
     await get().loadBootstrap();
-    const { publicKeys, communities } = get();
+    await get().ensurePqKey();
+    const { publicKeys, communities, pqPublicKeys, pqKeyPair } = get();
     const com = communities.find((c) => c.id === communityId);
     if (!com) return;
     for (const channelId of channelIds) {
@@ -426,9 +450,14 @@ export const useAppStore = create<AppState>((set, get) => {
         if (!pk) throw new Error(`${m.nick} için açık anahtar yok`);
         return { user_id: m.id, wrapped_key: wrapKeyFor(newKey, pk) };
       });
+      const pqKeys = Object.fromEntries(
+        com.members.flatMap((m) => (pqPublicKeys[m.id] ?? []).map((d) => [d.device_id, d.pq_public_key] as const)),
+      );
+      const auth = useAuthStore.getState();
+      if (pqKeyPair && auth.deviceId) pqKeys[b64(auth.deviceId)] = pqPublicKeyB64(pqKeyPair);
       await api(`/channels/${channelId}/rotate`, {
         method: 'POST',
-        body: { wrapped_keys: wrappedKeys },
+        body: { wrapped_keys: wrappedKeys, ...(Object.keys(pqKeys).length ? { pq_ciphertexts: encapsulateForDevices(pqKeys) } : {}) },
       });
       // own epoch map updates via the channel:rotated → loadBootstrap handler
     }
@@ -746,9 +775,15 @@ export const useAppStore = create<AppState>((set, get) => {
     const nextVersion = gdm.key_version + 1;
     const all = [...gdm.members.map((m) => ({ id: m.id, pub: m.public_key })), { id: friend.id, pub: friend.public_key }];
     const wrappedKeys = all.map((m) => ({ user_id: m.id, wrapped_key: wrapKeyFor(newKey, m.pub) }));
+    await get().ensurePqKey();
+    const pqKeys = Object.fromEntries(
+      all.flatMap((m) => (get().pqPublicKeys[m.id] ?? []).map((d) => [d.device_id, d.pq_public_key] as const)),
+    );
+    const auth = useAuthStore.getState();
+    if (get().pqKeyPair && auth.deviceId) pqKeys[b64(auth.deviceId)] = pqPublicKeyB64(get().pqKeyPair!);
     await api(`/gdms/${gdmId}/members`, {
       method: 'POST',
-      body: { user_id: userId, key_version: nextVersion, wrapped_keys: wrappedKeys },
+      body: { user_id: userId, key_version: nextVersion, wrapped_keys: wrappedKeys, ...(Object.keys(pqKeys).length ? { pq_ciphertexts: encapsulateForDevices(pqKeys) } : {}) },
     });
     set({ dmChannelKeys: setKeyEpoch(get().dmChannelKeys, gdmId, nextVersion, newKey) });
     await get().loadBootstrap();

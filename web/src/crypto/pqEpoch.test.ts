@@ -1,8 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { randomBytes } from './bytes';
-import { decapsulatePq, encapsulatePq, epochKeyFromDhOnly, epochKeyFromHybrid, generatePqKeyPair, PQ_CIPHERTEXT_BYTES, PQ_PUBLIC_KEY_BYTES } from './pqEpoch';
+import { b64, randomBytes } from './bytes';
+import { decapsulateForDevice, decapsulatePq, encapsulateForDevices, encapsulatePq, epochKeyFromDhOnly, epochKeyFromHybrid, generatePqKeyPair, PQ_CIPHERTEXT_BYTES, PQ_PUBLIC_KEY_BYTES } from './pqEpoch';
+import { sodiumReady } from './sodium';
+
+// paralel yük altında sodium WASM hazır olmadan çağrı yapmamak için
+await sodiumReady;
 
 describe('ML-KEM-768 hybrid epoch', () => {
+  it('creates recipient ciphertext map and decapsulates each member', () => {
+    const a = generatePqKeyPair();
+    const b = generatePqKeyPair();
+    const map = encapsulateForDevices({ a: b64(a.publicKey), b: b64(b.publicKey) });
+    expect(Object.keys(map)).toEqual(['a', 'b']);
+    expect(decapsulateForDevice(map, 'a', a.secretKey)).toHaveLength(32);
+    expect(decapsulateForDevice(map, 'b', b.secretKey)).toHaveLength(32);
+  });
+
+  it('fails closed when PQ frame omits this device', () => {
+    const pair = generatePqKeyPair();
+    expect(() => decapsulateForDevice({}, 'missing', pair.secretKey)).toThrow(/does not include/);
+  });
+
+  it('rejects malformed recipient ciphertext', () => {
+    const pair = generatePqKeyPair();
+    expect(() => decapsulateForDevice({ mine: b64(new Uint8Array(PQ_CIPHERTEXT_BYTES - 1)) }, 'mine', pair.secretKey)).toThrow();
+  });
   it('encapsulate/decapsulate roundtrip', () => {
     const pair = generatePqKeyPair();
     const box = encapsulatePq(pair.publicKey);

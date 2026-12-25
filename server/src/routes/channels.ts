@@ -3,9 +3,11 @@ import { db } from '../db.js';
 import { getChannel, isStaff, memberRole } from '../lib/access.js';
 import { closeVoiceRoom } from '../livekit.js';
 import { hub } from '../ws/hub.js';
+import { coveredPqMap, validPqCiphertexts } from '../lib/pq.js';
 
 interface RotateBody {
   wrapped_keys: { user_id: string; wrapped_key: string }[];
+  pq_ciphertexts?: Record<string, string>;
 }
 
 const validWrapped = (w: unknown): w is string =>
@@ -46,6 +48,15 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
       .prepare('SELECT user_id FROM members WHERE community_id = ?')
       .all(channel.community_id) as { user_id: string }[];
     const body = req.body as RotateBody;
+    const memberDeviceIds = new Set(
+      (db.prepare(`SELECT d.id FROM users_devices d JOIN members m ON m.user_id = d.user_id WHERE m.community_id = ? AND d.revoked_at IS NULL`).all(channel.community_id) as { id: string }[]).map((d) => d.id),
+    );
+    if (!validPqCiphertexts(body?.pq_ciphertexts, memberDeviceIds)) {
+      return reply.code(400).send({ error: 'geçersiz PQ ciphertext haritası' });
+    }
+    // partial coverage would lock PQ-less devices out of the new epoch —
+    // strip the map and let the rekey fall back to the DH-only derivation
+    const pqMap = body.pq_ciphertexts ? coveredPqMap(body.pq_ciphertexts, memberDeviceIds) : undefined;
     const wrapped = body?.wrapped_keys;
     if (
       !Array.isArray(wrapped) ||
@@ -75,6 +86,7 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
       type: 'channel:rotated',
       channel_id: id,
       key_version: newVersion,
+      ...(pqMap ? { pq_ciphertexts: pqMap } : {}),
     });
     return reply.code(204).send();
   });

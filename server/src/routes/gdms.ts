@@ -14,6 +14,7 @@ import { areFriends, isBlocked } from '../lib/social.js';
 import { reactionsFor } from '../lib/reactions.js';
 import { isExpired, parseExpiresAt } from '../lib/ttl.js';
 import { hub } from '../ws/hub.js';
+import { coveredPqMap } from '../lib/pq.js';
 
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 // replay hardening: client UUID + timestamp bound into the AAD; the server
@@ -113,6 +114,15 @@ function fullKeySet(
   return wrapped.every((w) => validWrapped(w.wrapped_key)) && Number.isInteger(version);
 }
 
+function gdmPqMap(value: unknown, members: string[]): Record<string, string> | undefined {
+  const ids = new Set(
+    (db.prepare(`SELECT d.id FROM users_devices d WHERE d.revoked_at IS NULL AND d.user_id IN (${members.map(() => '?').join(',')})`).all(...members) as { id: string }[]).map((d) => d.id),
+  );
+  // partial coverage would lock PQ-less devices out of the new epoch —
+  // strip the map so the rekey falls back to the DH-only derivation
+  return coveredPqMap(value, ids);
+}
+
 const gdmNick = (id: string): string =>
   (db.prepare('SELECT nick FROM users WHERE id = ?').get(id) as { nick: string }).nick;
 
@@ -182,6 +192,7 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
       user_id?: string;
       wrapped_keys?: { user_id: string; wrapped_key: string }[];
       key_version?: number;
+      pq_ciphertexts?: Record<string, string>;
     };
     const newMember = body.user_id;
     if (!newMember || !db.prepare('SELECT 1 FROM users WHERE id = ?').get(newMember)) {
@@ -199,7 +210,8 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     if (current.includes(newMember)) return reply.code(409).send({ error: 'zaten üye' });
     const next = current.length + 1;
     if (next > 21) return reply.code(400).send({ error: 'en fazla 21 üye' });
-    if (body.key_version !== gdm.key_version + 1 || !fullKeySet(body.wrapped_keys, [...current, newMember], body.key_version)) {
+    const pqMap = body.pq_ciphertexts ? gdmPqMap(body.pq_ciphertexts, [...current, newMember]) : undefined;
+    if (body.key_version !== gdm.key_version + 1 || !fullKeySet(body.wrapped_keys, [...current, newMember], body.key_version) || (body.pq_ciphertexts && !pqMap)) {
       return reply.code(400).send({ error: 'yeni sürüm anahtarlar tüm üyeleri kapsamalı' });
     }
     const tx = db.transaction(() => {
@@ -218,7 +230,7 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     tx();
     for (const m of current) {
       if (m !== req.user.id) {
-        hub.sendToUser(m, { type: 'gdm:updated', channel_id: id });
+        hub.sendToUser(m, { type: 'gdm:updated', channel_id: id, ...(pqMap ? { pq_ciphertexts: pqMap } : {}) });
       }
     }
     hub.sendToUser(newMember, { type: 'gdm:new', channel_id: id, name: gdm.name });
@@ -234,9 +246,11 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     const body = (req.body ?? {}) as {
       wrapped_keys?: { user_id: string; wrapped_key: string }[];
       key_version?: number;
+      pq_ciphertexts?: Record<string, string>;
     };
     const current = gdmMemberIds(id);
     const remaining = current.filter((m) => m !== req.user.id);
+    const pqMap = body.pq_ciphertexts ? gdmPqMap(body.pq_ciphertexts, remaining) : undefined;
     const tx = db.transaction(() => {
       db.prepare('DELETE FROM gdm_members WHERE channel_id = ? AND user_id = ?').run(id, req.user.id);
       db.prepare('DELETE FROM gdm_keys WHERE channel_id = ? AND user_id = ?').run(id, req.user.id);
@@ -250,7 +264,7 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
         db.prepare('DELETE FROM gdm_channels WHERE id = ?').run(id);
         return;
       }
-      if (body.key_version === gdm.key_version + 1 && fullKeySet(body.wrapped_keys, remaining, body.key_version)) {
+      if (body.key_version === gdm.key_version + 1 && fullKeySet(body.wrapped_keys, remaining, body.key_version) && (body.pq_ciphertexts ? pqMap !== undefined : true)) {
         db.prepare('UPDATE gdm_channels SET key_version = ? WHERE id = ?').run(body.key_version, id);
         for (const w of body.wrapped_keys!) {
           db.prepare(
@@ -263,7 +277,7 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     });
     tx();
     for (const m of remaining) {
-      hub.sendToUser(m, { type: 'gdm:updated', channel_id: id });
+      hub.sendToUser(m, { type: 'gdm:updated', channel_id: id, ...(pqMap ? { pq_ciphertexts: pqMap } : {}) });
     }
     return reply.code(204).send();
   });
