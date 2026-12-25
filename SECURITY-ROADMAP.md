@@ -279,6 +279,22 @@ GitHub Release asset'i olarak üretir.
 
 ---
 
+## v2 — Signal-parite sürdürme (25 Aralık 2026 kararları)
+
+Araştırma sprinti (web-dogrulamalı) sonrası öncelikler: **F registration
+lock — tamamlandı** (`c30cce0` + F-2; `account_locks` Argon2id PIN
+verifier, PIN hiçbir key türetimine girmez, hesap silmede zorunlu,
+recovery words PIN'i sıfırlar, 5 denemede üstel cooldown). **A deniability
+(imza → katılımcı-MAC) + B post-quantum (X25519 + ML-KEM hybrid) ortak v5
+kripto kapısı** — tasarım onaya tabi, kod onaydan sonra. G encrypted
+backup (identity+key-only) A/B sonrası; D KT Merkle proof checkpoint
+sonrası; H dış audit paketi tasarımlardan sonra. **Roadmap dışı:** tam
+sealed sender (XL efor, self-hosted sosyal grafiği çözmüyor), tam mesaj
+arşiv backup, zorunlu witness ağı. Tor WebRTC kullanıcı ertelemesiyle
+açık — brief önerisi kayıtlı.
+
+---
+
 ## Değişmez kurallar (tüm fazlarda)
 
 - **Sunucu plaintext görmez** — her özellikte bu invariant testle

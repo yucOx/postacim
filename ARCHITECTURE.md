@@ -73,6 +73,7 @@ Presence online/offline duyuruları `hub.ts` içinde kullanıcı başına 60 san
 | Uç | Amaç | Auth | Limit |
 |---|---|---|---|
 | GET `/auth/kdf-params?nick=` | istemci KDF salt'ı (bilinmeyen nick → pseudo-salt) | hayır | 20/dk |
+| account lock | `POST /auth/lock` kur/değiştir (authMaterial kurulumda, eski PIN değişimde) · `POST /auth/lock/status` · `DELETE /auth/lock` — Argon2id PIN verifier, hesap silmede zorunlu, recovery finish sıfırlar |
 | POST `/auth/register` | hesap aç: kdf_salt + auth_material + public_key + sign_public_key + device_id + key_blob (+ recovery, turnstile) — v17: register anında primary cihaz satırı users_devices'e yazılır (id = `${userId}:primary`) | hayır | 3/sa |
 | POST `/auth/login` | auth_material verify → token + cookie + key_blob; pencere içi art arda hatada IP kademeli blok (1→15 dk) | hayır | 5/dk |
 | GET `/auth/me` | reload sonrası oturum/blob geri yükleme | evet | — |

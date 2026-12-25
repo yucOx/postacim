@@ -148,6 +148,10 @@ interface AuthState {
   removeDeviceUnlock: () => Promise<void>;
   reauthenticate: (password: string) => Promise<void>;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
+  getAccountLockStatus: () => Promise<{ configured: boolean; locked_until: number | null; attempts: number }>;
+  setupAccountLock: (pin: string, password: string) => Promise<void>;
+  changeAccountPin: (oldPin: string, newPin: string) => Promise<void>;
+  removeAccountLock: (pin: string) => Promise<void>;
   setupRecovery: (recoveryWords: string[]) => Promise<void>;
   recoverLogin: (nick: string, recoveryWords: string[], newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -382,6 +386,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ kek: next.kek, authMaterial: next.authMaterial });
     // cihaz kilidi kaydındaki eski auth_material ölür — varsa yeniden sar
     await refreshDeviceUnlockAm(browserWebAuthn, b64(next.authMaterial));
+  },
+
+  getAccountLockStatus: async () => api<{ configured: boolean; locked_until: number | null; attempts: number }>('/auth/lock/status', { method: 'POST' }),
+
+  setupAccountLock: async (pin, password) => {
+    const nick = get().user?.nick;
+    if (!nick) throw new Error(serverMsg('giriş yapılmamış'));
+    const params = await api<{ kdf_salt: string }>(`/auth/kdf-params?nick=${encodeURIComponent(nick)}`);
+    const { authMaterial } = await deriveKeys(password, params.kdf_salt);
+    await api('/auth/lock', { method: 'POST', body: { pin, auth_material: b64(authMaterial) } });
+  },
+
+  changeAccountPin: async (oldPin, newPin) => {
+    await api('/auth/lock', { method: 'POST', body: { old_pin: oldPin, pin: newPin } });
+  },
+
+  removeAccountLock: async (pin) => {
+    await api('/auth/lock', { method: 'DELETE', body: { pin } });
   },
 
   // attach a recovery phrase to a logged-in account (old accounts)

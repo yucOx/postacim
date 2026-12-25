@@ -232,6 +232,7 @@ function SecurityTab(): React.ReactNode {
   return (
     <div className="flex flex-col gap-3">
       <PasskeyBlock />
+      <AccountLockBlock />
       <MessageDelayBlock />
       <hr className="border-night-700" />
       <DhIdBlock />
@@ -366,6 +367,74 @@ function PasskeyBlock(): React.ReactNode {
           {error}
         </p>
       )}
+    </div>
+  );
+}
+
+function AccountLockBlock(): React.ReactNode {
+  const { t } = useT();
+  const getStatus = useAuthStore((s) => s.getAccountLockStatus);
+  const setup = useAuthStore((s) => s.setupAccountLock);
+  const change = useAuthStore((s) => s.changeAccountPin);
+  const remove = useAuthStore((s) => s.removeAccountLock);
+  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [mode, setMode] = useState<'setup' | 'change' | 'remove' | null>(null);
+  const [password, setPassword] = useState('');
+  const [oldPin, setOldPin] = useState('');
+  const [pin, setPin] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState<number | null>(null);
+  const refresh = async (): Promise<void> => {
+    const status = await getStatus();
+    setConfigured(status.configured);
+    if (status.locked_until && status.locked_until > Date.now()) setCooldown(Math.ceil((status.locked_until - Date.now()) / 1000));
+    else setCooldown(null);
+  };
+  useEffect(() => { void refresh().catch(() => setConfigured(false)); }, [getStatus]);
+  useEffect(() => {
+    if (cooldown == null) return;
+    const timer = window.setInterval(() => setCooldown((s) => s && s > 0 ? s - 1 : null), 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown != null]);
+  const submit = async (): Promise<void> => {
+    if (mode !== 'remove' && pin !== repeat) { setError(t('settings.security.accountLockPinMismatch')); return; }
+    setBusy(true); setError(null);
+    try {
+      if (mode === 'setup') await setup(pin, password);
+      else if (mode === 'change') await change(oldPin, pin);
+      else if (mode === 'remove') await remove(pin);
+      await refresh();
+      setMode(null); setPassword(''); setOldPin(''); setPin(''); setRepeat('');
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (status === 429) { await refresh(); setError(t('settings.security.accountLockCooldown', { seconds: cooldown ?? 30 })); }
+      else setError(t('settings.security.accountLockWrong'));
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="rounded-xl border border-night-700 bg-night-850 p-3">
+      <div className="flex items-start gap-2.5">
+        <KeyRound size={18} className="mt-0.5 shrink-0 text-lamp-500" />
+        <div className="flex-1">
+          <div className="text-sm text-paper-100">{t('settings.security.accountLockTitle')}</div>
+          <p className="mt-0.5 text-xs text-paper-400">{t('settings.security.accountLockHint')}</p>
+        </div>
+        {configured !== null && <span className="text-xs text-paper-400">{configured ? t('settings.security.accountLockConfigured') : t('settings.security.accountLockNotConfigured')}</span>}
+      </div>
+      {cooldown != null && cooldown > 0 && <p role="alert" className="mt-2 text-xs text-red-300">{t('settings.security.accountLockCooldown', { seconds: cooldown })}</p>}
+      {!mode && configured === false && <button type="button" className="btn-lamp mt-3 !text-xs" onClick={() => setMode('setup')}>{t('settings.security.accountLockSetup')}</button>}
+      {!mode && configured === true && <div className="mt-3 flex gap-2"><button type="button" className="btn-ghost !text-xs" onClick={() => setMode('change')}>{t('settings.security.accountLockChange')}</button><button type="button" className="btn-ghost !text-xs" onClick={() => setMode('remove')}>{t('settings.security.accountLockRemove')}</button></div>}
+      {mode && <form className="mt-3 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); if (!busy) void submit(); }}>
+        {mode === 'setup' && <input className="input" type="password" inputMode="numeric" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('settings.security.accountLockPassword')} autoFocus />}
+        {mode === 'change' && <input className="input" type="password" inputMode="numeric" value={oldPin} onChange={(e) => setOldPin(e.target.value)} placeholder={t('settings.security.accountLockOldPin')} autoFocus />}
+        <input className="input" type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder={mode === 'remove' ? t('settings.security.accountLockOldPin') : t('settings.security.accountLockNewPin')} minLength={6} maxLength={8} />
+        {mode !== 'remove' && <input className="input" type="password" inputMode="numeric" value={repeat} onChange={(e) => setRepeat(e.target.value)} placeholder={t('settings.security.accountLockPinRepeat')} minLength={6} maxLength={8} />}
+        <p className="text-xs text-paper-500">{t('settings.security.accountLockPolicy')}</p>
+        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+        <div className="flex gap-2"><button type="submit" disabled={busy} className="btn-lamp flex-1 !text-xs">{busy ? t('settings.security.accountLockBusy') : t('settings.security.accountLockSubmit')}</button><button type="button" className="btn-ghost !text-xs" onClick={() => { setMode(null); setError(null); }}>{t('call.cancel')}</button></div>
+      </form>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { ProfileDetails } from './ProfileDetails';
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { useAuthStore } from '../state/authStore';
 import { processAvatarFile, invalidateAvatar } from '../lib/avatar';
 import { deviceUnlockSupported, hasDeviceUnlock } from '../crypto/devicekey';
@@ -28,6 +28,8 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
   const [previewBytes, setPreviewBytes] = useState<number>(0);
   const [hasAvatar, setHasAvatar] = useState<boolean>(user?.avatar_updated_at != null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteNeedsPin, setDeleteNeedsPin] = useState(false);
+  const [deletePin, setDeletePin] = useState('');
   // cihaz kilidi: destek yoksa bölüm hiç render edilmez
   const [deviceSupported, setDeviceSupported] = useState(false);
   const [deviceActive, setDeviceActive] = useState<boolean | null>(null);
@@ -62,14 +64,16 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
 
   if (!user) return null;
 
-  const onDeleteAccount = async (): Promise<void> => {
+  const onDeleteAccount = async (pin?: string): Promise<void> => {
     setBusy(true);
     setError(null);
     try {
-      await api('/users/me', { method: 'DELETE' });
+      await api('/users/me', { method: 'DELETE', ...(pin ? { body: { pin } } : {}) });
       await logout();
       onClose();
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403) setDeleteNeedsPin(true);
+      if (err instanceof ApiError && err.status === 429) setError(t('settings.security.accountLockCooldown', { seconds: 30 }));
       setConfirmDelete(false);
       setError(err instanceof Error ? err.message : t('common.failed'));
       setBusy(false);
@@ -258,6 +262,12 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
           {t('profile.deleteAccount')}
         </button>
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+        {deleteNeedsPin && (
+          <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void onDeleteAccount(deletePin); }}>
+            <input className="input min-w-0 flex-1" type="password" inputMode="numeric" minLength={6} maxLength={8} value={deletePin} onChange={(e) => setDeletePin(e.target.value)} placeholder={t('settings.security.accountLockDeletePrompt')} autoFocus />
+            <button type="submit" disabled={busy || deletePin.length < 6} className="btn-lamp !text-xs">{t('profile.deleteConfirm')}</button>
+          </form>
+        )}
         {confirmDelete && (
           <ConfirmDialog
             title={t('profile.deleteTitle')}
