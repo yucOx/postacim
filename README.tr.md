@@ -236,6 +236,22 @@ Full specifications: [v5 message MAC](docs/faz5-v5-design.md) ·
 [multi-device](docs/faz7-multidevice-design.md) ·
 [DH ratchet](docs/faz5-dh-ratchet-design.md).
 
+## Güvenlik SSS
+
+**Sunucu mesajlarımı okuyabilir mi?** Hayır. Mesajlar, ekler, aramalar ve ekran paylaşımı cihazında şifrelenir; sunucu opak ciphertext taşır — yalnız kim kiminle, ne zaman ve ne kadar büyük olduğunu görür. İnvariant, her istek ve veritabanı satırını plaintext için tarayan testlerle kanıtlanır.
+
+**Sunucu hacklenirse ne olur?** Mesaj içeriği şifreli kalır. Yeni hesapta CI imzalı key-transparency checkpoint'i bant dışı doğrulanır; ilk bağlantıda değiştirilen anahtar fail-closed düşer. Mevcut hesapta son gözlenen kökle consistency proof'lar rollback ve anahtar değişimini yakalar. Canlı oturumlar ve metadata, saldırgan atılana kadar açıktır.
+
+**Cihazım çalınırsa?** Oturumlar cihaza bağlıdır: Ayarlar'dan cihazı iptal etmek oturumlarını ve canlı bağlantılarını anında keser, rekey zorunlu kılar. Yerel sırlar, tarayıcın WebAuthn PRF destekliyorsa cihaz kilidi altında sarmalıdır.
+
+**Operatör kötü niyetli olursa?** Mesaj içeriği yine okunamaz. Operatör sosyal grafiği görür ve aktif oturumlara kötü niyetli JavaScript servis edebilir — web dağıtımının yapısal sınırı. Masaüstü istemci bundle'ını sabitleyerek bu yüzeyi kapatır.
+
+**Eski mesajlar post-quantum güvenli mi?** Yeni epoch'lar ML-KEM-768'i klasik DH ile birleştirir. Bu sürüm öncesi şifrelenen geçmiş yalnız klasik kalır — geçmişi yeniden şifrelemek tasarım gereği mümkün değildir.
+
+**Mesajı benim gönderdiğimi kanıtlayabilir misiniz?** Hayır — bilinçli olarak. Yeni mesajlar her katılımcının üretebildiği grup MAC'iyle doğrulanır; yakalanan ciphertext, gönderenin üçüncü taraf kanıtı değildir.
+
+**Bunun kanıtı ne?** Alan-başına fault injection, seed'li bit-flip fuzzing ve RFC 6962 çapraz doğrulaması dahil 730+ test; her katman için tasarım belgesi; ve sıradaki adım bağımsız kriptografik denetim — bkz. [SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md).
+
 ## Kripto mimarisi
 
 | İşlem | Yöntem | İşlev |

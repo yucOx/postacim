@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { b64, randomBytes, unb64 } from './bytes';
+import { ratchetRoot, rootCacheChainCount } from './message';
 import { DH_STEP_MSGS, dhAnchor, newDhEphemeral } from './dhratchet';
 import { decryptText, encryptText, messageMacKey, SIGN_CUTOVER_MS, V5_CUTOVER_MS } from './message';
 import { generateSignIdentity } from './identity';
@@ -73,5 +74,16 @@ describe('v5 grup ortak MAC', () => {
     const enc = encryptText('v5-mix', 1, epoch, 'v4', 'ch', undefined, false, { senderId: 'u1', index: 0 }, { signPrivateKey: sign.signPrivateKey }, { dhPriv: dh.privateKey, dhPub: dh.publicKey, dhStep: 0, stepBase: 0, peerStaticPub: anchor.publicKey });
     const mixed = new Uint8Array([...unb64(enc.ciphertext), ...new Uint8Array(32)]);
     expect(() => decryptText('v5-mix', 1, epoch, enc.nonce, b64(mixed), 'ch', undefined, 'u1', { signPublicKey: [sign.signPublicKey], sentAt: V5_CUTOVER_MS - 1 }, { myPriv: anchor.privateKey })).toThrow();
+  });
+});
+
+describe('root cache bounds', () => {
+  it('caps cached chains so hostile senders cannot grow receiver RAM', async () => {
+    await sodiumReady;
+    const epochKey = randomBytes(32);
+    for (let s = 0; s < 200; s++) ratchetRoot(epochKey, `spammer-${s}`, 0);
+    expect(rootCacheChainCount()).toBeLessThanOrEqual(128);
+    // düşürülen zincir geri getirildiğinde deterministik türetme çalışır
+    expect(ratchetRoot(epochKey, 'spammer-0', 0)).toEqual(ratchetRoot(epochKey, 'spammer-0', 0));
   });
 });

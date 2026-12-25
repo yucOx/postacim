@@ -116,13 +116,23 @@ const cat = (...parts: Uint8Array[]): Uint8Array => {
 
 // kök önbelleği: per (epoch anahtarı, gönderici) — roots[i] = root_i.
 // Bellekte tutulur, kalıcı değil; 32B/kök (10k mesaj ≈ 320KB — kabul).
+// Zincir sayısı sınırlı: kötü niyetli üye çok sayıda sahte zincir açarak
+// alıcı RAM'ini şişiremez — düşürülen zincirler deterministik türetilir.
 const rootCache = new Map<string, Uint8Array[]>();
+const ROOT_CACHE_MAX_CHAINS = 128;
+export const rootCacheChainCount = (): number => rootCache.size;
 
 /** zincirin i. kökü — gerekirse epoch anahtarından adım adım (yeniden) türetilir */
 export function ratchetRoot(epochKey: Uint8Array, senderId: string, index: number): Uint8Array {
   const ck = `${b64(epochKey)}|${senderId}`;
   let roots = rootCache.get(ck);
   if (!roots) {
+    if (rootCache.size >= ROOT_CACHE_MAX_CHAINS && !rootCache.has(ck)) {
+      for (const oldest of rootCache.keys()) {
+        rootCache.delete(oldest);
+        if (rootCache.size < ROOT_CACHE_MAX_CHAINS) break;
+      }
+    }
     roots = [ratchetChainSeed(epochKey, senderId)];
     rootCache.set(ck, roots);
   }

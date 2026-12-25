@@ -235,6 +235,22 @@ Full specifications: [v5 message MAC](docs/faz5-v5-design.md) ·
 [multi-device](docs/faz7-multidevice-design.md) ·
 [DH ratchet](docs/faz5-dh-ratchet-design.md).
 
+## Security FAQ
+
+**Can the server read my messages?** No. Messages, attachments, calls and screen share are encrypted on your device; the server relays opaque ciphertext and only sees routing metadata — who talks to whom, when, how large. The invariant is enforced by tests that scan every request and database row for plaintext.
+
+**What happens if the server is hacked?** Message content stays encrypted. For a fresh account, the CI-signed key-transparency checkpoint is verified out-of-band, so a swapped key on first connection fails closed. For existing accounts, consistency proofs against your last observed root detect rollback and key substitution. Live sessions and metadata remain exposed until the attacker is evicted.
+
+**What if my device is stolen?** Sessions are device-bound: revoking the device in Settings kills its sessions and live connections immediately and forces a rekey. Local secrets are wrapped under the device lock when your browser supports WebAuthn PRF.
+
+**What if the operator turns evil?** Message content is still unreadable. The operator sees the social graph and can serve malicious JavaScript to active sessions — the structural limit of web delivery. The desktop client pins its bundle to remove that surface.
+
+**Are old messages post-quantum safe?** New epochs mix ML-KEM-768 with classical DH. Historical messages encrypted before this release remain classical-only — re-encrypting history is not possible by design.
+
+**Can you prove I sent a message?** No — that is deliberate. New messages authenticate with a group MAC that any participant can produce, so a captured ciphertext is not third-party proof of authorship.
+
+**Where is the proof this works?** 730+ tests including per-field fault injection, seeded bit-flip fuzzing and RFC 6962 cross-verification; design documents for every layer; and an independent cryptographic audit is the next step — see [SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md).
+
 ## Cryptography
 
 | Operation | Mechanism | Role |
