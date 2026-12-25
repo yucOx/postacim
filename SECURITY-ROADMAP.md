@@ -219,6 +219,12 @@ kapanıyor.
 > bağlı oturumu cihazla sınırlar. Revoke blob'u geçersizleştirir, cihaz
 > oturumlarını iptal eder, canlı WS bağlantılarını 4003 ile kapatır ve
 > `device:rekey_required` olayı yayınlar.
+> QR/off-band linking de tamamlandı (`590a983`). Primary 10 dakika geçerli,
+> SHA-256 hash'i SQLite'ta saklanan davet üretir. Joinee claim eder; primary
+> kaydı Ed25519 imzalı versioned transcript ile onaylar. İki taraf
+> `deriveLinkSas` ile token hash'i, cihaz kimlikleri ve opak zarf baytlarından
+> aynı dört emojiyi üretip zorunlu karşılaştırır. Finish atomik biçimde daveti
+> tüketir. Sunucu yalnız hash ve opak zarf alanlarını saklar.
 >
 > **Dürüst sınırlar:** PRF'siz tarayıcıda device secret kalıcı olarak
 > sarılamaz; linked oturum yalnız mevcut oturum ömrünce kullanılabilir. Kötü
@@ -227,10 +233,9 @@ kapanıyor.
 > anahtarı cihaz ile sunucu arasında oturum kanıtıdır; sunucu identity blob'unu
 > plaintext olarak açamaz.
 
-**Bilinçli olarak tamamlanmayanlar:** async/off-band QR linking, formal
-MLS/OpenMLS, SQLCipher ile DB at-rest şifreleme, trafik metadata'sını ciddi
-azaltan protokol ve Tor üzerinden WebRTC medya. Kalıcı encrypted blob ve
-device-bound revoke bu listeden çıkarılmıştır.
+**Bilinçli olarak tamamlanmayanlar:** formal MLS/OpenMLS, SQLCipher ile DB
+at-rest şifreleme, trafik metadata'sını ciddi azaltan protokol ve Tor üzerinden
+WebRTC medya.
 
 **Kapatır:** "Tek kimlik blob'u (cihaz iptali yok)." Faz 5 (c+) kararına
 sıkı bağlı: her cihaz X25519 + Ed25519 keypair (v3 blob: X25519 priv +

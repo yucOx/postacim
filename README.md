@@ -91,6 +91,7 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 - Recover access with your 12 words. Keep them separate from your password.
 - Approve new devices from your primary device and revoke lost devices in Settings.
 - Linked devices receive a persistent encrypted identity blob and an independent device-bound session. Revoking a device clears its blob, revokes its sessions and closes its live connections immediately.
+- QR linking lets devices join asynchronously, so both devices do not need to be online at the same time. Primary-device approval and four-emoji SAS comparison are mandatory. Browsers without camera scanning can use the manual invite code.
 - Browsers without WebAuthn PRF can use a linked session for its current lifetime, but cannot persist the device secret for reload restore.
 - Compare device fingerprints over a separate trusted channel.
 

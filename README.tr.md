@@ -92,6 +92,7 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 - Hesabına erişimi 12 kelimeyle geri kazan. Kurtarma kelimelerini parolandan ayrı sakla.
 - Yeni cihazları ana cihazından onayla ve kayıp cihazların erişimini ayarlardan kaldır.
 - Bağlı cihazlara kalıcı şifreli kimlik blob'u ve bağımsız, cihaza bağlı oturum verilir. Cihaz iptal edilince blob silinir, oturumları iptal edilir ve canlı bağlantıları hemen kapatılır.
+- QR ile cihazlar asenkron bağlanabilir, iki cihazın aynı anda çevrimiçi olması gerekmez. Ana cihaz onayı ve dört emojili SAS karşılaştırması zorunludur. Kamera taraması desteklenmeyen tarayıcılarda manuel davet kodu kullanılabilir.
 - WebAuthn PRF desteği olmayan tarayıcılarda bağlı oturum mevcut oturum süresince kullanılabilir, ancak cihaz sırrı sayfa yenileme için kalıcı tutulamaz.
 - Cihaz parmak izlerini güvendiğin başka bir iletişim kanalı üzerinden karşılaştır.
 

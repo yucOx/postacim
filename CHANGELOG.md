@@ -8,6 +8,7 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 - Linked cihazlar kalıcı şifreli kimlik blob'u taşır. Cihaz iptali oturumları ve canlı bağlantıları hemen kapatır.
 - Linked devices now carry a persistent encrypted identity blob. Device revocation closes sessions and live connections immediately.
+- QR device linking now works asynchronously with primary approval and mandatory SAS comparison.
 
 ## [v1.6.0] — 2026-12-22
 

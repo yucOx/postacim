@@ -51,9 +51,9 @@ Eski tasarımdaki authMaterial-tabanlı zarf zinciri geçersizdir. Güncel zinci
 - blob KEK'i `H("postacim/device-kek/v1" || device_secret || user_id || device_id)`
 - device-auth seed'i `H("postacim/device-auth/v1" || device_secret || user_id || device_id)`
 
-WS tabanlı MVP linking hâlâ iki cihazın aynı anda açık olmasını gerektirir. Async/off-band QR linking gelecek.
+WS tabanlı MVP yanında async/off-band QR linking uygulanmıştır. Primary 10 dakikalık, DB'de yalnız SHA-256 token hash'i tutulan davet üretir. Joinee token'ı claim eder, primary daha sonra versioned Ed25519 transcript ile opak envelope'u onaylar. İki taraf token hash'i, cihaz kimlikleri ve envelope alanlarından `deriveLinkSas` ile aynı dört emojiyi zorunlu karşılaştırır. Joinee onay sonrası polling ile envelope'u alır, finish atomik consume edilir. Kamera yoksa manuel token girişi kullanılır.
 
-Akış `POST /devices/link/start {name, device_id, ephemeral_pub}` ile başlar. Primary `device:link_request` içinde `requested_device_id` alır ve versioned transcript imzasıyla zarfı onaylar. Joinee zarfı açar, blob'u üretir ve `POST /devices/link/finish` ile kaydeder. Server yalnız opak ciphertext ve public key görür. Linked login `GET /auth/device-challenge` → Ed25519 proof → `/auth/login` (`device_id`, `challenge`, `device_proof`) zincirini kullanır.
+Akış `POST /devices/link/start {name, device_id, ephemeral_pub}` veya QR `/devices/link/qr/start` → `/claim` ile başlar. Primary `device:link_request` ya da QR pending kaydını alır ve versioned transcript imzasıyla zarfı onaylar. Joinee zarfı açar, zorunlu SAS karşılaştırmasını geçer, blob'u üretir ve `POST /devices/link/finish` ile kaydeder. Server yalnız opak ciphertext ve public key görür. Linked login `GET /auth/device-challenge` → Ed25519 proof → `/auth/login` (`device_id`, `challenge`, `device_proof`) zincirini kullanır.
 
 ## Cihaz iptali (identity rotation)
 
@@ -101,7 +101,7 @@ UI: Ayarlar → Güvenlik → "Cihazlar" sekmesi → her cihaz için kısa finge
 - **WS relay only**: `device:link_request` / `device:link_approved` /
   `device:rotated` çerçeveleri sunucu tarafından yorumlanmaz
 
-## DB şeması (v26)
+## DB şeması (v27)
 
 ```sql
 CREATE TABLE users_devices(
@@ -121,6 +121,8 @@ CREATE TABLE users_devices(
 );
 CREATE INDEX idx_users_devices_user ON users_devices(user_id) WHERE revoked_at IS NULL;
 ```
+
+QR davetleri `qr_link_invites` tablosunda token hash'i, expiry, claim/approval/consume zamanları ve opak envelope alanlarıyla tutulur. Private materyal veya blob plaintext'i saklanmaz.
 
 **Backfill (v17'in CREATE TABLE'ından sonra):** `INSERT INTO users_devices
 SELECT ...` mevcut kullanıcılar için primary satır. `id = 'legacy_primary'`
