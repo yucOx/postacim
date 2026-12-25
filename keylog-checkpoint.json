@@ -1,8 +1,13 @@
 {
   "head": {
-    "id": 72,
-    "entry_hash": "0e24f1d4e7ca07181cee2265ad3d4ef5537257e050e77b6f9ac2bfa3db4d7f52"
+    "id": 79,
+    "entry_hash": "aab48eab015834f2232333a74e4080c2158436133ef14a70272b7eec412212c7"
   },
-  "count": 72,
-  "checked_at": 1797568091354
+  "count": 79,
+  "checked_at": 1798229426748,
+  "tree_size": 79,
+  "root": "261e29a072a6f7dd3cbafe3bd17a729b569ba55cc3467c74d921a896f42fc1c8",
+  "timestamp": 1798229426748,
+  "server": "https://postacim.dev/api/keys/log/head",
+  "ci_signature": "c9I8wfs3B+0CEzeDzdzZXdjeuH1+DsaBFPU9imNHcT1Ij9cbC1FOhZnd1C2UQ/gOlKz1vQhG8rSruoIJjKtmCw=="
 }
