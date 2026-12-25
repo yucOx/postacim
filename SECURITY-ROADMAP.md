@@ -233,9 +233,12 @@ kapanıyor.
 > anahtarı cihaz ile sunucu arasında oturum kanıtıdır; sunucu identity blob'unu
 > plaintext olarak açamaz.
 
-**Bilinçli olarak tamamlanmayanlar:** formal MLS/OpenMLS, SQLCipher ile DB
-at-rest şifreleme, trafik metadata'sını ciddi azaltan protokol ve Tor üzerinden
-WebRTC medya.
+**Bilinçli olarak tamamlanmayanlar:** formal MLS/OpenMLS, SQLCipher (opsiyonel —
+host-level şifreleme varsayılan; kabul koşulları: `deploy/disk-encryption.md`),
+trafik metadata'sını ciddi azaltan protokol ve Tor üzerinden WebRTC medya.
+Host-level disk şifreleme rehberi tamamlandı: `deploy/disk-encryption.md` ve
+`deploy/disk-encryption.tr.md`. SQLCipher değerlendirmesi benchmark, restore
+tatbikatı, `SQLITE_HAS_CODEC` rebuild ve secret manager koşullarına bağlıdır.
 
 **Kapatır:** "Tek kimlik blob'u (cihaz iptali yok)." Faz 5 (c+) kararına
 sıkı bağlı: her cihaz X25519 + Ed25519 keypair (v3 blob: X25519 priv +
