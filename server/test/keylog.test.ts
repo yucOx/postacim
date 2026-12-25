@@ -29,6 +29,8 @@ interface Entry {
 interface Page {
   entries: Entry[];
   head: { id: number; entry_hash: string } | null;
+  tree_size?: number;
+  root?: string;
 }
 
 const getLog = async (query = ''): Promise<Page> => {
@@ -56,7 +58,8 @@ describe('GET /keys/log (anahtar defteri)', () => {
     expect(e.sign_public_key).toBe(b64(alice.sign.signPublicKey));
     expect(e.prev_hash).toBe(GENESIS);
     expect(e.entry_hash).toBe(entryHash(GENESIS, alice.userId, e.public_key, e.sign_public_key));
-    expect(head).toEqual({ id: 1, entry_hash: e.entry_hash });
+    expect(head).toMatchObject({ id: 1, entry_hash: e.entry_hash });
+    expect((await fetch(`${srv.baseUrl}/keys/log/head`).then((r) => r.json()) as { tree_size: number; root: string }).tree_size).toBe(1);
   });
 
   it('ikinci kayıt zinciri büyütür — prev_hash öncekinin entry_hash’i', async () => {
@@ -67,7 +70,7 @@ describe('GET /keys/log (anahtar defteri)', () => {
     expect(e2!.id).toBe(2);
     expect(e2!.prev_hash).toBe(e1!.entry_hash);
     expect(e2!.entry_hash).toBe(entryHash(e1!.entry_hash, e2!.user_id, e2!.public_key, e2!.sign_public_key));
-    expect(head).toEqual({ id: 2, entry_hash: e2!.entry_hash });
+    expect(head).toMatchObject({ id: 2, entry_hash: e2!.entry_hash });
   });
 
   it('after/limit sayfalama — head her sayfada güncel', async () => {
@@ -178,5 +181,22 @@ describe('GET /keys/log (anahtar defteri)', () => {
         ).toBe(false);
       }
     }
+  });
+
+  it('serves inclusion and consistency proofs, rejects wrong index', async () => {
+    const log = await getLog();
+    const inclusion = await dave.call('GET', `/keys/log/proof/inclusion?index=0&tree_size=${log.entries.length}`);
+    expect(inclusion.status).toBe(200);
+    const inclusionBody = await inclusion.json() as { tree_size: number; root: string; proof: string[] };
+    expect(inclusionBody.tree_size).toBe(log.entries.length);
+    expect(inclusionBody.root).toMatch(/^[0-9a-f]{64}$/);
+    expect(inclusionBody.proof.length).toBeGreaterThan(0);
+
+    const consistency = await dave.call('GET', `/keys/log/proof/consistency?old=3&new=${log.entries.length}`);
+    expect(consistency.status).toBe(200);
+    expect((await consistency.json() as { proof: string[] }).proof.length).toBeGreaterThan(0);
+
+    const bad = await dave.call('GET', `/keys/log/proof/inclusion?index=${log.entries.length}&tree_size=${log.entries.length}`);
+    expect(bad.status).toBe(400);
   });
 });

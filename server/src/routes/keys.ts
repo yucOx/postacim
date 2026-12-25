@@ -2,6 +2,12 @@ import type { FastifyInstance } from 'fastify';
 import argon2 from 'argon2';
 import crypto from 'node:crypto';
 import { db } from '../db.js';
+import { consistencyProof, inclusionProof, merkleRoot } from '../lib/merkle.js';
+
+const keyLogHashes = (treeSize?: number): string[] => {
+  const rows = db.prepare('SELECT entry_hash FROM key_log ORDER BY id ASC' + (treeSize === undefined ? '' : ' LIMIT ?')).all(...(treeSize === undefined ? [] : [treeSize])) as { entry_hash: string }[];
+  return rows.map((row) => row.entry_hash);
+};
 
 // Anahtar şeffaflığı: public key'ler append-only hash zincirinde (key_log).
 // Amaç bir kötü sunucunun üye key'ini fark ettirmeden değiştirmesini
@@ -95,7 +101,41 @@ export async function keyRoutes(app: FastifyInstance): Promise<void> {
         .prepare('SELECT id, entry_hash FROM key_log ORDER BY id DESC LIMIT 1')
         .get() as { id: number; entry_hash: string } | undefined;
       const count = (db.prepare('SELECT COUNT(*) AS n FROM key_log').get() as { n: number }).n;
-      return { head: row ? { id: row.id, entry_hash: row.entry_hash } : null, count };
+      const hashes = keyLogHashes();
+      return { head: row ? { id: row.id, entry_hash: row.entry_hash } : null, count, tree_size: hashes.length, root: merkleRoot(hashes) };
+    },
+  );
+
+  app.get(
+    '/keys/log/proof/inclusion',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const query = req.query as { index?: string; tree_size?: string };
+      const index = Number.parseInt(query.index ?? '', 10);
+      const requestedSize = query.tree_size === undefined ? undefined : Number.parseInt(query.tree_size, 10);
+      const hashes = keyLogHashes();
+      const treeSize = requestedSize ?? hashes.length;
+      if (!Number.isInteger(index) || !Number.isInteger(treeSize) || treeSize < 1 || treeSize > hashes.length || index < 0 || index >= treeSize) {
+        return reply.code(400).send({ error: 'geçersiz Merkle inclusion parametresi' });
+      }
+      return { index, tree_size: treeSize, leaf: hashes[index], root: merkleRoot(hashes.slice(0, treeSize)), proof: inclusionProof(hashes, index, treeSize) };
+    },
+  );
+
+  app.get(
+    '/keys/log/proof/consistency',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const query = req.query as { old?: string; new?: string };
+      const oldSize = Number.parseInt(query.old ?? '', 10);
+      const hashes = keyLogHashes();
+      const newSize = query.new === undefined ? hashes.length : Number.parseInt(query.new, 10);
+      if (!Number.isInteger(oldSize) || !Number.isInteger(newSize) || oldSize < 0 || oldSize > newSize || newSize > hashes.length) {
+        return reply.code(400).send({ error: 'geçersiz Merkle consistency parametresi' });
+      }
+      return { old_size: oldSize, new_size: newSize, old_root: merkleRoot(hashes.slice(0, oldSize)), new_root: merkleRoot(hashes.slice(0, newSize)), proof: consistencyProof(hashes, oldSize, newSize) };
     },
   );
 
