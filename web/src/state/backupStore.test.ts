@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { b64, randomBytes } from '../crypto/bytes';
 import { generateIdentity, openIdentityBlob, sealIdentityBlob, wrapKeyFor } from '../crypto/identity';
 import { sodiumReady } from '../crypto/sodium';
-import { buildFreshRegisterMaterial, classifyRestoreDevices, mergeBackupWrappedKeys, validateBackupIdentity } from './backupStore';
+import { buildFreshRegisterMaterial, buildFreshRegisterMaterialFromOpened, classifyRestoreDevices, mergeBackupWrappedKeys, validateBackupIdentity } from './backupStore';
 import { deriveKeys } from '../crypto/argon2';
 import type { BackupPayload } from '../crypto/backupArchive';
 
@@ -32,6 +32,16 @@ describe('backup restore state', () => {
     const opened = openIdentityBlob(material.key_blob, next.kek);
     expect(material.public_key).toBe(b64(identity.publicKey));
     expect(opened.deviceId).toBeNull();
+    expect(b64(opened.privateKey)).toBe(b64(identity.privateKey));
+  });
+
+  it('builds fresh-register material from an archive identity without source session KEK', async () => {
+    await sodiumReady;
+    const identity = generateIdentity();
+    const material = await buildFreshRegisterMaterialFromOpened({ privateKey: identity.privateKey, signPrivateKey: null, deviceId: null }, 'new-password');
+    const next = await deriveKeys('new-password', material.kdf_salt);
+    const opened = openIdentityBlob(material.key_blob, next.kek);
+    expect(material.public_key).toBe(b64(identity.publicKey));
     expect(b64(opened.privateKey)).toBe(b64(identity.privateKey));
   });
 

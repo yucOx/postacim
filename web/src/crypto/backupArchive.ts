@@ -1,7 +1,8 @@
 import { argon2id } from 'hash-wasm';
 import { b64, concat, fromHex, randomBytes, unb64 } from './bytes';
-import { deriveKeys } from './argon2';
+import { deriveKeys, newKdfSaltHex } from './argon2';
 import { sodium, sodiumReady } from './sodium';
+import { openIdentityBlob, type OpenedIdentity } from './identity';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -37,6 +38,7 @@ export interface BackupPayload {
   nick: string;
   created_at: number;
   identity_blob: string;
+  identity_rewrapped?: { blob: string };
   devices: BackupDevice[];
   wrapped_keys: BackupWrappedKey[];
 }
@@ -81,6 +83,11 @@ const deriveSubkeys = (kek: Uint8Array): { encKey: Uint8Array; macKey: Uint8Arra
   macKey: domainKey('postacim/backup-mac/v1', kek),
 });
 
+export async function deriveBackupIdentityKek(passphrase: string, saltHex: string): Promise<Uint8Array> {
+  const kek = await deriveBackupKek(passphrase, saltHex);
+  return domainKey('postacim/backup-identity/v1', deriveSubkeys(kek).encKey);
+}
+
 const headerForMac = (header: BackupHeader): string => canonical(header);
 const macInput = (header: BackupHeader, ciphertext: string, tag: string): Uint8Array =>
   enc.encode(`${headerForMac(header)}${ciphertext}${tag}`);
@@ -91,6 +98,7 @@ const validPayload = (value: unknown): value is BackupPayload => {
   return p.schema_version === SCHEMA_VERSION &&
     typeof p.user_id === 'string' && typeof p.nick === 'string' &&
     Number.isInteger(p.created_at) && typeof p.identity_blob === 'string' &&
+    (p.identity_rewrapped === undefined || (typeof p.identity_rewrapped === 'object' && typeof p.identity_rewrapped.blob === 'string')) &&
     Array.isArray(p.devices) && p.devices.every((d) => d && typeof d.device_id === 'string' && typeof d.device_secret === 'string' && (d.pq_secret === undefined || typeof d.pq_secret === 'string')) &&
     Array.isArray(p.wrapped_keys) && p.wrapped_keys.every((k) => k && typeof k.channel_id === 'string' && Number.isInteger(k.key_version) && typeof k.scope === 'string' && typeof k.wrapped_key === 'string');
 };
@@ -124,10 +132,11 @@ export async function backupKeMatchesPassword(
   return expected.length === derived.authMaterial.length && sodium.memcmp(expected, derived.authMaterial);
 }
 
-export async function sealBackup(payload: BackupPayload, passphrase: string, opts: { created_at?: number } = {}): Promise<string> {
+export async function sealBackup(payload: BackupPayload, passphrase: string, opts: { created_at?: number; saltHex?: string } = {}): Promise<string> {
   await sodiumReady;
   if (!validatePassphrasePolicy(passphrase) || !validPayload(payload)) throw new BackupArchiveError();
-  const salt = Array.from(randomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
+  const salt = opts.saltHex ?? newKdfSaltHex();
+  if (!/^[0-9a-f]{32}$/i.test(salt)) throw new BackupArchiveError();
   const kek = await deriveBackupKek(passphrase, salt);
   const { encKey, macKey } = deriveSubkeys(kek);
   const header: BackupHeader = {
@@ -145,6 +154,24 @@ export async function sealBackup(payload: BackupPayload, passphrase: string, opt
   const tag = b64(encrypted.slice(encrypted.length - AEAD_TAG_BYTES));
   const metadata_mac = b64(sodium.crypto_generichash(32, macInput(header, ciphertext, tag), macKey));
   return JSON.stringify({ ...header, ciphertext, tag, metadata_mac });
+}
+
+export async function openBackupIdentityRewrapped(
+  envelopeText: string,
+  passphrase: string,
+  payload: BackupPayload,
+): Promise<OpenedIdentity> {
+  if (!payload.identity_rewrapped?.blob) throw new BackupArchiveError();
+  let envelope: unknown;
+  try { envelope = JSON.parse(envelopeText); } catch { throw new BackupArchiveError(); }
+  const salt = (envelope as { kdf?: { salt?: unknown } })?.kdf?.salt;
+  if (typeof salt !== 'string') throw new BackupArchiveError();
+  const identityKek = await deriveBackupIdentityKek(passphrase, salt);
+  try {
+    return openIdentityBlob(payload.identity_rewrapped.blob, identityKek);
+  } catch {
+    throw new BackupArchiveError();
+  }
 }
 
 export async function openBackup(envelopeText: string, passphrase: string): Promise<BackupPayload> {

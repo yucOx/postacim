@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { b64, randomBytes } from './bytes';
 import { sodiumReady } from './sodium';
 import { deriveKeys } from './argon2';
+import { generateIdentity, openIdentityBlob, sealIdentityBlob } from './identity';
 import {
   openBackup,
+  openBackupIdentityRewrapped,
+  deriveBackupIdentityKek,
   backupKeMatchesPassword,
   sealBackup,
   validatePassphrasePolicy,
@@ -73,5 +76,17 @@ describe('encrypted backup archive', () => {
     }));
     const archive = await sealBackup(p, 'correct horse battery staple');
     expect((await openBackup(archive, 'correct horse battery staple')).wrapped_keys).toHaveLength(120);
+  });
+
+  it('opens optional identity_rewrapped with archive-derived key', async () => {
+    const identity = generateIdentity();
+    const saltHex = '00112233445566778899aabbccddeeff';
+    const identityKek = await deriveBackupIdentityKek('correct horse battery staple', saltHex);
+    const p = payload();
+    p.identity_rewrapped = { blob: sealIdentityBlob(identity.privateKey, identityKek) };
+    const archive = await sealBackup(p, 'correct horse battery staple', { saltHex });
+    const openedPayload = await openBackup(archive, 'correct horse battery staple');
+    const opened = await openBackupIdentityRewrapped(archive, 'correct horse battery staple', openedPayload);
+    expect(Array.from(opened.privateKey)).toEqual(Array.from(identity.privateKey));
   });
 });

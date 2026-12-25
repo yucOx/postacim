@@ -2,9 +2,9 @@ import { create } from 'zustand';
 import { api } from '../api/client';
 import { b64, unb64 } from '../crypto/bytes';
 import { deriveKeys, newKdfSaltHex } from '../crypto/argon2';
-import { openIdentityBlob, sealIdentityBlob, signPublicKeyFromPrivate, unwrapMyKey, wrapKeyFor } from '../crypto/identity';
+import { openIdentityBlob, sealIdentityBlob, signPublicKeyFromPrivate, unwrapMyKey, wrapKeyFor, generateDeviceId, type OpenedIdentity } from '../crypto/identity';
 import { unlockWithPasskey, unwrapLinkedDeviceSecret, wrapLinkedDeviceSecret } from '../crypto/devicekey';
-import { backupKeMatchesPassword, openBackup, sealBackup, type BackupPayload } from '../crypto/backupArchive';
+import { backupKeMatchesPassword, deriveBackupIdentityKek, openBackup, openBackupIdentityRewrapped, sealBackup, type BackupPayload } from '../crypto/backupArchive';
 import { useAuthStore } from './authStore';
 import { useAppStore } from './appStore';
 import { useDeviceStore } from './deviceStore';
@@ -33,6 +33,11 @@ export type BackupEpochKeys = Record<string, Record<number, Uint8Array>>;
 const secretPrefix = 'pgv_device_secret_';
 const equalBytes = (a: Uint8Array, b: Uint8Array): boolean =>
   a.length === b.length && a.every((value, index) => value === b[index]);
+
+const sameOpenedIdentity = (a: OpenedIdentity, b: OpenedIdentity): boolean =>
+  equalBytes(a.privateKey, b.privateKey) &&
+  ((a.signPrivateKey === null && b.signPrivateKey === null) ||
+    (a.signPrivateKey !== null && b.signPrivateKey !== null && equalBytes(a.signPrivateKey, b.signPrivateKey)));
 
 export function classifyRestoreDevices(devices: BackupPayload['devices'], activeIds: Set<string>): {
   revokedDeviceIds: string[];
@@ -89,7 +94,16 @@ export async function buildFreshRegisterMaterial(payload: BackupPayload, sourceK
   sign_public_key?: string;
   key_blob: string;
 }> {
-  const opened = openIdentityBlob(payload.identity_blob, sourceKek);
+  return buildFreshRegisterMaterialFromOpened(openIdentityBlob(payload.identity_blob, sourceKek), password);
+}
+
+export async function buildFreshRegisterMaterialFromOpened(opened: OpenedIdentity, password: string): Promise<{
+  kdf_salt: string;
+  auth_material: string;
+  public_key: string;
+  sign_public_key?: string;
+  key_blob: string;
+}> {
   const kdf_salt = newKdfSaltHex();
   const next = await deriveKeys(password, kdf_salt);
   const publicKey = sodium.crypto_scalarmult_base(opened.privateKey);
@@ -157,16 +171,26 @@ export const useBackupStore = create<BackupState>((set) => ({
         ...Object.entries(app.channelKeys).flatMap(([channel_id, epochs]) => Object.entries(epochs).map(([key_version, key]) => ({ channel_id, key_version: Number(key_version), scope: 'ch', wrapped_key: wrapKeyFor(key, backupPublicKey) }))),
         ...Object.entries(app.dmChannelKeys).flatMap(([channel_id, epochs]) => Object.entries(epochs).map(([key_version, key]) => ({ channel_id, key_version: Number(key_version), scope: channel_id.startsWith('gdm_') ? 'gdm' : 'dm', wrapped_key: wrapKeyFor(key, backupPublicKey) }))),
       ];
+      if (!auth.privateKey) throw new Error('backup identity mismatch');
+      const saltHex = newKdfSaltHex();
+      const identityKek = await deriveBackupIdentityKek(passphrase, saltHex);
+      const identityRewrapped = sealIdentityBlob(
+        auth.privateKey,
+        identityKek,
+        auth.signPrivateKey ?? undefined,
+        auth.deviceId ?? generateDeviceId(),
+      );
       const payload: BackupPayload = {
         schema_version: 1,
         user_id: auth.user.id,
         nick: auth.user.nick,
         created_at: opts.created_at ?? Date.now(),
         identity_blob: me.user.key_blob,
+        identity_rewrapped: { blob: identityRewrapped },
         devices,
         wrapped_keys,
       };
-      return await sealBackup(payload, passphrase, opts);
+      return await sealBackup(payload, passphrase, { ...opts, saltHex });
     } catch (error) {
       set({ lastError: error instanceof Error ? error.message : 'backup failed' });
       throw error;
@@ -225,8 +249,16 @@ export const useBackupStore = create<BackupState>((set) => ({
       if (!fileText) throw new Error('fresh restore archive is required');
       const payload = await openBackup(fileText, passphrase);
       const sourceKek = useAuthStore.getState().kek;
-      if (!sourceKek) throw new Error('fresh restore requires the source identity unlock');
-      const material = await buildFreshRegisterMaterial(payload, sourceKek, password);
+      let sourceIdentity: OpenedIdentity | null = null;
+      if (sourceKek) sourceIdentity = openIdentityBlob(payload.identity_blob, sourceKek);
+      let archiveIdentity: OpenedIdentity | null = null;
+      if (payload.identity_rewrapped) archiveIdentity = await openBackupIdentityRewrapped(fileText, passphrase, payload);
+      if (sourceIdentity && archiveIdentity && !sameOpenedIdentity(sourceIdentity, archiveIdentity)) {
+        throw new Error('backup identity mismatch');
+      }
+      const identity = sourceIdentity ?? archiveIdentity;
+      if (!identity) throw new Error('bu arşiv offline restore desteklemiyor');
+      const material = await buildFreshRegisterMaterialFromOpened(identity, password);
       await api('/auth/register-from-backup', {
         method: 'POST',
         body: { nick, ...material, ...(turnstileToken ? { turnstile_token: turnstileToken } : {}) },
