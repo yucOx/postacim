@@ -112,6 +112,14 @@ export function dhStepRoot(seed: Uint8Array, dhOut: Uint8Array, j: number): Uint
   return H(new Uint8Array([...seed, ...enc.encode('dh'), ...le32(j), ...dhOut]));
 }
 
+/** v5 group MAC key. Per-step and RAM-only at call sites, never persisted. */
+export function dhStepMacKey(epochKey: Uint8Array, senderId: string, deviceId: string, step: number): Uint8Array {
+  return H(new Uint8Array([
+    ...enc.encode('postacim/msg-mac/v5'), ...epochKey,
+    ...enc.encode(senderId), ...enc.encode(deviceId), ...le32(step),
+  ]));
+}
+
 // adım içi kök önbelleği: per step_root b64 → roots[l]. Bellekte; 32B/kök.
 const stepCache = new Map<string, Uint8Array[]>();
 

@@ -4,7 +4,7 @@ import { api, apiMultipart } from '../api/client';
 import type { ChatMessage } from '../api/types';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
-import { decryptText, encryptText, nextSendIndex, DecryptError, type MsgScope } from '../crypto/message';
+import { decryptText, encryptText, nextSendIndex, DecryptError, V5_CUTOVER_MS, type MsgScope } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
 import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
 import { dhParamsFor, dmAnchorIds } from './dhstep';
@@ -16,6 +16,7 @@ import { ttlSeconds } from './ttlStore';
 import { waitMessageDelay } from './messageDelayStore';
 import { onServerEvent } from '../ws/socket';
 import { serverMsg } from '../lib/serverMsg';
+import { b64 } from '../crypto/bytes';
 
 // dm_/gdm_ ids never collide with chatStore's channel ids — separate filter is safe
 const replays = new ReplayFilter();
@@ -316,7 +317,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
       index,
-    }, { signPrivateKey }, dh);
+    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
     set({ sending: true });
     try {
       await api(`${baseOf(dmId)}/${dmId}/messages`, {
@@ -371,7 +372,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
       index,
-    }, { signPrivateKey }, dh);
+    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
     set({ sending: true });
     try {
       await apiMultipart(`${baseOf(dmId)}/${dmId}/messages`, {
@@ -416,7 +417,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
       index,
-    }, { signPrivateKey }, dh);
+    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
     set({ sending: true });
     try {
       const res = await api<{ edited_at: number }>(`/messages/${kindOf(dmId)}/${dmId}/${messageId}`, {

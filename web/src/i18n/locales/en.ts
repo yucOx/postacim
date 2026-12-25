@@ -5,7 +5,7 @@ export default {
     ok: 'ok',
   },
   call: {
-    verifiedSender: 'sender identity verified (Ed25519)',
+    verifiedSender: 'participant verification (Ed25519 attest)',
     fullscreenExit: 'exit full screen',
     fullscreenEnter: 'full screen',
     micOn: 'mute microphone',

@@ -9,6 +9,7 @@ import {
   dhMsgKey,
   dhShared,
   dhStepRoot,
+  dhStepMacKey,
   encodeDhHeader,
   skippedKeyCache,
 } from './dhratchet';
@@ -19,6 +20,8 @@ export interface PlainMessage {
   sent: number;
   /** v2 formatında: bu mesajın zincir index'i (gönderim sırası, sıfırdan başlar) */
   ratchet?: { i: number };
+  /** v5 MAC binding, encrypted inside message body */
+  device_id?: string;
 }
 
 // AAD binds ciphertext to scope + channel + key epoch: the server cannot
@@ -63,6 +66,8 @@ const PAD_MAGIC = 0x01;
 const PAD_MAGIC_V2 = 0x02;
 // v4: DH ratchet'li mesaj — iç düzen aynı; dışa 40B DH header eklenir (bkz. dhratchet.ts)
 const PAD_MAGIC_V4 = 0x04;
+// v5: DH ratchet payload plus participant MAC (MAC sits outside AEAD)
+export const PAD_MAGIC_V5 = 0x05;
 const HEADER_LEN = 5; // magic (1) + gövde uzunluğu LE (4)
 
 // header dahil toplam boyutu ait olduğu bucket'a yuvarlar
@@ -94,6 +99,11 @@ function paddedSize(total: number): number {
 // anahtar rotasyonu (epoch) sınırlar, ratchet değil.)
 const enc = new TextEncoder();
 const H = (data: Uint8Array): Uint8Array => sodium.crypto_generichash(32, data, null);
+const le32 = (n: number): Uint8Array => {
+  const out = new Uint8Array(4);
+  new DataView(out.buffer).setUint32(0, n, true);
+  return out;
+};
 const cat = (...parts: Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
@@ -141,7 +151,11 @@ const MAX_RATCHET_SCAN = 10_000;
 // eski sunucu zaman damgalı imzasız mesajlar kabul edilir, sonrakiler reddedilir.
 // (Sabit istemcide yaşar: dağıtım + 2 hafta hoşgörü.)
 export const SIGN_CUTOVER_MS = Date.parse('2026-10-01T00:00:00Z');
+export const V5_CUTOVER_MS = Date.parse('2027-01-01T00:00:00Z');
 const SIG_LEN = 64; // crypto_sign_BYTES
+const MAC_LEN = 32;
+
+export interface MacParams { deviceId: string }
 
 export interface SigContext {
   /** göndericinin anahtar defterindeki Ed25519 public key'leri (key değişimi
@@ -201,15 +215,17 @@ export function encryptText(
   signer?: { signPrivateKey: Uint8Array },
   // verilirse v4: DH ratchet — başlık taşınır, anahtar DH zincirinden gelir
   dh?: DhSendParams,
+  mac?: MacParams,
 ): { nonce: string; ciphertext: string } {
+  if (mac && noPad) throw new Error('v5: padding gerekli');
   const nonce = sodium.randombytes_buf(sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
-  const msg: PlainMessage = { t: 'msg', body, sent: Date.now() };
+  const msg: PlainMessage = { t: 'msg', body, sent: Date.now(), ...(mac ? { device_id: mac.deviceId } : {}) };
   if (ratchet) msg.ratchet = { i: ratchet.index };
   const plain = enc.encode(JSON.stringify(msg));
   let payload = plain;
   if (!noPad) {
     payload = new Uint8Array(paddedSize(plain.length + HEADER_LEN));
-    payload[0] = dh && ratchet ? PAD_MAGIC_V4 : ratchet ? PAD_MAGIC_V2 : PAD_MAGIC;
+    payload[0] = mac ? PAD_MAGIC_V5 : dh && ratchet ? PAD_MAGIC_V4 : ratchet ? PAD_MAGIC_V2 : PAD_MAGIC;
     new DataView(payload.buffer).setUint32(1, plain.length, true);
     payload.set(plain, HEADER_LEN);
   }
@@ -234,12 +250,41 @@ export function encryptText(
     nonce,
     aeadKey,
   );
+  if (mac) {
+    if (!ratchet) throw new Error('v5: ratchet gerekli');
+    const macKey = messageMacKey(key, ratchet.senderId, mac.deviceId, ratchet.index);
+    const macInput = messageMacInput(channelId, version, scope, ratchet.senderId, mac.deviceId, ratchet.index, header, aadStr, ct);
+    const tag = sodium.crypto_generichash(32, macInput, macKey);
+    return { nonce: b64(nonce), ciphertext: b64(header ? cat(header, ct, tag) : cat(ct, tag)) };
+  }
   if (!signer) return { nonce: b64(nonce), ciphertext: b64(header ? cat(header, ct) : ct) };
   const sig = sodium.crypto_sign_detached(
     header ? cat(header, ct, enc.encode(aadStr)) : cat(ct, enc.encode(aadStr)),
     signer.signPrivateKey,
   );
   return { nonce: b64(nonce), ciphertext: b64(header ? cat(header, ct, sig) : cat(ct, sig)) };
+}
+
+export function messageMacKey(epochKey: Uint8Array, senderId: string, deviceId: string, step: number): Uint8Array {
+  return dhStepMacKey(epochKey, senderId, deviceId, step);
+}
+
+function messageMacInput(
+  channelId: string,
+  version: number,
+  scope: MsgScope,
+  senderId: string,
+  deviceId: string,
+  step: number,
+  dhHeader: Uint8Array | null,
+  aadStr: string,
+  ciphertext: Uint8Array,
+): Uint8Array {
+  return cat(
+    new Uint8Array([version & 0xff]), enc.encode(channelId), enc.encode(scope),
+    enc.encode(senderId), enc.encode(deviceId), le32(step),
+    dhHeader ?? new Uint8Array(), enc.encode(aadStr), ciphertext,
+  );
 }
 
 export class DecryptError extends Error {
@@ -284,6 +329,17 @@ export function decryptText(
       return null;
     }
   };
+  const verifyV5 = (pt: Uint8Array, body: Uint8Array, tag: Uint8Array, step: number, header: Uint8Array | null, aadStr: string): PlainMessage => {
+    const parsed = parseBody(pt, step);
+    if (pt[0] !== PAD_MAGIC_V5 || !parsed.device_id || !senderId) throw new DecryptError();
+    const expected = sodium.crypto_generichash(
+      MAC_LEN,
+      messageMacInput(channelId, version, scope, senderId, parsed.device_id, step, header, aadStr, body),
+      messageMacKey(key, senderId, parsed.device_id, step),
+    );
+    if (!sodium.memcmp(expected, tag)) throw new DecryptError();
+    return parsed;
+  };
   // v1 (epoch anahtarı) + v2 (ratchet taraması) yolu: hangi AAD ile açıldığını
   // da döner — v3 imzası tam bu AAD üzerinden doğrulanır
   const openAll = (bytes: Uint8Array): { pt: Uint8Array; aadUsed: string; scanIdx: number | null } | null => {
@@ -319,6 +375,22 @@ export function decryptText(
       if (dhOut.length === 32) {
         const stepRoot = dhStepRoot(seed, dhOut, head.j);
         const stepId = `${b64(head.dhPub)}:${head.j}`;
+        if (ct.length >= DH_HEADER_LEN + MAC_LEN + 16) {
+          const body = ct.slice(DH_HEADER_LEN, ct.length - MAC_LEN);
+          const tag = ct.slice(ct.length - MAC_LEN);
+          for (let l = 0; l < DH_STEP_MSGS; l++) {
+            const idx = head.base + l;
+            const aadStr = aad(scope, channelId, version, binding, idx, toHex(head.dhPub));
+            const cached = skippedKeyCache.get(senderId, stepId, l);
+            const pt = tryOpen(cached ?? dhMsgKey(stepRoot, l), aadStr, body);
+            if (!pt || pt[0] !== PAD_MAGIC_V5) continue;
+            const parsed = verifyV5(pt, body, tag, idx, ct.slice(0, DH_HEADER_LEN), aadStr);
+            for (let skipped = 0; skipped < l; skipped++) {
+              if (!skippedKeyCache.get(senderId, stepId, skipped)) skippedKeyCache.put(senderId, stepId, skipped, dhMsgKey(stepRoot, skipped));
+            }
+            return parsed;
+          }
+        }
         for (const sigLen of [SIG_LEN, 0]) {
           if (ct.length < DH_HEADER_LEN + sigLen + 16) continue;
           const body = ct.slice(DH_HEADER_LEN, ct.length - sigLen);
@@ -331,6 +403,7 @@ export function decryptText(
             const pt = tryOpen(msgKey, aadStr, body);
             if (!pt) continue;
             if (sig) {
+              if (sigCtx && sigCtx.sentAt >= V5_CUTOVER_MS) throw new DecryptError();
               const candidates = sigCtx?.signPublicKey;
               if (!candidates || candidates.length === 0) throw new DecryptError();
               const signed = cat(ct.slice(0, DH_HEADER_LEN), body, enc.encode(aadStr));
@@ -357,9 +430,21 @@ export function decryptText(
       }
     }
   }
+  // v5 non-DH ratchet path, retained for callers that have not enabled DH yet.
+  if (senderId && ct.length > MAC_LEN + 16) {
+    const body = ct.slice(0, ct.length - MAC_LEN);
+    const tag = ct.slice(ct.length - MAC_LEN);
+    for (let i = 0; i <= MAX_RATCHET_SCAN; i++) {
+      const aadStr = aad(scope, channelId, version, binding, i);
+      const pt = tryOpen(ratchetMsgKey(key, senderId, i), aadStr, body);
+      if (!pt || pt[0] !== PAD_MAGIC_V5) continue;
+      return verifyV5(pt, body, tag, i, null, aadStr);
+    }
+  }
   // 2) imzasız yol: tam ciphertext (v1/v2). Cutover'dan sonra imzasız kabul edilmez.
   const legacy = openAll(ct);
   if (legacy) {
+    if (sigCtx && sigCtx.sentAt >= V5_CUTOVER_MS) throw new DecryptError();
     if (sigCtx && sigCtx.sentAt >= SIGN_CUTOVER_MS) throw new DecryptError();
     return parseBody(legacy.pt, legacy.scanIdx);
   }
@@ -373,6 +458,7 @@ export function decryptText(
     if (opened) {
       const candidates = sigCtx?.signPublicKey;
       if (!candidates || candidates.length === 0) throw new DecryptError();
+      if (sigCtx && sigCtx.sentAt >= V5_CUTOVER_MS) throw new DecryptError();
       const signed = cat(body, enc.encode(opened.aadUsed));
       const ok = candidates.some((pk) => {
         try {
@@ -398,7 +484,7 @@ export function decryptText(
 // header (v1: 0x01 / v2: 0x02 / v4: 0x04 + uzunluk; eski: headersız) + JSON + scan çelişki kontrolü
 function parseBody(pt: Uint8Array, scanIdx: number | null): PlainMessage {
   let body = pt;
-  if (pt.length >= HEADER_LEN && (pt[0] === PAD_MAGIC || pt[0] === PAD_MAGIC_V2 || pt[0] === PAD_MAGIC_V4)) {
+  if (pt.length >= HEADER_LEN && (pt[0] === PAD_MAGIC || pt[0] === PAD_MAGIC_V2 || pt[0] === PAD_MAGIC_V4 || pt[0] === PAD_MAGIC_V5)) {
     const len = new DataView(pt.buffer, pt.byteOffset, pt.byteLength).getUint32(1, true);
     body = pt.subarray(HEADER_LEN, HEADER_LEN + len);
   }

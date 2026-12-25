@@ -8,7 +8,7 @@ export default {
   },
   // CallControls (araç çubuğu + yayın diyaloğu)
   call: {
-    verifiedSender: 'yayıncı kimliği doğrulandı (Ed25519)',
+    verifiedSender: 'katılımcı doğrulaması (Ed25519 attest)',
     fullscreenExit: 'tam ekrandan çık',
     fullscreenEnter: 'tam ekran',
     micOn: 'mikrofonu kapat',

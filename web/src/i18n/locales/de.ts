@@ -5,7 +5,7 @@ export default {
     ok: 'ok',
   },
   call: {
-    verifiedSender: 'absenderidentität verifiziert (Ed25519)',
+    verifiedSender: 'Teilnehmerprüfung (Ed25519-Attest)',
     fullscreenExit: 'Vollbild verlassen',
     fullscreenEnter: 'Vollbild',
     micOn: 'Mikrofon stummschalten',

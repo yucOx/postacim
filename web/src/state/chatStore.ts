@@ -4,7 +4,7 @@ import { api, apiMultipart, ApiError } from '../api/client';
 import type { ChatMessage } from '../api/types';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
-import { decryptText, encryptText, nextSendIndex, DecryptError } from '../crypto/message';
+import { decryptText, encryptText, nextSendIndex, DecryptError, V5_CUTOVER_MS } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
 import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
 import { dhParamsFor } from './dhstep';
@@ -16,6 +16,7 @@ import { ttlSeconds } from './ttlStore';
 import { waitMessageDelay } from './messageDelayStore';
 import { onServerEvent } from '../ws/socket';
 import { serverMsg } from '../lib/serverMsg';
+import { b64 } from '../crypto/bytes';
 
 // server replay sightings for this session; channel ids never collide with dmChatStore's
 const replays = new ReplayFilter();
@@ -306,7 +307,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
           senderId,
           index,
-        }, { signPrivateKey }, dh);
+        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
         try {
           await api(`/channels/${channelId}/messages`, {
             method: 'POST',
@@ -384,7 +385,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
           senderId,
           index,
-        }, { signPrivateKey }, dh);
+        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
         try {
           await apiMultipart(`/channels/${channelId}/messages`, {
             key_version: version,
@@ -451,7 +452,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
           senderId,
           index,
-        }, { signPrivateKey }, dh);
+        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
         try {
           const res = await api<{ edited_at: number }>(`/messages/ch/${channelId}/${messageId}`, {
             method: 'PATCH',
