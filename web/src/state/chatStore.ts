@@ -4,7 +4,7 @@ import { api, apiMultipart, ApiError } from '../api/client';
 import type { ChatMessage } from '../api/types';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
-import { decryptText, encryptText, nextSendIndex, DecryptError, V5_CUTOVER_MS } from '../crypto/message';
+import { decryptText, encryptText, nextSendIndex, DecryptError, V5_CUTOVER_MS, V5_V6_CUTOVER_MS } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
 import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
 import { dhParamsFor } from './dhstep';
@@ -63,6 +63,7 @@ export interface DisplayMessage {
   replyTo?: { id: number; nick: string } | null;
   /** grouped reaction chips as served by history / kept live by reaction:update */
   reactions: Reaction[];
+  sealedSender?: boolean;
 }
 
 interface ChatState {
@@ -96,6 +97,24 @@ function metaOf(raw: ChatMessage): Pick<DisplayMessage, 'replyTo' | 'reactions'>
   };
 }
 
+function senderCandidates(app: ReturnType<typeof useAppStore.getState>): string[] {
+  const ids = new Set<string>(Object.keys(app.publicKeys));
+  for (const community of app.communities) for (const member of community.members) ids.add(member.id);
+  const me = useAuthStore.getState().user?.id;
+  if (me) ids.add(me);
+  return [...ids];
+}
+
+function senderNick(app: ReturnType<typeof useAppStore.getState>, id: string): string {
+  const me = useAuthStore.getState().user;
+  if (me?.id === id) return me.nick;
+  for (const community of app.communities) {
+    const member = community.members.find((m) => m.id === id);
+    if (member) return member.nick;
+  }
+  return id;
+}
+
 function toDisplay(raw: ChatMessage): DisplayMessage {
   const meta = metaOf(raw);
   const expiry = { expiresAt: raw.expires_at ?? undefined };
@@ -105,8 +124,8 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
     return {
       id: raw.id,
       channelId: raw.channel_id,
-      senderId: raw.sender_id,
-      nick: raw.nick,
+      senderId: raw.sender_id ?? '',
+      nick: raw.nick ?? '',
       sentAt: raw.sent_at,
       clientId: raw.client_id ?? undefined,
       clientSentAt: raw.sent_at_client ?? undefined,
@@ -121,8 +140,8 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
     return {
       id: raw.id,
       channelId: raw.channel_id,
-      senderId: raw.sender_id,
-      nick: raw.nick,
+      senderId: raw.sender_id ?? '',
+      nick: raw.nick ?? '',
       sentAt: raw.sent_at,
       clientId: raw.client_id ?? undefined,
       clientSentAt: raw.sent_at_client ?? undefined,
@@ -145,8 +164,8 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
     return {
       id: raw.id,
       channelId: raw.channel_id,
-      senderId: raw.sender_id,
-      nick: raw.nick,
+      senderId: raw.sender_id ?? '',
+      nick: raw.nick ?? '',
       sentAt: raw.sent_at,
       clientId: raw.client_id ?? undefined,
       clientSentAt: raw.sent_at_client ?? undefined,
@@ -156,15 +175,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
       ...meta,
     };
   try {
-    return {
-      id: raw.id,
-      channelId: raw.channel_id,
-      senderId: raw.sender_id,
-      nick: raw.nick,
-      sentAt: raw.sent_at,
-      clientId: raw.client_id ?? undefined,
-      clientSentAt: raw.sent_at_client ?? undefined,
-      body: decryptText(
+    const opened = decryptText(
         raw.channel_id,
         raw.key_version,
         key,
@@ -172,14 +183,26 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
         raw.ciphertext,
         'ch',
         bind,
-        raw.sender_id,
+        raw.sender_id ?? undefined,
         // gönderen atfı: imza doğrulama + cutover bağlamı. Kendi mesajımız için
         // RAM'deki public yetiyor (KDF/password korumalı) — keytransparency
         // sync beklenmeden decode başarır; başkaları için defter kullanılır.
-        { signPublicKey: resolveSignKeys(raw.sender_id, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at },
+        { signPublicKey: resolveSignKeys(raw.sender_id ?? '', useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at },
         // v4 okuma yolu: epok çapası private (row'un kendi epok anahtarından)
         { myPriv: dhAnchor('ch', key).privateKey },
-      ).body,
+        senderCandidates(app),
+      );
+    const resolvedSender = opened.sender_id ?? raw.sender_id ?? '';
+    return {
+      id: raw.id,
+      channelId: raw.channel_id,
+      senderId: resolvedSender,
+      nick: raw.nick ?? (opened.sender_id ? senderNick(app, opened.sender_id) : ''),
+      sentAt: raw.sent_at,
+      clientId: raw.client_id ?? undefined,
+      clientSentAt: raw.sent_at_client ?? undefined,
+      body: opened.body,
+      sealedSender: opened.sender_id != null,
       ...expiry,
       ...edited,
       ...meta,
@@ -189,8 +212,8 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
     return {
       id: raw.id,
       channelId: raw.channel_id,
-      senderId: raw.sender_id,
-      nick: raw.nick,
+      senderId: raw.sender_id ?? '',
+      nick: raw.nick ?? '',
       sentAt: raw.sent_at,
       clientId: raw.client_id ?? undefined,
       clientSentAt: raw.sent_at_client ?? undefined,
@@ -316,6 +339,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               ...enc,
               client_id: clientId,
               sent_at_client: clientSentAt,
+          sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
               // kaybolan mesajlar: seçili TTL varsa expires_at body'ye eklenir
               // (AAD dışı sunucu metadata'sı)
               ...(ttl > 0 ? { expires_at: Date.now() + ttl * 1000 } : {}),
@@ -393,6 +417,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             ciphertext: enc.ciphertext,
             client_id: clientId,
             sent_at_client: clientSentAt,
+          sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
             ...(ttl > 0 ? { expires_at: Date.now() + ttl * 1000 } : {}),
             ...(replyTo ? { reply_to: replyTo } : {}),
             attachment_id: secret.id,
@@ -461,6 +486,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               ...enc,
               client_id: clientId,
               sent_at_client: clientSentAt,
+          sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
             },
           });
           // anında yerel yansıma — WS olayı aynı veriyi idempotent taşır

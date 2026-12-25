@@ -227,29 +227,29 @@ export default function ChatView({ channelId, channelName }: { channelId: string
                     onToggleReaction={(emoji, mine) =>
                       void toggleReaction(channelId, m.id, emoji, mine).catch(() => {})
                     }
-                    canDeleteAll={amSender(m) || isStaff}
+                    canDeleteAll={!m.sealedSender && (amSender(m) || isStaff)}
                     onReply={() => {
                       setEditing(null);
                       setReply({ id: m.id, nick: m.nick, body: m.body });
                     }}
-                    onEdit={() => {
+                    onEdit={!m.sealedSender ? () => {
                       setReply(null);
                       setEditing({ id: m.id, body: m.body ?? '' });
-                    }}
+                    } : undefined}
                     onReact={(emoji) =>
                       void toggleReaction(channelId, m.id, emoji, !!m.reactions.find((r) => r.emoji === emoji)?.me).catch(
                         () => {},
                       )
                     }
                     onDeleteForMe={() => hideForMe(channelId, m.id)}
-                    onDeleteAll={() => void deleteForEveryone(channelId, m.id).catch(() => {})}
+                    onDeleteAll={!m.sealedSender ? () => void deleteForEveryone(channelId, m.id).catch(() => {}) : () => {}}
                   />
                   {library.badge(m.id)}
                   <HoverActions
-                    canDeleteAll={amSender(m) || isStaff}
+                    canDeleteAll={!m.sealedSender && (amSender(m) || isStaff)}
                     onReply={() => setReply({ id: m.id, nick: m.nick, body: m.body })}
                     onReact={(emoji) => void toggleReaction(channelId, m.id, emoji, !!m.reactions.find((r) => r.emoji === emoji)?.me).catch(() => {})}
-                    onDeleteAll={() => void deleteForEveryone(channelId, m.id).catch(() => {})}
+                    onDeleteAll={!m.sealedSender ? () => void deleteForEveryone(channelId, m.id).catch(() => {}) : () => {}}
                     onDeleteForMe={() => hideForMe(channelId, m.id)}
                   />
                 </div>

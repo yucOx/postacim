@@ -402,35 +402,35 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
                     prev={prev}
                     replyBody={m.replyTo ? (library.index.available.get(m.replyTo.id)?.body ?? null) : undefined}
                     onToggleReaction={(emoji, mine) => void toggleReaction(dmId, m.id, emoji, mine).catch(() => toast.error(t('dm.reactFailed')))}
-                    canDeleteAll={amSender(m) || (!dm && gdm?.creator_id === useAuthStore.getState().user?.id)}
+                    canDeleteAll={!m.sealedSender && (amSender(m) || (!dm && gdm?.creator_id === useAuthStore.getState().user?.id))}
                     onReply={() => {
                       setEditing(null);
                       setReply({ id: m.id, nick: m.nick, body: m.body });
                     }}
-                    onEdit={() => {
+                    onEdit={!m.sealedSender ? () => {
                       setReply(null);
                       setEditing({ id: m.id, body: m.body ?? '' });
-                    }}
+                    } : undefined}
                     onReact={(emoji) =>
                       void toggleReaction(dmId, m.id, emoji, !!m.reactions.find((r) => r.emoji === emoji)?.me).catch(
                         () => {},
                       )
                     }
                     onDeleteForMe={() => hideForMe(dmId, m.id)}
-                    onDeleteAll={() => void deleteForEveryone(dmId, m.id).catch(() => toast.error(t('dm.deleteFailed')))}
+                    onDeleteAll={!m.sealedSender ? () => void deleteForEveryone(dmId, m.id).catch(() => toast.error(t('dm.deleteFailed'))) : () => {}}
                   />
                   {library.badge(m.id)}
                   <HoverActions
                     // delete-for-everyone is the sender's call (dm + gdm same
                     // rule; gdm creator may also moderate)
-                    canDeleteAll={amSender(m) || (!dm && gdm?.creator_id === useAuthStore.getState().user?.id)}
+                    canDeleteAll={!m.sealedSender && (amSender(m) || (!dm && gdm?.creator_id === useAuthStore.getState().user?.id))}
                     onReply={() => setReply({ id: m.id, nick: m.nick, body: m.body })}
                     onReact={(emoji) =>
                       void toggleReaction(dmId, m.id, emoji, !!m.reactions.find((r) => r.emoji === emoji)?.me).catch(
                         () => {},
                       )
                     }
-                    onDeleteAll={() => void deleteForEveryone(dmId, m.id).catch(() => toast.error(t('dm.deleteFailed')))}
+                    onDeleteAll={!m.sealedSender ? () => void deleteForEveryone(dmId, m.id).catch(() => toast.error(t('dm.deleteFailed'))) : () => {}}
                     onDeleteForMe={() => hideForMe(dmId, m.id)}
                   />
                 </div>

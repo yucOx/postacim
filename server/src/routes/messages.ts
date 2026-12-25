@@ -25,7 +25,11 @@ interface PostBody {
   expires_at?: number | null;
   /** dosya eki: istemci üretimi uuid — `file` parçasıyla birlikte zorunlu */
   attachment_id?: string;
+  sealed_sender?: boolean;
 }
+
+const SEALED_SENDER_PLACEHOLDER = '__sealed__';
+const isSealedSender = (value: unknown): boolean => value === true || value === 'true' || value === 1 || value === '1';
 
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 // 64 KiB decoded → ~87.5k base64 chars
@@ -56,11 +60,11 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
     const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 100);
     const rows = db
       .prepare(
-        `SELECT m.id, m.channel_id, m.sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, ru.nick AS reply_nick
+        `SELECT m.id, m.channel_id, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE m.sender_id END AS sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, ru.nick AS reply_nick
          FROM messages m
-         JOIN users u ON u.id = m.sender_id
+         LEFT JOIN users u ON u.id = NULLIF(m.sender_id, '__sealed__')
          LEFT JOIN messages r ON r.id = m.reply_to
-         LEFT JOIN users ru ON ru.id = r.sender_id
+         LEFT JOIN users ru ON ru.id = NULLIF(r.sender_id, '__sealed__')
          WHERE m.channel_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?`,
       )
       .all(id, before, limit) as { id: number }[];
@@ -120,6 +124,8 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send({ error: 'geçersiz mesaj verisi' });
       }
       const now = Date.now();
+      const sealedSender = isSealedSender(body.sealed_sender);
+      const senderId = sealedSender ? SEALED_SENDER_PLACEHOLDER : req.user.id;
       // kaybolan mesajlar: null = kapalı; süresi geçmiş veya tavan üstü reddedilir
       const expiresAt = parseExpiresAt(body.expires_at, now);
       if (expiresAt === undefined) {
@@ -137,7 +143,7 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
         }
         const target = db
           .prepare(
-            'SELECT u.nick FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.id = ? AND m.channel_id = ?',
+            `SELECT u.nick FROM messages m LEFT JOIN users u ON u.id = NULLIF(m.sender_id, '__sealed__') WHERE m.id = ? AND m.channel_id = ?`,
           )
           .get(rt, id) as { nick: string } | undefined;
         if (!target) return reply.code(400).send({ error: 'geçersiz cevap hedefi' });
@@ -152,15 +158,15 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
       // dosya eki varsa mesaj satırı + attachments satırı tek işlemde açılır
       // (yarım çift kalmasın); blob şifreli — sunucu yalnız boyutu taşır
       const insertWithAttachment = db.transaction((): number => {
-        const info = msgInsert.run(id, req.user.id, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt);
+        const info = msgInsert.run(id, senderId, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt);
         attachInsert.run(body.attachment_id, 'ch', id, Number(info.lastInsertRowid), req.user.id, attachment!.length, now, attachment);
         return Number(info.lastInsertRowid);
       });
       const message = {
-        id: attachment ? insertWithAttachment() : Number(msgInsert.run(id, req.user.id, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt).lastInsertRowid),
+        id: attachment ? insertWithAttachment() : Number(msgInsert.run(id, senderId, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt).lastInsertRowid),
         channel_id: id,
-        sender_id: req.user.id,
-        nick: req.user.nick,
+        sender_id: sealedSender ? null : req.user.id,
+        nick: sealedSender ? null : req.user.nick,
         key_version: body.key_version,
         nonce: body.nonce,
         ciphertext: body.ciphertext,

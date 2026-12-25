@@ -646,6 +646,7 @@ export default {
     edit: 'Edit',
     editing: 'editing a message',
     edited: '(edited)',
+    sealedSenderDisabled: "editing and delete-for-everyone are disabled for sealed-sender messages",
     cancelEdit: 'cancel edit',
   },
   composer: {

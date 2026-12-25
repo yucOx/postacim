@@ -641,6 +641,7 @@ export default {
     edit: 'Bearbeiten',
     editing: 'nachricht wird bearbeitet',
     edited: '(bearbeitet)',
+    sealedSenderDisabled: "Bearbeiten und Für-alle-löschen sind bei Sealed-Sender-Nachrichten deaktiviert",
     cancelEdit: 'bearbeitung abbrechen',
   },
   composer: {

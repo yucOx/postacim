@@ -22,6 +22,8 @@ export interface PlainMessage {
   ratchet?: { i: number };
   /** v5 MAC binding, encrypted inside message body */
   device_id?: string;
+  /** v6 sealed-sender binding, encrypted inside message body */
+  sender_id?: string;
 }
 
 // AAD binds ciphertext to scope + channel + key epoch: the server cannot
@@ -68,6 +70,8 @@ const PAD_MAGIC_V2 = 0x02;
 const PAD_MAGIC_V4 = 0x04;
 // v5: DH ratchet payload plus participant MAC (MAC sits outside AEAD)
 export const PAD_MAGIC_V5 = 0x05;
+export const PAD_MAGIC_V6 = 0x06;
+export const V5_V6_CUTOVER_MS = Date.parse('2026-12-26T00:00:00Z');
 const HEADER_LEN = 5; // magic (1) + gövde uzunluğu LE (4)
 
 // header dahil toplam boyutu ait olduğu bucket'a yuvarlar
@@ -229,13 +233,18 @@ export function encryptText(
 ): { nonce: string; ciphertext: string } {
   if (mac && noPad) throw new Error('v5: padding gerekli');
   const nonce = sodium.randombytes_buf(sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
-  const msg: PlainMessage = { t: 'msg', body, sent: Date.now(), ...(mac ? { device_id: mac.deviceId } : {}) };
+  const useV6 = !!mac && Date.now() >= V5_V6_CUTOVER_MS;
+  const msg: PlainMessage = {
+    t: 'msg', body, sent: Date.now(),
+    ...(mac ? { device_id: mac.deviceId } : {}),
+    ...(useV6 && ratchet ? { sender_id: ratchet.senderId } : {}),
+  };
   if (ratchet) msg.ratchet = { i: ratchet.index };
   const plain = enc.encode(JSON.stringify(msg));
   let payload = plain;
   if (!noPad) {
     payload = new Uint8Array(paddedSize(plain.length + HEADER_LEN));
-    payload[0] = mac ? PAD_MAGIC_V5 : dh && ratchet ? PAD_MAGIC_V4 : ratchet ? PAD_MAGIC_V2 : PAD_MAGIC;
+    payload[0] = useV6 ? PAD_MAGIC_V6 : mac ? PAD_MAGIC_V5 : dh && ratchet ? PAD_MAGIC_V4 : ratchet ? PAD_MAGIC_V2 : PAD_MAGIC;
     new DataView(payload.buffer).setUint32(1, plain.length, true);
     payload.set(plain, HEADER_LEN);
   }
@@ -324,6 +333,7 @@ export function decryptText(
   sigCtx?: SigContext,
   // v4 okuma yolu: alıcının kimlik private'ı — verilmezse v4 denenmez
   dhCtx?: DhDecryptContext,
+  senderCandidates?: string[],
 ): PlainMessage {
   const nonce = unb64(nonceB64);
   const ct = unb64(ciphertextB64);
@@ -340,13 +350,15 @@ export function decryptText(
       return null;
     }
   };
-  const verifyV5 = (pt: Uint8Array, body: Uint8Array, tag: Uint8Array, step: number, header: Uint8Array | null, aadStr: string): PlainMessage => {
+  const verifyV5 = (pt: Uint8Array, body: Uint8Array, tag: Uint8Array, step: number, header: Uint8Array | null, aadStr: string, expectedSender = senderId): PlainMessage => {
     const parsed = parseBody(pt, step);
-    if (pt[0] !== PAD_MAGIC_V5 || !parsed.device_id || !senderId) throw new DecryptError();
+    const v6 = pt[0] === PAD_MAGIC_V6;
+    if ((pt[0] !== PAD_MAGIC_V5 && !v6) || !parsed.device_id || !expectedSender) throw new DecryptError();
+    if (v6 && parsed.sender_id !== expectedSender) throw new DecryptError();
     const expected = sodium.crypto_generichash(
       MAC_LEN,
-      messageMacInput(channelId, version, scope, senderId, parsed.device_id, step, header, aadStr, body),
-      messageMacKey(key, senderId, parsed.device_id, step),
+      messageMacInput(channelId, version, scope, expectedSender, parsed.device_id, step, header, aadStr, body),
+      messageMacKey(key, expectedSender, parsed.device_id, step),
     );
     if (!sodium.memcmp(expected, tag)) throw new DecryptError();
     return parsed;
@@ -368,7 +380,30 @@ export function decryptText(
     }
     return null;
   };
-  // 1) v4: DH header (40B) ‖ ct ‖ [sig 64] — dhCtx varken EN ÖNCE denenir.
+  // 1) v6 sealed-sender DH path. Sender is discovered from candidate members,
+  // then checked again against the encrypted payload and MAC binding.
+  if (!senderId && dhCtx && senderCandidates?.length && ct.length >= DH_HEADER_LEN + MAC_LEN + 16) {
+    const head = decodeDhHeader(ct);
+    if (head) {
+      const body = ct.slice(DH_HEADER_LEN, ct.length - MAC_LEN);
+      const tag = ct.slice(ct.length - MAC_LEN);
+      for (const candidate of [...new Set(senderCandidates)].slice(0, 512)) {
+        const seed = ratchetChainSeed(key, candidate);
+        const dhOut = dhShared(dhCtx.myPriv, head.dhPub);
+        const stepRoot = dhStepRoot(seed, dhOut, head.j);
+        const stepId = `${b64(head.dhPub)}:${head.j}`;
+        for (let l = 0; l < DH_STEP_MSGS; l++) {
+          const idx = head.base + l;
+          const aadStr = aad(scope, channelId, version, binding, idx, toHex(head.dhPub));
+          const pt = tryOpen(skippedKeyCache.peek(candidate, stepId, l) ?? dhMsgKey(stepRoot, l), aadStr, body);
+          if (!pt || pt[0] !== PAD_MAGIC_V6) continue;
+          const parsed = verifyV5(pt, body, tag, idx, ct.slice(0, DH_HEADER_LEN), aadStr, candidate);
+          return parsed;
+        }
+      }
+    }
+  }
+  // 2) v4: DH header (40B) ‖ ct ‖ [sig 64] — dhCtx varken EN ÖNCE denenir.
   //    En fazla DH_STEP_MSGS deneme (ucuz). v4 ciphertext'i v1/v2/v3
   //    anahtarlarıyla asla açılmaz; openAll taraması (her çağrıda ≤10k deneme,
   //    aşağıda iki kez koşar) önce çalışırsa her mesaj ~20k gereksiz op yer ve
@@ -444,6 +479,19 @@ export function decryptText(
       }
     }
   }
+  // v6 sealed-sender non-DH path.
+  if (!senderId && senderCandidates?.length && ct.length > MAC_LEN + 16) {
+    const body = ct.slice(0, ct.length - MAC_LEN);
+    const tag = ct.slice(ct.length - MAC_LEN);
+    for (const candidate of [...new Set(senderCandidates)].slice(0, 512)) {
+      for (let i = 0; i <= MAX_RATCHET_SCAN; i++) {
+        const aadStr = aad(scope, channelId, version, binding, i);
+        const pt = tryOpen(ratchetMsgKey(key, candidate, i), aadStr, body);
+        if (!pt || pt[0] !== PAD_MAGIC_V6) continue;
+        return verifyV5(pt, body, tag, i, null, aadStr, candidate);
+      }
+    }
+  }
   // v5 non-DH ratchet path, retained for callers that have not enabled DH yet.
   if (senderId && ct.length > MAC_LEN + 16) {
     const body = ct.slice(0, ct.length - MAC_LEN);
@@ -498,7 +546,7 @@ export function decryptText(
 // header (v1: 0x01 / v2: 0x02 / v4: 0x04 + uzunluk; eski: headersız) + JSON + scan çelişki kontrolü
 function parseBody(pt: Uint8Array, scanIdx: number | null): PlainMessage {
   let body = pt;
-  if (pt.length >= HEADER_LEN && (pt[0] === PAD_MAGIC || pt[0] === PAD_MAGIC_V2 || pt[0] === PAD_MAGIC_V4 || pt[0] === PAD_MAGIC_V5)) {
+  if (pt.length >= HEADER_LEN && (pt[0] === PAD_MAGIC || pt[0] === PAD_MAGIC_V2 || pt[0] === PAD_MAGIC_V4 || pt[0] === PAD_MAGIC_V5 || pt[0] === PAD_MAGIC_V6)) {
     const len = new DataView(pt.buffer, pt.byteOffset, pt.byteLength).getUint32(1, true);
     body = pt.subarray(HEADER_LEN, HEADER_LEN + len);
   }

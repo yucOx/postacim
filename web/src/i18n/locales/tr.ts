@@ -670,6 +670,7 @@ export default {
     edit: 'Düzenle',
     editing: 'mesajı düzenliyorsun',
     edited: '(düzenlendi)',
+    sealedSenderDisabled: "sealed sender mesajlarında düzenleme ve herkesten silme kapalı",
     cancelEdit: 'düzenlemeyi bırak',
   },
   // Composer

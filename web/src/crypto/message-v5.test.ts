@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { b64, randomBytes, unb64 } from './bytes';
 import { ratchetRoot, rootCacheChainCount } from './message';
 import { DH_STEP_MSGS, dhAnchor, newDhEphemeral } from './dhratchet';
@@ -9,6 +9,23 @@ import { sodiumReady, sodium } from './sodium';
 await sodiumReady;
 
 describe('v5 grup ortak MAC', () => {
+  it('v6 sealed sender roundtrip extracts sender and rejects tamper', () => {
+    vi.setSystemTime(new Date('2026-12-26T00:00:00Z'));
+    const epoch = randomBytes(32);
+    const dh = newDhEphemeral();
+    const anchor = dhAnchor('ch', epoch);
+    const enc = encryptText('v6-ch', 1, epoch, 'sealed', 'ch', undefined, false, { senderId: 'u1', index: 0 }, undefined, {
+      dhPriv: dh.privateKey, dhPub: dh.publicKey, dhStep: 0, stepBase: 0, peerStaticPub: anchor.publicKey,
+    }, { deviceId: 'dev1' });
+    const opened = decryptText('v6-ch', 1, epoch, enc.nonce, enc.ciphertext, 'ch', undefined, undefined, undefined, { myPriv: anchor.privateKey }, ['u1']);
+    expect(opened.body).toBe('sealed');
+    expect(opened.sender_id).toBe('u1');
+    expect(enc.ciphertext).not.toContain('sender_id');
+    const raw = unb64(enc.ciphertext);
+    raw[raw.length - 1] ^= 1;
+    expect(() => decryptText('v6-ch', 1, epoch, enc.nonce, b64(raw), 'ch', undefined, undefined, undefined, { myPriv: anchor.privateKey }, ['u1'])).toThrow();
+    vi.useRealTimers();
+  });
   it('roundtrip ve sender/device binding', () => {
     const epoch = randomBytes(32);
     const dh = newDhEphemeral();

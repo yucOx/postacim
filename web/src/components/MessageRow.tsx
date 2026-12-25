@@ -194,16 +194,19 @@ export default function MessageRow({ libraryActions, m, prev, replyBody, onToggl
     setCtxMenu({ x: keyboard ? rect.left : event.clientX, y: keyboard ? rect.bottom : event.clientY, origin });
   };
 
-  const item = (label: string, icon: React.ReactNode, danger: boolean, fn: () => void): React.ReactNode => (
+  const item = (label: string, icon: React.ReactNode, danger: boolean, fn: () => void, disabled = false, title?: string): React.ReactNode => (
     <button
       type="button"
       role="menuitem"
       tabIndex={-1}
+      disabled={disabled}
+      title={title}
       onClick={() => {
         setCtxMenu(null);
         fn();
       }}
       className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors ${
+        disabled ? 'cursor-not-allowed text-paper-500 opacity-60' :
         danger ? 'text-stamp-400 hover:bg-stamp-500 hover:text-white' : 'text-paper-300 hover:bg-night-700 hover:text-paper-50'
       }`}
     >
@@ -369,9 +372,11 @@ export default function MessageRow({ libraryActions, m, prev, replyBody, onToggl
               }
             })}
           {onEdit && own && readable && !file && item(t('message.edit'), <Pencil size={16} />, false, onEdit)}
+          {m.sealedSender && own && readable && !file && item(t('message.edit'), <Pencil size={16} />, false, () => {}, true, t('message.sealedSenderDisabled'))}
           <div className="my-1 h-px bg-night-700" aria-hidden />
           {onDeleteForMe && item(t('message.ctxDeleteForMe'), <EyeOff size={16} />, true, onDeleteForMe)}
           {canDeleteAll && onDeleteAll && item(t('message.ctxDeleteAll'), <Trash2 size={16} />, true, onDeleteAll)}
+          {m.sealedSender && own && item(t('message.ctxDeleteAll'), <Trash2 size={16} />, true, () => {}, true, t('message.sealedSenderDisabled'))}
         </MessageContextMenu>
       )}
       {userCard && <UserCard userId={m.senderId} nick={m.nick} onClose={() => setUserCard(false)} />}
