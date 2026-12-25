@@ -10,6 +10,8 @@ import { b64 } from './bytes';
 // Değerlerin gerekçesi spec §4'te; değişiklik spec ile birlikte yapılır.
 export const DH_STEP_MSGS = 100;
 export const DH_STEP_TTL_MS = 24 * 60 * 60 * 1000;
+export const DH_SKIPPED_KEY_MAX = DH_STEP_MSGS;
+export const DH_SKIPPED_KEY_TTL_MS = DH_STEP_TTL_MS;
 
 // DH header: dh_pub (32) ‖ j (u32 LE) ‖ step_base (u32 LE) — plaintext taşınır
 export const DH_HEADER_LEN = 40;
@@ -111,6 +113,34 @@ export function dhStepRoot(seed: Uint8Array, dhOut: Uint8Array, j: number): Uint
 
 // adım içi kök önbelleği: per step_root b64 → roots[l]. Bellekte; 32B/kök.
 const stepCache = new Map<string, Uint8Array[]>();
+
+export interface SkippedKeyEntry { key: Uint8Array; index: number; ts: number }
+
+/** RAM-only, bounded out-of-order key cache. Secrets never enter storage. */
+export class SkippedKeyCache {
+  private readonly byStep = new Map<string, SkippedKeyEntry[]>();
+
+  get(sender: string, step: string, index: number, now = Date.now()): Uint8Array | null {
+    const bucket = this.byStep.get(`${sender}\0${step}`);
+    if (!bucket) return null;
+    const live = bucket.filter((e) => now - e.ts < DH_SKIPPED_KEY_TTL_MS);
+    if (live.length !== bucket.length) this.byStep.set(`${sender}\0${step}`, live);
+    const hit = live.find((e) => e.index === index);
+    return hit?.key ?? null;
+  }
+
+  put(sender: string, step: string, index: number, key: Uint8Array, now = Date.now()): void {
+    const id = `${sender}\0${step}`;
+    const bucket = (this.byStep.get(id) ?? []).filter((e) => now - e.ts < DH_SKIPPED_KEY_TTL_MS && e.index !== index);
+    bucket.push({ key, index, ts: now });
+    while (bucket.length > DH_SKIPPED_KEY_MAX) bucket.shift();
+    this.byStep.set(id, bucket);
+  }
+
+  clear(): void { this.byStep.clear(); }
+}
+
+export const skippedKeyCache = new SkippedKeyCache();
 
 /** adım içi l. mesajın AEAD anahtarı — 'step'/'msg' etiketleri v2 ile aynı */
 export function dhMsgKey(stepRoot: Uint8Array, l: number): Uint8Array {

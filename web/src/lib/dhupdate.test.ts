@@ -74,6 +74,41 @@ describe('dh_update duyurusu', () => {
     expect(ingestDhUpdate('u_ghost', CH, payloadOf(), null)).toBe('unknown-sender');
     expect(ingestDhUpdate('u_ghost', CH, payloadOf(), [])).toBe('unknown-sender');
   });
+
+  it('aynı epoch/public için tekrar ve aynı epoch farklı public fork olarak reddedilir', () => {
+    const first = payloadOf(CH, 7);
+    expect(ingestDhUpdate('u_victim', CH, first, [alice.signPublicKey])).toBe('ok');
+    expect(ingestDhUpdate('u_victim', CH, first, [alice.signPublicKey])).toBe('stale');
+    expect(ingestDhUpdate('u_victim', CH, payloadOf(CH, 7), [alice.signPublicKey])).toBe('fork');
+    expect(bandFromIngest('fork')).toBe('bad-signature');
+  });
+
+  it('genişletilmiş duyuru sender/device/counter alanlarını imzaya bağlar', () => {
+    const device = new Uint8Array(16).fill(4);
+    const payload = encodeDhUpdatePayload(CH, 8, newDhEphemeral().publicKey, alice.signPrivateKey, {
+      senderId: 'u_bound', deviceId: device, counter: 1,
+    });
+    expect(verifyNotice(CH, payload, [alice.signPublicKey], { senderId: 'u_bound', deviceId: device })?.counter).toBe(1);
+    expect(verifyNotice(CH, payload, [alice.signPublicKey], { senderId: 'u_other' })).toBeNull();
+    expect(ingestDhUpdate('u_bound', CH, payload, [alice.signPublicKey], { senderId: 'u_bound' })).toBe('ok');
+    expect(ingestDhUpdate('u_bound', CH, payload, [alice.signPublicKey], { senderId: 'u_bound' })).toBe('stale');
+  });
+
+  it('per-cihaz slot: ikinci cihazın meşru rotasyonu fork değildir', () => {
+    const devA = new Uint8Array(16).fill(1);
+    const devB = new Uint8Array(16).fill(2);
+    const encBound = (device: Uint8Array, counter: number, version: number, pub = newDhEphemeral().publicKey): string =>
+      encodeDhUpdatePayload(CH, version, pub, alice.signPrivateKey, { senderId: 'u_multi', deviceId: device, counter });
+    const pubA = newDhEphemeral().publicKey;
+    expect(ingestDhUpdate('u_multi', CH, encBound(devA, 1, 9, pubA), [alice.signPublicKey], { senderId: 'u_multi' })).toBe('ok');
+    // ikinci cihaz, aynı epoch, farklı anahtar — ayrı slot, meşru (fork YOK)
+    expect(ingestDhUpdate('u_multi', CH, encBound(devB, 1, 9), [alice.signPublicKey], { senderId: 'u_multi' })).toBe('ok');
+    // birebir replay → stale; aynı slotta aynı epoch farklı anahtar → fork
+    expect(ingestDhUpdate('u_multi', CH, encBound(devA, 2, 9, pubA), [alice.signPublicKey], { senderId: 'u_multi' })).toBe('stale');
+    expect(ingestDhUpdate('u_multi', CH, encBound(devA, 3, 9), [alice.signPublicKey], { senderId: 'u_multi' })).toBe('fork');
+    // aynı cihaz yeni epoch → slot ilerler
+    expect(ingestDhUpdate('u_multi', CH, encBound(devA, 4, 10), [alice.signPublicKey], { senderId: 'u_multi' })).toBe('ok');
+  });
 });
 
 // Faz 5d — ingest sonucu → SecurityStore kırmızı bant eşlemesi:

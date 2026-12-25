@@ -861,7 +861,7 @@ export const useAppStore = create<AppState>((set, get) => {
         // Faz 5d: imza REDDİ kırmızı güvenlik bandına bağlanır; malformed /
         // bilinmeyen gönderen sessizce düşer (çöp frame bandı spam'lemesin).
         const d = e as unknown as { channel_id: string; payload: string; from: string };
-        const r = ingestDhUpdate(d.from, d.channel_id, d.payload, getSignKeys(d.from));
+        const r = ingestDhUpdate(d.from, d.channel_id, d.payload, getSignKeys(d.from), { senderId: d.from });
         const band = bandFromIngest(r);
         if (band) useSecurityStore.getState().flagDhUpdateRejected(band);
       } else if (e.type === 'keylog_head') {

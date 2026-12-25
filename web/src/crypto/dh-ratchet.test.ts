@@ -24,6 +24,7 @@ import {
   nextDhStep,
   saveDhStep,
   shouldDhStep,
+  SkippedKeyCache,
   verifyDhUpdate,
   type DhStepState,
 } from './dhratchet';
@@ -39,6 +40,24 @@ import {
 import { sodium, sodiumReady } from './sodium';
 
 await sodiumReady;
+
+describe('bounded skipped-key window', () => {
+  it('FIFO sınırı ve TTL uygular, RAM dışına yazmaz', () => {
+    const c = new SkippedKeyCache();
+    for (let i = 0; i < 101; i++) c.put('sender', 'step', i, new Uint8Array([i & 255]), 1000);
+    expect(c.get('sender', 'step', 0, 1000)).toBeNull();
+    expect(c.get('sender', 'step', 1, 1000)).not.toBeNull();
+    expect(c.get('sender', 'step', 100, 1000)).not.toBeNull();
+    expect(c.get('sender', 'step', 1, 1000 + DH_STEP_TTL_MS)).toBeNull();
+  });
+
+  it('sender ve step alanları arasında anahtar karışmaz', () => {
+    const c = new SkippedKeyCache();
+    c.put('a', 's1', 2, new Uint8Array([1]), 10);
+    expect(c.get('b', 's1', 2, 10)).toBeNull();
+    expect(c.get('a', 's2', 2, 10)).toBeNull();
+  });
+});
 
 const vectors = JSON.parse(
   readFileSync(new URL('./dh-ratchet.vectors.json', import.meta.url), 'utf8'),

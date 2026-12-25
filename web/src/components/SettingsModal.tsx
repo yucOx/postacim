@@ -369,11 +369,19 @@ function DhIdBlock(): React.ReactNode {
       // tek taze ephemeral, tüm bağlamlarda aynı kimlik — karşı tarafın pin'i
       // tutarlı olur; private yarım duyurulan an atılır (asla kaydedilmez)
       const pub = newDhEphemeral().publicKey;
+      const updateCounter = Number(localStorage.getItem('pgv.dhupdate.counter') ?? '0') + 1;
+      localStorage.setItem('pgv.dhupdate.counter', String(updateCounter));
       for (const tg of targets) {
         wsSend({
           type: 'dh_update',
           channel_id: tg.id,
-          payload: encodeDhUpdatePayload(tg.id, tg.version, pub, auth.signPrivateKey),
+          payload: encodeDhUpdatePayload(
+            tg.id,
+            tg.version,
+            pub,
+            auth.signPrivateKey,
+            auth.deviceId ? { senderId: auth.user.id, deviceId: auth.deviceId, counter: updateCounter } : undefined,
+          ),
         });
       }
       setSent(targets.length);

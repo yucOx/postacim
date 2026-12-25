@@ -9,6 +9,7 @@ import {
   dhShared,
   dhStepRoot,
   encodeDhHeader,
+  skippedKeyCache,
 } from './dhratchet';
 
 export interface PlainMessage {
@@ -315,6 +316,7 @@ export function decryptText(
       }
       if (dhOut.length === 32) {
         const stepRoot = dhStepRoot(seed, dhOut, head.j);
+        const stepId = `${b64(head.dhPub)}:${head.j}`;
         for (const sigLen of [SIG_LEN, 0]) {
           if (ct.length < DH_HEADER_LEN + sigLen + 16) continue;
           const body = ct.slice(DH_HEADER_LEN, ct.length - sigLen);
@@ -322,7 +324,9 @@ export function decryptText(
           for (let l = 0; l < DH_STEP_MSGS; l++) {
             const idx = head.base + l;
             const aadStr = aad(scope, channelId, version, binding, idx, toHex(head.dhPub));
-            const pt = tryOpen(dhMsgKey(stepRoot, l), aadStr, body);
+            const cached = skippedKeyCache.get(senderId, stepId, l);
+            const msgKey = cached ?? dhMsgKey(stepRoot, l);
+            const pt = tryOpen(msgKey, aadStr, body);
             if (!pt) continue;
             if (sig) {
               const candidates = sigCtx?.signPublicKey;
@@ -338,6 +342,12 @@ export function decryptText(
               if (!ok) throw new DecryptError();
             } else if (sigCtx && sigCtx.sentAt >= SIGN_CUTOVER_MS) {
               throw new DecryptError(); // imzasız v4 — cutover sonrası kabul edilmez
+            }
+            // Preserve keys for earlier out-of-order messages in RAM only.
+            for (let skipped = 0; skipped < l; skipped++) {
+              if (!skippedKeyCache.get(senderId, stepId, skipped)) {
+                skippedKeyCache.put(senderId, stepId, skipped, dhMsgKey(stepRoot, skipped));
+              }
             }
             return parseBody(pt, idx);
           }
