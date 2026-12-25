@@ -91,6 +91,8 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 - E-posta adresi veya telefon numarası vermeden kayıt ol.
 - Hesabına erişimi 12 kelimeyle geri kazan. Kurtarma kelimelerini parolandan ayrı sakla.
 - Yeni cihazları ana cihazından onayla ve kayıp cihazların erişimini ayarlardan kaldır.
+- Bağlı cihazlara kalıcı şifreli kimlik blob'u ve bağımsız, cihaza bağlı oturum verilir. Cihaz iptal edilince blob silinir, oturumları iptal edilir ve canlı bağlantıları hemen kapatılır.
+- WebAuthn PRF desteği olmayan tarayıcılarda bağlı oturum mevcut oturum süresince kullanılabilir, ancak cihaz sırrı sayfa yenileme için kalıcı tutulamaz.
 - Cihaz parmak izlerini güvendiğin başka bir iletişim kanalı üzerinden karşılaştır.
 
 ## Yerel kurulum
@@ -196,7 +198,7 @@ Sunucu üyelikleri, mesaj zamanlarını ve silinme sürelerini görebilir. Ele g
 
 ### Güvenlik ve gizlilik durumu
 
-Mesajlar, ekler ve LiveKit medyası istemci tarafında uçtan uca şifrelenir. Sunucu yine yönlendirme metadata'sını, zamanlamayı, hesap kimliklerini ve şifreli boyutları görür. Tarayıcı özel anahtarları bellekte tutulur ve sayfa yenilendiğinde yeniden açılır. Üretimde `docker-compose.tls.yml` veya eşdeğer HTTPS reverse proxy kullan, güçlü `LIVEKIT_SECRET` değerleri ayarla ve API/SFU portlarını genel arayüze açma. Ses oturumları kısa ömürlü token kullanır, anahtar rotasyonunda veya üyelik kaldırıldığında durur. Yayınlanan web bundle'larını bağımsız bütünlük manifestiyle karşılaştır. Genel instance çalıştırmadan önce [güvenlik yol haritasını](SECURITY-ROADMAP.md) ve [tehdit modelini](docs/guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar) oku.
+Mesajlar, ekler ve LiveKit medyası istemci tarafında uçtan uca şifrelenir. Sunucu yine yönlendirme metadata'sını, zamanlamayı, hesap kimliklerini ve şifreli boyutları görür. Tarayıcı özel anahtarları şifreli blob'lardan yerel olarak açılır. Bağlı cihaz sırrının kalıcı tutulması WebAuthn PRF desteğine bağlıdır. Üretimde `docker-compose.tls.yml` veya eşdeğer HTTPS reverse proxy kullan, güçlü `LIVEKIT_SECRET` değerleri ayarla ve API/SFU portlarını genel arayüze açma. Ses oturumları kısa ömürlü token kullanır, anahtar rotasyonunda veya üyelik kaldırıldığında durur. Yayınlanan web bundle'larını bağımsız bütünlük manifestiyle karşılaştır. Genel instance çalıştırmadan önce [güvenlik yol haritasını](SECURITY-ROADMAP.md) ve [tehdit modelini](docs/guide.tr.md#tehdit-modeli-ve-bilinen-sınırlar) oku.
 
 ## Geliştirme
 

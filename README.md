@@ -90,6 +90,8 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 - Register without an email address or phone number.
 - Recover access with your 12 words. Keep them separate from your password.
 - Approve new devices from your primary device and revoke lost devices in Settings.
+- Linked devices receive a persistent encrypted identity blob and an independent device-bound session. Revoking a device clears its blob, revokes its sessions and closes its live connections immediately.
+- Browsers without WebAuthn PRF can use a linked session for its current lifetime, but cannot persist the device secret for reload restore.
 - Compare device fingerprints over a separate trusted channel.
 
 ## Local setup
@@ -195,7 +197,7 @@ The server can see metadata such as membership, message timing and expiry. A com
 
 ### Security and privacy status
 
-Messages, attachments, and LiveKit media use client-side end-to-end encryption. The server still sees routing metadata, timing, account identifiers, and encrypted sizes. Browser private keys stay in memory and are requested again after reload. Production deployments must use `docker-compose.tls.yml` or an equivalent HTTPS reverse proxy, set strong `LIVEKIT_SECRET` values, and keep API/SFU ports off the public interface. Voice sessions use short-lived tokens and stop on key rotation or membership removal. Verify released web bundles against the independently published integrity manifest. See the [security roadmap](SECURITY-ROADMAP.md) and [threat model](docs/guide.md#threat-model-and-known-limits) before operating a public instance.
+Messages, attachments, and LiveKit media use client-side end-to-end encryption. The server still sees routing metadata, timing, account identifiers, and encrypted sizes. Browser private keys are opened locally from encrypted blobs. Linked-device secret persistence depends on WebAuthn PRF support. Production deployments must use `docker-compose.tls.yml` or an equivalent HTTPS reverse proxy, set strong `LIVEKIT_SECRET` values, and keep API/SFU ports off the public interface. Voice sessions use short-lived tokens and stop on key rotation or membership removal. Verify released web bundles against the independently published integrity manifest. See the [security roadmap](SECURITY-ROADMAP.md) and [threat model](docs/guide.md#threat-model-and-known-limits) before operating a public instance.
 
 ## Development
 

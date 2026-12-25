@@ -206,11 +206,31 @@ kapanıyor.
 
 ## Faz 7 — Çoklu cihaz — tamamlandı
 
-> **Uygulama notu:** WS onay ve cihaz CRUD yüzeyi mevcut ve hardening edildi.
-> Tasarım belgesindeki encrypted-blob ile bağımsız linked-device oturum
-> akışı henüz tamamlanmadı. Bu nedenle async/off-band linking ve kalıcı yeni
-> cihaz kimliği **Gelecek** olarak kalır; mevcut MVP tam bağımsız cihaz
-> paritesi iddiası taşımaz.
+> **Uygulama notu:** encrypted identity blob, bağımsız linked-device oturumu
+> ve device-bound session revoke tamamlandı (`e240771`, `b116d17`, `e4a87f5`).
+> Primary cihaz rastgele 32B `device_secret` üretir. Secret yalnız ECDH ile
+> türetilen transfer KEK'iyle şifrelenmiş zarf içinde taşınır; `authMaterial`
+> zarfın içine hiçbir zaman girmez. Joinee secret'tan blob KEK'ini
+> `H("postacim/device-kek/v1" || device_secret || user_id || device_id)` ile
+> ve ayrı device-auth Ed25519 anahtarını
+> `H("postacim/device-auth/v1" || device_secret || user_id || device_id)` ile
+> türetir. Kimlik v3 blob'u X25519 + Ed25519 private anahtarlarını ve
+> `device_id` değerini içerir. `sessions.device_id` ve `sessions.revoked_at`
+> bağlı oturumu cihazla sınırlar. Revoke blob'u geçersizleştirir, cihaz
+> oturumlarını iptal eder, canlı WS bağlantılarını 4003 ile kapatır ve
+> `device:rekey_required` olayı yayınlar.
+>
+> **Dürüst sınırlar:** PRF'siz tarayıcıda device secret kalıcı olarak
+> sarılamaz; linked oturum yalnız mevcut oturum ömrünce kullanılabilir. Kötü
+> niyetli sunucu istemci JS'ini değiştirirse aktif oturumdaki plaintext'i
+> okuyabilir; bu Faz 4 ile azaltılan mevcut web-JS güven sınırıdır. Device-auth
+> anahtarı cihaz ile sunucu arasında oturum kanıtıdır; sunucu identity blob'unu
+> plaintext olarak açamaz.
+
+**Bilinçli olarak tamamlanmayanlar:** async/off-band QR linking, formal
+MLS/OpenMLS, SQLCipher ile DB at-rest şifreleme, trafik metadata'sını ciddi
+azaltan protokol ve Tor üzerinden WebRTC medya. Kalıcı encrypted blob ve
+device-bound revoke bu listeden çıkarılmıştır.
 
 **Kapatır:** "Tek kimlik blob'u (cihaz iptali yok)." Faz 5 (c+) kararına
 sıkı bağlı: her cihaz X25519 + Ed25519 keypair (v3 blob: X25519 priv +

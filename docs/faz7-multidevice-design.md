@@ -41,41 +41,19 @@ Mevcut v2 = `0x02 ‖ X25519 priv (32) ‖ Ed25519 priv (64)`.
 - v1/v2 blob'lar hâlâ açılır; `device_id` eksikse cihaz primary sayılır
   (geriye uyumluluk şartı: eski kullanıcılar cihaz iptaline kadar primary)
 
-## Linking protokolü (MVP — WS tabanlı onay)
+## Uygulama durumu ve linking protokolü
 
-> **Uygulama durumu:** Bu belge tanımladığı tam encrypted-blob akışının
-> protokol tasarımıdır. Mevcut MVP sunucu akışı yalnızca yeni cihazın public
-> anahtarlarını kaydeder. Bağımsız cihaz blob'u, kalıcı linked-device oturum
-> açma ve QR/off-band taşıma henüz uygulanmış kabul edilmez. Üretim iddiası
-> için bu eksik parçalar tamamlanmalı ve negatif testleri eklenmelidir.
+Blob provision, bağımsız linked login ve device-bound revoke uygulanmıştır. Primary onayında rastgele 32B `device_secret` üretilir. Secret yalnız ECDH ile türetilen XChaCha20-Poly1305 transfer zarfında taşınır. `authMaterial` bu zarfa hiçbir zaman girmez. Joinee secret'tan blob KEK'i ve ayrı device-auth Ed25519 keypair'i türetir, v3 identity blob'u ile `device_auth_public_key` değerini finish isteğinde gönderir. Secret, PRF destekli cihaz kilidiyle sarılı biçimde localStorage'da tutulabilir.
 
-İki cihaz aynı server'a bağlı ve authed. QR yerine WS kullanılır çünkü:
-- QR kamera erişimi ister; sunucu üzerinden geçen eşleşme daha kolay UX
-- Aynı tehdit modeli (sunucu opak relay, kriptografik doğrulama alıcıda)
+Eski tasarımdaki authMaterial-tabanlı zarf zinciri geçersizdir. Güncel zincir şöyledir:
 
-**Akış:**
+- transfer KEK'i `H("postacim/device-transfer/v1" || ECDH || user_id || primary_device_id || device_id)`
+- blob KEK'i `H("postacim/device-kek/v1" || device_secret || user_id || device_id)`
+- device-auth seed'i `H("postacim/device-auth/v1" || device_secret || user_id || device_id)`
 
-1. **Joinee** (eklenecek cihaz): `POST /devices/link/start` body
-   `{ name, ephemeral_pub }` → server `link_token` (opak) döner + WS ile
-   primary'a `device:link_request` frame yayınlar (yalnız primary'ın
-   kullanıcısına)
-2. **Primary** (`device:link_request` alır): modal gösterir — joinee'in
-   cihaz adı + fingerprint (ephemeral pub hash). Onaylarsa:
-   `POST /devices/link/approve { link_token }` → server primary'ın mevcut
-   X25519 private'ıyla DH türetip (`X25519(primary_priv, joinee_ephemeral_pub)`)
-   `shared_secret` üretir, primary'ın Ed25519'iyle imzalanmış approval
-   mesajı döner + WS ile joinee'e `device:link_approved` frame yayınlar
-3. **Joinee** (`device:link_approved` alır): kendi tarafında da aynı DH'yi
-   türetir (`X25519(joinee_ephemeral_priv, primary_pub)`), approval'ı
-   imzadan doğrular, shared secret'i türetir (aynı 32B). Sonra
-   `POST /devices/link/finish { link_token, name, x25519_public_key,
-   ed25519_public_key, encrypted_blob }` ile kendi kimliğini sunucuya
-   yazar — `encrypted_blob` = cihaz KEK'i (PRF'den) veya şifre KEK'i ile
-   sarılı v3 blob (mevcut devicekey.ts mantığı, identity için)
+WS tabanlı MVP linking hâlâ iki cihazın aynı anda açık olmasını gerektirir. Async/off-band QR linking gelecek.
 
-**Not:** MVP'de linking iki cihazın aynı anda açık olmasını gerektirir.
-Aynı cihazda birden çok hesap açılması zaten yasak (cihaz başına tek
-oturum); linking de bu varsayıma uyar.
+Akış `POST /devices/link/start {name, device_id, ephemeral_pub}` ile başlar. Primary `device:link_request` içinde `requested_device_id` alır ve versioned transcript imzasıyla zarfı onaylar. Joinee zarfı açar, blob'u üretir ve `POST /devices/link/finish` ile kaydeder. Server yalnız opak ciphertext ve public key görür. Linked login `GET /auth/device-challenge` → Ed25519 proof → `/auth/login` (`device_id`, `challenge`, `device_proof`) zincirini kullanır.
 
 ## Cihaz iptali (identity rotation)
 
@@ -116,16 +94,14 @@ Ed25519 çiftleri).
 UI: Ayarlar → Güvenlik → "Cihazlar" sekmesi → her cihaz için kısa fingerprint
 (4 grup × 4 hex) + "bu cihazın tam güvenlik numarası" toggle.
 
-## Sunucu invariant'ları (korunur)
+## Sunucu invariant'ları (uygulama)
 
-- **Sunucu plaintext görmez**: linking flow'da `encrypted_blob` opaque;
-  approve/finish mesajlarında yalnız public key alanları
-- **Sunucu private key saklamaz**: `users_devices` yalnız public key'ler +
-  cihaz adı + cihaz meta'sı; kimlik blob'u primary'da
+- **Sunucu plaintext görmez**: `identity_blob` ciphertext olarak saklanır; device_secret ve private key ağdan geçmez
+- **Sunucu private key saklamaz**: `users_devices` public key, ciphertext blob ve cihaz metadata taşır; blob içeriğini açamaz
 - **WS relay only**: `device:link_request` / `device:link_approved` /
   `device:rotated` çerçeveleri sunucu tarafından yorumlanmaz
 
-## DB şeması (v17)
+## DB şeması (v26)
 
 ```sql
 CREATE TABLE users_devices(
@@ -137,7 +113,11 @@ CREATE TABLE users_devices(
   is_primary INTEGER NOT NULL DEFAULT 0,  -- 1 = hesabı açan cihaz
   linked_at INTEGER NOT NULL,      -- ilk kayıt/linking zamanı
   last_seen_at INTEGER,            -- WS bağlantısı (opsiyonel, güncelleme)
-  revoked_at INTEGER               -- iptal zamanı (NULL = aktif)
+  revoked_at INTEGER,              -- iptal zamanı (NULL = aktif)
+  identity_blob TEXT,
+  identity_blob_version INTEGER NOT NULL DEFAULT 0,
+  blob_created_at INTEGER,
+  device_auth_public_key TEXT
 );
 CREATE INDEX idx_users_devices_user ON users_devices(user_id) WHERE revoked_at IS NULL;
 ```

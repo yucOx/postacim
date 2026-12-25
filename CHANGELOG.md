@@ -6,6 +6,9 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
+- Linked cihazlar kalıcı şifreli kimlik blob'u taşır. Cihaz iptali oturumları ve canlı bağlantıları hemen kapatır.
+- Linked devices now carry a persistent encrypted identity blob. Device revocation closes sessions and live connections immediately.
+
 ## [v1.6.0] — 2026-12-22
 
 - Kayıtlı tercih yoksa kamera 1080p30, ekran paylaşımı 1080p60 hedefler. VP9 hareket ipucu ve kamera yeniden açıldığında kalite seçimi korunur.
