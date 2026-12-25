@@ -26,7 +26,7 @@
 | 6 | Fingerprint minimizasyon (M) | ✅ 2b434be (kalanı platform sınırı) | — |
 | 7 | Profil değişim coalesce (L) | SIRADA — Wave 4 | — |
 | 8 | CLI onion endpoint/profile (M) | ✅ KAPANDI — normalizeServer zaten .onion kabul ediyordu; startup log eklendi | — |
-| 10 | PQ ratchet (L/XL) | araştırma brief sonrası | araştırma kapısı |
+| 10 | PQ ratchet (L/XL) | ✅ araştırma KAPANDI (PCS tablosu: PQ epoch-granüler, Signal per-message PQ henüz üretimde yok); PQ-W1 per-window rekey İMPL ÇALIŞIYOR; W2 compromise-triggered sonraki faz | — |
 | 11 | MLS | tetikleyici: openmls-wasm 1.0 | — |
 | 12 | SQLCipher | koşullar: benchmark + restore tatbikatı | — |
 | 13 | Witness ağı | tetikleyici: çok instance talebi | — |
