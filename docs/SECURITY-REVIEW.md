@@ -66,6 +66,28 @@ yukarıdaki README bağlantısı.
 - **LiveKit SFU** (`livekit/`): Docker container. SFrame E2EE —
   passphrase DH zincirinden türetilir (5d). SFU bayt görür, çözemez.
 
+### 3.1a v2 güvenlik yüzeyleri
+
+Audit kapsamına Faz 7 sonrası şu yüzeyler eklendi:
+
+- v3 encrypted linked-device blob, device-bound sessions, revoke ve
+  asynchronous QR claim/approval. QR akışında iki taraflı dört-emoji SAS
+  karşılaştırması zorunludur.
+- Ratchet hardening: sender/step başına RAM-only skipped-key cache (M=100,
+  T=24h), epoch/sender/device/monotonic-counter bağlı `dh_update`, TOFU fork
+  fail-closed ve persisted metadata integrity MAC.
+- Registration lock: Argon2id PIN verifier, attempts/cooldown ve hassas akış
+  enforcement. PIN hiçbir mesaj veya kimlik anahtarına girmez.
+- Encrypted client backup: Argon2id + domain-separated AEAD/MAC `.pgvbackup`,
+  same-server/fresh-register restore ve G-3b offline identity rewrap.
+- v5 participant MAC deniability ve v4 history compatibility; epoch kurulumunda
+  ML-KEM-768 + DH hybrid KDF.
+
+Önerilen sıra iki aşamalıdır. İlk aşama v4/v5 protokolü, ratchet, PQ epoch ve
+anahtar yaşam döngüsü için bağımsız cryptographic design review. İkinci aşama
+web/API/WS/backup/registration-lock kaynak denetimi ve pentest. İkinci aşama,
+ilk aşamanın kriptografik bulguları kapatıldıktan sonra başlatılmalıdır.
+
 ### 3.2 Opak blob invariant (değişmez)
 
 Sunucu hiçbir noktada düz metin/düz anahtar/özel anahtar/kimlik
@@ -234,7 +256,30 @@ Burada denetçinin önceliklendirmesi için ana eksikler:
 | DB at-rest (SQLCipher) | bilinçli ertelendi (imaj kırılganlığı) | kaynak (opsiyonel) | LUKS/dm-crypt volume-layer (operatör kararı) |
 | Şifre + kurtarma ifadesi kaybı | uçtan uca şifreleme yapısal | yapısal (E2EE) | engellenemez |
 
+### Bu audit paketinde uygulanmış özellik sayılmayanlar
+
+- Sealed sender ve sunucu sosyal grafiğini gizleyen tam routing modeli.
+- Mesaj arşivinin client-side backup'a eklenmesi. Backup yalnız kimlik,
+  device/PQ secret ve wrapped key taşır.
+- Tor üzerinde WebRTC medya. Tor mesajlaşma rehberi kapsamda olsa da medya
+  yolu kullanıcı ertelemesiyle uygulanmadı.
+
+Bu maddeler roadmap dışıdır ve denetim sonucu uygulanmış özellik gibi
+yorumlanmamalıdır.
+
 ## 7. Audit tavsiyeleri
+
+### Yeni yüzeyler için öncelikli inceleme
+
+1. **v5 participant MAC + PQ epoch** — MAC input/binding, downgrade/cutover,
+   skipped-key state, ML-KEM key lifecycle, hybrid KDF ve PQ'suz fallback.
+2. **Cihaz/backup trust boundary** — QR SAS/transcript, device-bound revoke,
+   PIN enforcement, `.pgvbackup` tamper handling, offline rewrap ve fresh
+   register'da linked-device taşınmaması.
+3. **Ratchet metadata** — cache eviction/TTL, `dh_update` replay/fork ve
+   metadata MAC restore davranışı.
+
+Önce protokol tasarım incelemesi, sonra uygulama pentesti uygulanır.
 
 Denetçi için önerilen öncelik sırası (yüksek risk → düşük):
 

@@ -115,6 +115,31 @@
 
 ## Süreç önerisi (v1.0.0 sonrası)
 
+## Güncel audit paketi ve iki aşamalı kapsam
+
+v2 audit paketi iki aşamada teklif edilmelidir. **Aşama 1 cryptographic
+design review** v4/v5 mesaj ve ratchet protokolünü, participant-MAC
+deniability sınırını, ML-KEM-768 epoch hybrid KDF'yi, device-bound linking ve
+backup rewrap akışını inceler. **Aşama 2 pentest + kaynak denetimi** web/API/WS
+enforcement'ını, QR SAS ve replay kontrollerini, registration lock cooldown'unu,
+backup parsing/tamper handling'ini, device revocation'ı ve opak-blob invariant'ı
+test eder. Aşama 2, Aşama 1 bulguları kapatıldıktan sonra başlatılır.
+
+Audit scope'a ayrıca encrypted linked-device blob, device-bound sessions,
+zorunlu SAS'li QR linking, skipped-key cache ve bound `dh_update`, metadata
+integrity MAC, registration PIN, encrypted client backup, v5 participant MAC ve
+ML-KEM-768 epoch hybrid girer.
+
+Teklifte açıkça **out of scope** yazılmalı: sealed sender, mesaj arşivi
+backup'ı ve ertelenmiş Tor WebRTC medya. Bunlar uygulanmış güvenlik özelliği
+olarak pazarlanmaz.
+
+### Key transparency bağlamı
+
+Mevcut gözlemsel gossip ve repo checkpoint denetlenebilirlik sinyali sağlar,
+bağımsız witness ağı değildir. Bu nedenle audit, `key_log` zinciri ve gossip
+çatışma davranışını inceler, fakat üçüncü taraf log denetimi iddiası taşımaz.
+
 1. **Sürüm tag + manifest** — kullanıcı `v1.0.0` tag'ini atar
    (kararı kullanıcıda); CI web bundle SHA manifest'i GitHub
    Release'e yükler.
