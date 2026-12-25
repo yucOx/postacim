@@ -75,7 +75,7 @@ jobs:
           git fetch origin checkpoints --depth=1 2>/dev/null || true
           BASE=$(git rev-parse origin/checkpoints 2>/dev/null || echo "$COMMIT_SHA")
           git checkout -b checkpoints "$BASE" 2>/dev/null || git checkout checkpoints 2>/dev/null || git checkout -b checkpoints
-          cp keylog-checkpoint.json .
+          # dosya fetch/adımında çalışma ağacına yazıldı — aynı dosyaya cp gerekmez
           git add keylog-checkpoint.json
           git commit -m 'checkpoint: anahtar defteri ucu güncellendi [skip ci]'
           git push origin checkpoints
