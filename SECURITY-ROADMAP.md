@@ -235,7 +235,13 @@ kapanıyor.
 
 **Bilinçli olarak tamamlanmayanlar:** formal MLS/OpenMLS, SQLCipher (opsiyonel —
 host-level şifreleme varsayılan; kabul koşulları: `deploy/disk-encryption.md`),
-trafik metadata'sını ciddi azaltan protokol ve Tor üzerinden WebRTC medya.
+ve Tor üzerinden WebRTC medya. Trafik metadata'sı için minimum paket uygulandı
+(padding ek yollarına yayıldı, presence 60 saniye bucket'landı, voice gerçek
+zamanlı kaldı, typing debounce, noise sabit bucket ve kapalı varsayılan 1/5 saniye
+opsiyonel mesaj gecikmesi). Tam paket (10–30 saniye delay ve voice presence
+gizleme) UX bedeli nedeniyle reddedildi. Sunucu sosyal grafiği, üyelik/rolleri,
+TTL kolonunu ve voice oda metadata'sını hâlâ görür; noise endpoint'i ayrıca
+tanınabilir.
 Host-level disk şifreleme rehberi tamamlandı: `deploy/disk-encryption.md` ve
 `deploy/disk-encryption.tr.md`. SQLCipher değerlendirmesi benchmark, restore
 tatbikatı, `SQLITE_HAS_CODEC` rebuild ve secret manager koşullarına bağlıdır.

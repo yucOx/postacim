@@ -10,6 +10,7 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 - Linked devices now carry a persistent encrypted identity blob. Device revocation closes sessions and live connections immediately.
 - QR device linking now works asynchronously with primary approval and mandatory SAS comparison.
 - Added host-level disk encryption deployment guidance for database and backups. SQLCipher remains optional.
+- Added traffic-metadata minimization defaults: ciphertext size buckets, 60-second presence coalescing, typing debounce, fixed noise buckets, and optional message-delay profiles.
 
 ## [v1.6.0] — 2026-12-22
 

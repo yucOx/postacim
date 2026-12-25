@@ -13,6 +13,11 @@
   (off / 1 hour / 1 day / 1 week), remembered per channel and DM/group;
   expired messages become tombstones on the server and render as "expired"
   client-side (TTL is server-visible metadata — see Known limits)
+- **Privacy profile** — Settings → Security → message delay offers off (default),
+  light (randomly up to 1 second), and balanced (randomly up to 5 seconds).
+  The profile delays only text and attachment sends. Calls, typing relay,
+  device/rekey actions, and connection frames are not delayed. Size buckets,
+  presence coalescing, and typing debounce are applied automatically.
 - **Voice/video rooms** — true E2EE via SFrame over a LiveKit SFU, dozens
   of participants
 - **Communities** — Discord-style server → channel structure, owner/member

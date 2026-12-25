@@ -186,6 +186,8 @@ See the [protocol details](docs/guide.md#cryptography) for key versions, message
 
 The server can see metadata such as membership, message timing and expiry. A compromised device or modified web client can expose plaintext. Expiry cannot erase copies saved by recipients.
 
+Traffic-shaping mitigations reduce, but do not remove, this visibility. Message and attachment ciphertext use size buckets, general presence updates are coalesced into 60-second windows while voice presence stays real-time, typing indicators use debounce, and message delay is an optional profile up to 1 or 5 seconds. The server still sees social graph, membership and roles, TTL columns, voice-room metadata, and the separately identifiable noise endpoint.
+
 ### Trust boundaries
 
 - **Web client.** The host supplies the JavaScript that handles plaintext. Compare the deployed bundle with the [release manifest](docs/guide.md#verifying-js-integrity-release-manifest) from an independent source.

@@ -187,6 +187,8 @@ Anahtar sürümleri, mesaj boyutlarının gizlenmesi ve cihaz eşleştirme ayrı
 
 Sunucu üyelikleri, mesaj zamanlarını ve silinme sürelerini görebilir. Ele geçirilmiş cihaz veya değiştirilmiş web istemcisi mesajları açığa çıkarabilir. Süreli mesajlar, alıcının kaydettiği kopyaları silemez.
 
+Trafik önlemleri bu görünürlüğü azaltır, tamamen kaldırmaz. Mesaj ve ek ciphertext'i boyut bucket'ları kullanır, genel presence duyuruları 60 saniyelik pencerelerde birleştirilir, voice presence gerçek zamanlı kalır, typing göstergeleri debounce edilir ve mesaj gecikmesi 1 veya 5 saniyeye kadar isteğe bağlı profildir. Sunucu sosyal grafiği, üyelik ve rolleri, TTL kolonlarını, voice oda metadata'sını ve ayrıca tanınabilen noise endpoint'ini hâlâ görür.
+
 ### Güven sınırları
 
 - **Web istemcisi.** Açık metni işleyen JavaScript kodunu sunucu dağıtır. Sunulan dosyaları bağımsız bir kaynaktan aldığın [sürüm manifestiyle](docs/guide.tr.md#doğrulama-js-integrity-release-manifest) karşılaştırabilirsin.
