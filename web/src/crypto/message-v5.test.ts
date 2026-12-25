@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { b64, randomBytes, unb64 } from './bytes';
-import { dhAnchor, newDhEphemeral } from './dhratchet';
-import { decryptText, encryptText, messageMacKey, V5_CUTOVER_MS } from './message';
+import { DH_STEP_MSGS, dhAnchor, newDhEphemeral } from './dhratchet';
+import { decryptText, encryptText, messageMacKey, SIGN_CUTOVER_MS, V5_CUTOVER_MS } from './message';
+import { generateSignIdentity } from './identity';
 import { sodiumReady, sodium } from './sodium';
 
 await sodiumReady;
@@ -34,5 +35,43 @@ describe('v5 grup ortak MAC', () => {
     const epoch = randomBytes(32);
     expect(b64(messageMacKey(epoch, 'u', 'd', 0))).not.toBe(b64(messageMacKey(epoch, 'u', 'd', 1)));
     expect(b64(messageMacKey(epoch, 'u', 'd', 0))).not.toBe(b64(messageMacKey(epoch, 'u2', 'd', 0)));
+  });
+
+  it('aynı client binding kriptografik olarak açılır; replay kararı üst ReplayFilter katmanındadır', () => {
+    const epoch = randomBytes(32);
+    const dh = newDhEphemeral();
+    const anchor = dhAnchor('ch', epoch);
+    const enc = encryptText('v5-replay', 1, epoch, 'once', 'ch', { clientId: 'same', clientSentAt: 9 }, false, { senderId: 'u1', index: 0 }, undefined, { dhPriv: dh.privateKey, dhPub: dh.publicKey, dhStep: 0, stepBase: 0, peerStaticPub: anchor.publicKey }, { deviceId: 'dev1' });
+    const ctx = { signPublicKey: null, sentAt: V5_CUTOVER_MS };
+    expect(decryptText('v5-replay', 1, epoch, enc.nonce, enc.ciphertext, 'ch', { clientId: 'same', clientSentAt: 9 }, 'u1', ctx, { myPriv: anchor.privateKey }).body).toBe('once');
+    expect(decryptText('v5-replay', 1, epoch, enc.nonce, enc.ciphertext, 'ch', { clientId: 'same', clientSentAt: 9 }, 'u1', ctx, { myPriv: anchor.privateKey }).body).toBe('once');
+  });
+
+  it('DH step window dışı gönderim reddedilir', () => {
+    const epoch = randomBytes(32);
+    const dh = newDhEphemeral();
+    const anchor = dhAnchor('ch', epoch);
+    expect(() => encryptText('v5-window', 1, epoch, 'x', 'ch', undefined, false, { senderId: 'u1', index: DH_STEP_MSGS }, undefined, { dhPriv: dh.privateKey, dhPub: dh.publicKey, dhStep: 0, stepBase: 0, peerStaticPub: anchor.publicKey }, { deviceId: 'dev1' })).toThrow();
+  });
+
+  it('v4 cutover sınırı korunur: öncesi kabul, sonrası reddi', () => {
+    const epoch = randomBytes(32);
+    const dh = newDhEphemeral();
+    const anchor = dhAnchor('ch', epoch);
+    const sign = generateSignIdentity();
+    const enc = encryptText('v5-cutover', 1, epoch, 'v4', 'ch', undefined, false, { senderId: 'u1', index: 0 }, { signPrivateKey: sign.signPrivateKey }, { dhPriv: dh.privateKey, dhPub: dh.publicKey, dhStep: 0, stepBase: 0, peerStaticPub: anchor.publicKey });
+    expect(decryptText('v5-cutover', 1, epoch, enc.nonce, enc.ciphertext, 'ch', undefined, 'u1', { signPublicKey: [sign.signPublicKey], sentAt: V5_CUTOVER_MS - 1 }, { myPriv: anchor.privateKey }).body).toBe('v4');
+    expect(() => decryptText('v5-cutover', 1, epoch, enc.nonce, enc.ciphertext, 'ch', undefined, 'u1', { signPublicKey: [sign.signPublicKey], sentAt: V5_CUTOVER_MS }, { myPriv: anchor.privateKey })).toThrow();
+    expect(V5_CUTOVER_MS).toBeGreaterThan(SIGN_CUTOVER_MS);
+  });
+
+  it('v4 ciphertext + v5 MAC alanı karışımı açılmaz', () => {
+    const epoch = randomBytes(32);
+    const dh = newDhEphemeral();
+    const anchor = dhAnchor('ch', epoch);
+    const sign = generateSignIdentity();
+    const enc = encryptText('v5-mix', 1, epoch, 'v4', 'ch', undefined, false, { senderId: 'u1', index: 0 }, { signPrivateKey: sign.signPrivateKey }, { dhPriv: dh.privateKey, dhPub: dh.publicKey, dhStep: 0, stepBase: 0, peerStaticPub: anchor.publicKey });
+    const mixed = new Uint8Array([...unb64(enc.ciphertext), ...new Uint8Array(32)]);
+    expect(() => decryptText('v5-mix', 1, epoch, enc.nonce, b64(mixed), 'ch', undefined, 'u1', { signPublicKey: [sign.signPublicKey], sentAt: V5_CUTOVER_MS - 1 }, { myPriv: anchor.privateKey })).toThrow();
   });
 });

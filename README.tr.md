@@ -173,7 +173,7 @@ Alıcı cihazlar oynatma sırasında medya karelerini çözer.
 | Cihaz kimliği | X25519 ve Ed25519 | Anahtar anlaşması ve imzalama için farklı anahtarlar kullanır |
 | Kanal erişimi | Sealed box | Kanal anahtarını her yetkili üye için ayrı şifreler |
 | Mesaj şifreleme | XChaCha20-Poly1305 | Şifreli içeriğin bütünlüğünü sohbet bilgisi ve anahtar sürümüyle birlikte doğrular |
-| Gönderen doğrulama | Ed25519 | Şifreli mesajı gönderenin imza anahtarına bağlar |
+| Katılımcı doğrulaması | v5 grup MAC'i; v4 geçmişi Ed25519 | MAC reddedilebilirliği korur; Ed25519 v4 geçmişi, voice attest ve safety number için kalır |
 | Mesaj anahtarları | Gönderen başına ratchet ve X25519 | Sohbet ilerledikçe farklı mesaj anahtarları türetir |
 | Medya şifreleme | SFrame | Ses, kamera ve ekran paylaşımı karelerini iletimden önce şifreler |
 | Anahtar şeffaflığı | Özet zinciri ve istemciler arası karşılaştırma | Açık anahtar geçmişindeki tutarsızlıkların fark edilmesine yardımcı olur |
