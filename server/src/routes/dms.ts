@@ -138,7 +138,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     const limit = Math.min(Math.max(Number(q.limit) || 50, 1), 100);
     const rows = db
       .prepare(
-        `SELECT m.id, m.channel_id, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE m.sender_id END AS sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, ru.nick AS reply_nick
+        `SELECT m.id, m.channel_id, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE m.sender_id END AS sender_id, u.nick, m.key_version, m.nonce, m.ciphertext, m.sent_at, m.client_id, m.sent_at_client, m.deleted, m.reply_to, m.expires_at, m.edited_at, CASE WHEN m.sender_id = '__sealed__' THEN NULL ELSE ru.nick END AS reply_nick
          FROM dm_messages m
          LEFT JOIN users u ON u.id = NULLIF(m.sender_id, '__sealed__')
          LEFT JOIN dm_messages r ON r.id = m.reply_to
@@ -260,7 +260,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
         client_id: clientId,
         sent_at_client: sentAtClient,
         reply_to: replyTo,
-        reply_nick: replyNick,
+        reply_nick: sealedSender ? null : replyNick,
         expires_at: expiresAt,
         reactions: [],
       };

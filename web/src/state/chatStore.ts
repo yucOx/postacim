@@ -206,6 +206,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
       ...expiry,
       ...edited,
       ...meta,
+      ...(raw.reply_to ? { replyTo: { id: raw.reply_to, nick: opened.reply_sender_id ? senderNick(app, opened.reply_sender_id) : raw.reply_nick ?? '' } } : {}),
     };
   } catch (err) {
     if (err instanceof DecryptError && err.permanent) deadRows.add(rowKey(raw));
@@ -319,6 +320,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       // retry loop (a 409 means the server never stored the earlier attempt)
       const clientId = crypto.randomUUID();
       const clientSentAt = Date.now();
+      const replySenderId = replyTo ? get().messages[channelId]?.find((m) => m.id === replyTo)?.senderId : undefined;
       const ttl = ttlSeconds(channelId);
       // encrypt + POST; on 409 (key rotated mid-flight) refresh keys and retry once
       for (let attempt = 0; ; attempt++) {
@@ -330,7 +332,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
           senderId,
           index,
-        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
+        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId } : undefined);
         try {
           await api(`/channels/${channelId}/messages`, {
             method: 'POST',
@@ -402,6 +404,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       );
       const clientId = crypto.randomUUID();
       const clientSentAt = Date.now();
+      const replySenderId = replyTo ? get().messages[channelId]?.find((m) => m.id === replyTo)?.senderId : undefined;
       const ttl = ttlSeconds(channelId);
       for (let attempt = 0; ; attempt++) {
         const index = nextSendIndex(channelId, version);
@@ -409,7 +412,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
           senderId,
           index,
-        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
+        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId } : undefined);
         try {
           await apiMultipart(`/channels/${channelId}/messages`, {
             key_version: version,

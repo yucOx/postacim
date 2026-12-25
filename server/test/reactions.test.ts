@@ -251,10 +251,14 @@ describe('DM reactions + replies', () => {
     expect((await member.call('POST', `/dms/${dmId}/messages/${msg}/reactions`, { emoji: '👍' })).status).toBe(204);
     expect((await owner.call('POST', `/dms/${dmId}/messages/${msg}/reactions`, { emoji: '👍' })).status).toBe(204);
     await new Promise((r) => setTimeout(r, 300));
+    // sealed sender: DM reaction frames carry no actor identity
     expect(listener.events).toContainEqual({
       type: 'reaction:update', scope: 'dm', channel_id: dmId, message_id: msg,
-      emoji: '👍', action: 'add', user_id: owner.userId, nick: owner.nick,
+      emoji: '👍', action: 'add',
     });
+    const dmFrame = listener.events.find((e) => e.type === 'reaction:update') as Record<string, unknown>;
+    expect(dmFrame.user_id).toBeUndefined();
+    expect(dmFrame.nick).toBeUndefined();
     listener.close();
 
     const histOf = async (u: TestUser) =>

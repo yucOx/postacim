@@ -24,6 +24,8 @@ export interface PlainMessage {
   device_id?: string;
   /** v6 sealed-sender binding, encrypted inside message body */
   sender_id?: string;
+  /** v6 reply target identity, encrypted instead of server-resolved nick */
+  reply_sender_id?: string;
 }
 
 // AAD binds ciphertext to scope + channel + key epoch: the server cannot
@@ -169,7 +171,7 @@ export const V5_CUTOVER_MS = Date.parse('2027-01-01T00:00:00Z');
 const SIG_LEN = 64; // crypto_sign_BYTES
 const MAC_LEN = 32;
 
-export interface MacParams { deviceId: string }
+export interface MacParams { deviceId: string; replySenderId?: string }
 
 export interface SigContext {
   /** göndericinin anahtar defterindeki Ed25519 public key'leri (key değişimi
@@ -238,6 +240,7 @@ export function encryptText(
     t: 'msg', body, sent: Date.now(),
     ...(mac ? { device_id: mac.deviceId } : {}),
     ...(useV6 && ratchet ? { sender_id: ratchet.senderId } : {}),
+    ...(useV6 && mac?.replySenderId ? { reply_sender_id: mac.replySenderId } : {}),
   };
   if (ratchet) msg.ratchet = { i: ratchet.index };
   const plain = enc.encode(JSON.stringify(msg));

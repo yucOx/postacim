@@ -95,8 +95,7 @@ async function handle(
     message_id: msgId,
     emoji,
     action,
-    user_id: req.user.id,
-    nick: req.user.nick,
+    ...(scope === 'dm' ? {} : { user_id: req.user.id, nick: req.user.nick }),
   });
   return reply.code(204).send();
 }

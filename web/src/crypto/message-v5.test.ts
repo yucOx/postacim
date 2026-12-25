@@ -16,10 +16,11 @@ describe('v5 grup ortak MAC', () => {
     const anchor = dhAnchor('ch', epoch);
     const enc = encryptText('v6-ch', 1, epoch, 'sealed', 'ch', undefined, false, { senderId: 'u1', index: 0 }, undefined, {
       dhPriv: dh.privateKey, dhPub: dh.publicKey, dhStep: 0, stepBase: 0, peerStaticPub: anchor.publicKey,
-    }, { deviceId: 'dev1' });
+    }, { deviceId: 'dev1', replySenderId: 'u2' });
     const opened = decryptText('v6-ch', 1, epoch, enc.nonce, enc.ciphertext, 'ch', undefined, undefined, undefined, { myPriv: anchor.privateKey }, ['u1']);
     expect(opened.body).toBe('sealed');
     expect(opened.sender_id).toBe('u1');
+    expect(opened.reply_sender_id).toBe('u2');
     expect(enc.ciphertext).not.toContain('sender_id');
     const raw = unb64(enc.ciphertext);
     raw[raw.length - 1] ^= 1;

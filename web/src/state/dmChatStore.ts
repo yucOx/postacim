@@ -231,6 +231,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       ...expiry,
       ...edited,
       ...meta,
+      ...(raw.reply_to ? { replyTo: { id: raw.reply_to, nick: opened.reply_sender_id ? senderNick(app, opened.reply_sender_id) : raw.reply_nick ?? '' } } : {}),
     };
   } catch (err) {
     if (err instanceof DecryptError && err.permanent) deadRows.add(rowKey(raw));
@@ -338,6 +339,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     // replay hardening: client id rides the AAD and the body as one logical message
     const clientId = crypto.randomUUID();
     const clientSentAt = Date.now();
+    const replySenderId = replyTo ? get().messages[dmId]?.find((m) => m.id === replyTo)?.senderId : undefined;
     const ttl = ttlSeconds(dmId);
     // ratchet index'i per (channel, key_version) sayaçtan tüketilir; v4 DH adımı
     // kararı bu index üzerinden verilir (step_base = adımın ilk index'i)
@@ -346,7 +348,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
       index,
-    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
+    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId } : undefined);
     set({ sending: true });
     try {
       await api(`${baseOf(dmId)}/${dmId}/messages`, {
@@ -400,13 +402,14 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     );
     const clientId = crypto.randomUUID();
     const clientSentAt = Date.now();
+    const replySenderId = replyTo ? get().messages[dmId]?.find((m) => m.id === replyTo)?.senderId : undefined;
     const ttl = ttlSeconds(dmId);
     const index = nextSendIndex(dmId, keyInfo.version);
     const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
       index,
-    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
+    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId } : undefined);
     set({ sending: true });
     try {
       await apiMultipart(`${baseOf(dmId)}/${dmId}/messages`, {

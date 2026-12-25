@@ -90,3 +90,37 @@ Bu faz tam Signal sealed sender değildir:
 - **W3-5** GDM/channel üyelik credential'ları ve revocation
 - **W3-6** authenticated ingress ile relay ayrımı, IP/session korelasyon azaltımı
 - **W3-7** tam sealed sender kriptografik ve operasyonel audit
+
+## W3-2 DM sealed delivery kararı
+
+### Reply
+
+V6 mesajı reply hedefinin sender kimliğini `reply_sender_id` olarak şifreli payload'a ekler. Server sealed satırlarda `reply_nick` üretmez ve API/WS yanıtında `null` döner. Client decrypt sonrası hedef sender'ı DM member cache'inden nick'e çevirir. `reply_to` message id metadata'sı kalır.
+
+V5 ve eski mesajlar mevcut `reply_nick` fallback'iyle okunur.
+
+### Reactions
+
+DM `reaction:update` frame'lerinde `user_id` ve `nick` artık gönderilmez. DM iki katılımcılı olduğundan alıcı, authenticated request'in peer'i olduğunu zaten bilir. History response yalnız `emoji`, `count`, `me` taşır.
+
+Channel ve GDM reaction actor metadata'sı bu fazda açık kalır. Bunlar W3-3/anonymous credential kapısında ele alınacak.
+
+### Read/receipt state
+
+Mevcut DM read/receipt davranışı değiştirilmedi. DM'de yalnız iki aday bulunduğu için receipt'in karşı taraf tarafından üretildiği zaten çıkarılabilir. Bu metadata yapısal olarak sender anonymity sağlamaz, fakat yeni bir sender alanı eklememesi nedeniyle bu fazda kabul edildi. Voice/LiveKit identity de açık kalır.
+
+## W3-2 kapanan ve açık yüzeyler
+
+| Yüzey | Sonuç |
+|---|---|
+| DM history sender/nick | KAPANDI, V6 payload decrypt sonucu client'ta çözülür |
+| DM WS sender/nick | KAPANDI |
+| DM reply nick | KAPANDI, V6 reply sender payload içinde |
+| DM reaction actor WS | KAPANDI, actor alanları çıkarıldı |
+| DM reactions history | Sayım ve `me` kalır; actor listesi yok |
+| DM receipts/read state | DEĞİŞMEDİ; iki kişili yapı nedeniyle yapısal aday sızıntısı |
+| GDM/channel reaction actor | AÇIK, W3-3 |
+| Edit/delete sender authorization | AÇIK, W3-3 capability tasarımı |
+| Attachment ownership/quota | AÇIK, W3-3 |
+| Voice/LiveKit identity | AÇIK, ayrı kapı |
+| IP/session/timing korelasyonu | AÇIK, anonymous ingress olmadan kapanmaz |
