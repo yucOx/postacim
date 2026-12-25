@@ -43,4 +43,4 @@ Each PQ-capable member receives an ML-KEM-768 ciphertext of approximately 1088 b
 
 Per-window rekey is a bounded engineering step. Per-message PQ requires a separate protocol design for KEM ratchets, skipped state, out-of-order delivery, replay handling, migration, and independent review.
 
-The original PQ-ratchet brief could not perform live web DNS lookups in its research environment. Signal PQXDH, SPQR-related work, MLS PQ profiles, and any Lakeshore status must be re-checked by operator before an implementation gate is opened.
+Verification update (2026-12-25, operator-performed live web check): Signal deployed the Sparse Post-Quantum Ratchet (SPQR) to production starting 2025-10-02 (signal.org/blog/spqr), with a formal analysis published at CCS 2026. Signal therefore ships PQ ratcheting at a finer granularity than this window-rekey design. Postacim stays at epoch/window granularity — per-window rekey (this document) narrows PQ exposure without new message formats; an SPQR-inspired sparse KEM ratchet is tracked as a separate backlog item behind its own design gate, since it changes crypto semantics and wire formats.
