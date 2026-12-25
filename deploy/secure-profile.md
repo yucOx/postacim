@@ -37,3 +37,20 @@ publishes database, API or LiveKit admin ports to `0.0.0.0`.
 Review [vps-fresh-install.md](vps-fresh-install.md),
 [tor-hidden-service.md](tor-hidden-service.md), and
 [disk-encryption.md](disk-encryption.md) for provider-specific steps.
+
+
+### Log retention
+
+Postacim instances are privacy products: IP addresses and request timing must not accumulate on the server.
+
+- Host nginx (`deploy/nginx-postacim.conf`) ships with `access_log off;` — an
+  anonymized opt-in (`combined_anon`) is provided for operators who need abuse
+  debugging. Enable it consciously, rotate and delete aggressively.
+- The container nginx (`web/nginx.conf`) disables its access log and sets
+  `error_log` to crit.
+- journald on the host: set `Storage=volatile` and `MaxRetentionSec=1day` in
+  `/etc/systemd/journald.conf` — volatile storage never writes to disk.
+- Cloudflare and the VPS provider may log independently — review their
+  retention dashboards; Cloudflare has its own log settings.
+- Verify: `ls /var/log/nginx/` shows no growing access log, and
+  `journalctl --disk-usage` stays small.

@@ -37,3 +37,14 @@ veritabanı, API veya LiveKit admin portunu `0.0.0.0` üzerinde yayınlamaz.
 [vps-fresh-install.md](vps-fresh-install.md),
 [tor-hidden-service.md](tor-hidden-service.md) ve
 [disk-encryption.tr.md](disk-encryption.tr.md) sağlayıcıya özgü adımları içerir.
+
+
+### Log retention
+
+Postacim instance'ları gizlilik ürünüdür: IP adresleri ve istek zamanlaması sunucuda birikmemelidir.
+
+- Host nginx (`deploy/nginx-postacim.conf`) `access_log off;` ile gelir — abuse-debug gerektiren operatör için anonimleştirilmiş opt-in (`combined_anon`) mevcut. Bilinçli açın, agresif rotate+silin.
+- Container nginx (`web/nginx.conf`) access log'unu kapatır, `error_log` crit seviyesine çekilir.
+- Host'ta journald: `/etc/systemd/journald.conf` içinde `Storage=volatile` ve `MaxRetentionSec=1day` — volatile storage diske yazmaz.
+- Cloudflare ve VPS sağlayıcı bağımsız log tutabilir — retention panellerini gözden geçirin.
+- Doğrula: `ls /var/log/nginx/` büyüyen access log göstermemeli, `journalctl --disk-usage` küçük kalmalı.
