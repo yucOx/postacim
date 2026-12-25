@@ -8,7 +8,10 @@
 - **Tag'ler:** v1.7.0 (web, CI release SUCCESS), desktop-v0.12.1
 - **Codex çalışan görev olabilir mi:** kontrol → Bash: `git log --oneline -2` + `git status --short`
 
-## DURUM (bu günün toplamı)
+## DURUM (bu günün toplamı) — DEPLOY TAMAMLANDI 25 Aralık akşam
+- **PROD CANLI:** VPS root2 (5.231.31.108:31623, /root/postacimgit) 1e11dad'ta; health OK, migration v26-v30 koştu, kullanıcılar re-login yaptıysa normal
+- **KT ZİNCİRİ UÇTAN UCA DOĞRULANDI:** checkpoints branch'imizde imzalı checkpoint (VALID ✓, fresh timestamp); keypair rotasyonu (1e11dad — secret+PEM atomik); checkpoint workflow 5. koşumda yazdı; client URL'ler checkpoints branch'ini gösterir; main koruması ruleset'te (kişisel repoda GITHUB_TOKEN bypass yok — checkpoint dosyası makine-artifact olarak korumasız branch'te)
+- VPS nginx access_log off yamalandı (backup'lı); 
 - 36+ commit, 632→744 test; v1 roadmap 6/7 (Tor erteleme) + v2 6/6 TAMAMLANDI
 - Mock audit (auditor rolü) must-fix'ler KAPALI (117592d, ae6f229, 81433d0)
 - Anonimlik/Electron persona denetimi: fail-closed pinned (desktop), log retention (51f68b4), Tor kill switch (2b434be)
