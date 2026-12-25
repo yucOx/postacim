@@ -4,7 +4,7 @@
 - **codex session (postacim):** `codex exec --sandbox workspace-write resume 01a2aa05-968a-74a3-9447-21d8b351cf2d -` (tüm geçmiş bu oturumda)
 - **postacim-cli:** codex FRESH session her seferinde (cd ~/Desktop/postacim-cli && codex exec -) — geçmiş taşınmaz, görev self-contained verilmeli
 - **Ana repo son push:** `2b434be` (Tor kill switch) — 744/744 test
-- **Desktop son push:** `f469f67` (0.12.1, desktop-v0.12.1 tag, CI release) — 16 test
+- **Desktop son push:** `7f29214` (0.12.2, desktop-v0.12.2 tag) — 19 test (updateGuard + hardening)
 - **Tag'ler:** v1.7.0 (web, CI release SUCCESS), desktop-v0.12.1
 - **Codex çalışan görev olabilir mi:** kontrol → Bash: `git log --oneline -2` + `git status --short`
 
@@ -21,11 +21,11 @@
 | 1 | Sealed sender (XL) | SIRADA — Wave 3 brief | tasarım brief + KULLANICI onayı |
 | 2 | Sosyal grafik gizleme (XL) | #1'e bağlı | " |
 | 3 | Key-change state machine (L/XL) | SIRADA — Wave 2 brief | brief + onay (AUDIT-FIX-2 DM düzeyini yaptı) |
-| 4 | Electron update zinciri (L) | SIRADA — Wave 1 (desktop) | brief+impl bir arada |
+| 4 | Electron update zinciri (L) | ✅ KAPANDI — desktop 0.12.2 (7f29214) | — |
 | 5 | Tor voice kill switch (M) | ✅ 2b434be | — |
 | 6 | Fingerprint minimizasyon (M) | ✅ 2b434be (kalanı platform sınırı) | — |
 | 7 | Profil değişim coalesce (L) | SIRADA — Wave 4 | — |
-| 8 | CLI onion endpoint/profile (M) | SIRADA — Wave 1 (desktop) | — |
+| 8 | CLI onion endpoint/profile (M) | ✅ KAPANDI — normalizeServer zaten .onion kabul ediyordu; startup log eklendi | — |
 | 10 | PQ ratchet (L/XL) | araştırma brief sonrası | araştırma kapısı |
 | 11 | MLS | tetikleyici: openmls-wasm 1.0 | — |
 | 12 | SQLCipher | koşullar: benchmark + restore tatbikatı | — |

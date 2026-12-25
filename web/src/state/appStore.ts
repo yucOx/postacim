@@ -26,6 +26,9 @@ import { translate as t } from '../lib/translate';
 import { serverMsg } from '../lib/serverMsg';
 import { encapsulateForDevices, generatePqKeyPair, pqPublicKeyB64, type PqKeyPair } from '../crypto/pqEpoch';
 import { verifyBootstrapPublicKeys } from '../crypto/keyTransparency';
+import { fetchFullLog } from '../lib/keytransparency';
+import { observeVerifiedIdentityKeys } from '../lib/keyChange';
+import { isVerified } from '../lib/keypins';
 
 export interface Channel {
   id: string;
@@ -346,6 +349,22 @@ export const useAppStore = create<AppState>((set, get) => {
     const prevActiveChannel = get().activeChannelId;
     const inclusionOk = await verifyBootstrapPublicKeys(pubKeys);
     if (!inclusionOk) useSecurityStore.getState().flagKeylogFork('bootstrap public key inclusion proof doğrulanamadı');
+    if (inclusionOk) {
+      const peerIds = new Set<string>();
+      for (const dm of dms) peerIds.add(dm.peer.id);
+      for (const gdm of gdms) for (const member of gdm.members) peerIds.add(member.id);
+      for (const community of communities) for (const member of community.members) peerIds.add(member.id);
+      const verifiedIds = new Set([...peerIds].filter((id) => isVerified(id)));
+      if (verifiedIds.size) {
+        const { entries } = await fetchFullLog();
+        const changes = observeVerifiedIdentityKeys(entries, verifiedIds);
+        const names = new Map<string, string>();
+        for (const dm of dms) names.set(dm.peer.id, dm.peer.nick);
+        for (const gdm of gdms) for (const member of gdm.members) names.set(member.id, member.nick);
+        for (const community of communities) for (const member of community.members) names.set(member.id, member.nick);
+        for (const change of changes) useSecurityStore.getState().flagIdentityChange(change, names.get(change.userId));
+      }
+    }
     set({
       loaded: true,
       communities,

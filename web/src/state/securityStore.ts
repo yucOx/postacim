@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { b64 } from '../crypto/bytes';
 import { headFingerprint, syncKeyLog, type KeyLogHead } from '../lib/keytransparency';
 import { publishKeylogHead } from '../lib/keygossip';
+import type { IdentityChange } from '../lib/keyChange';
 
 // Anahtar defteri doğrulamasının UI yansıması: head damga olarak profilde
 // durur, çelişki kırmızı uyarı olarak Shell'in en üstünde. Ağ/sunucu hatası
@@ -21,6 +22,11 @@ interface SecurityState {
    *  gözlemsel fork kanıtı. 'view-splitting' olasılığı. Daha düşük panik
    *  tonu (zincir bozulmasıyla karışmasın diye ayrı alan) */
   keylogForkWarning: string | null;
+  identityChanges: Record<string, IdentityChange>;
+  identityChangeWarning: string | null;
+  flagIdentityChange: (change: IdentityChange, nick?: string) => void;
+  isIdentityChanged: (userId: string) => boolean;
+  clearIdentityChange: (userId: string) => void;
   runKeyLogCheck: (userId: string, publicKey: Uint8Array) => Promise<void>;
   flagDhUpdateRejected: (code: 'bad-signature') => void;
   flagKeylogFork: (code: string) => void;
@@ -33,6 +39,25 @@ export const useSecurityStore = create<SecurityState>((set) => ({
   keylogWarning: null,
   dhUpdateWarning: null,
   keylogForkWarning: null,
+  identityChanges: {},
+  identityChangeWarning: null,
+
+  flagIdentityChange: (change, nick) => set((state) => {
+    const key = `${change.userId}:${change.old}:${change.new}`;
+    if (Object.values(state.identityChanges).some((item) => `${item.userId}:${item.old}:${item.new}` === key)) return state;
+    const name = nick || change.userId;
+    return {
+      identityChanges: { ...state.identityChanges, [change.userId]: change },
+      identityChangeWarning: `${name} doğrulanmış anahtarını değiştirdi — doğrulamayı tazeleyin`,
+    };
+  }),
+
+  isIdentityChanged: (userId) => Boolean(useSecurityStore.getState().identityChanges[userId]),
+  clearIdentityChange: (userId) => set((state) => {
+    const next = { ...state.identityChanges };
+    delete next[userId];
+    return { identityChanges: next, identityChangeWarning: Object.keys(next).length ? state.identityChangeWarning : null };
+  }),
 
   flagDhUpdateRejected: (code) => {
     // konsola da düş: gözlemci, imzalı-geçersiz duyuru yayını fark etsin
