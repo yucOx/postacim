@@ -13,6 +13,7 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 - Added traffic-metadata minimization defaults: ciphertext size buckets, 60-second presence coalescing, typing debounce, fixed noise buckets, and optional message-delay profiles.
 - v5 participant MAC verification replaces new-message Ed25519 sender proof after cutover, preserving deniability while retaining v4 history, voice attest and safety-number Ed25519.
 - Added post-quantum epoch setup with ML-KEM-768 hybrid key agreement alongside classical DH.
+- Added RFC 6962 Merkle key transparency with inclusion/consistency proofs and CI-signed checkpoints.
 - Added encrypted client-side `.pgvbackup` archives for identity, device secrets and wrapped keys, with same-server and fresh-register restore flows.
 
 ## [v1.6.0] — 2026-12-22

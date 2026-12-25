@@ -176,7 +176,7 @@ The receiving clients decrypt the frames for playback.
 | Post-quantum epoch | ML-KEM-768 hybrid | Combined with classical DH during epoch setup using a domain-separated KDF; PQ is not carried in every message |
 | Message keys | Per-sender ratchet and X25519 | Derives distinct keys as the conversation advances |
 | Media encryption | SFrame | Protects audio, camera and screen frames before forwarding |
-| Key transparency | Hash chain and peer comparisons | Helps clients detect inconsistent public key histories |
+| Key transparency | RFC 6962 Merkle log, inclusion/consistency proofs and CI-cosigned checkpoint | Clients verify key history, TOFU progression and signed out-of-band roots; operator-controlled server and repository still share one trust boundary |
 | Registration lock | Argon2id PIN verifier | Optional PIN gates account deletion; kept outside all key derivation; recovery words reset it |
 | Encrypted backup | Client-side `.pgvbackup` | Exports identity and wrapped keys only; fresh-register restore carries identity, not channel history or server channel membership |
 

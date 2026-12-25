@@ -26,7 +26,7 @@ Akış: tarayıcı `web/` nginx'den yüklenir → `/api/*` server'a, `/ws` WS'e,
 8. Epoklar: her sarma yeni `key_version`; eski satırlar kalır → rotasyon öncesi geçmiş okunur. Üye çıkarma = `needs_rekey` → kanal donar, staff rotate edene kadar yazı/ses/davet/üye ekleme kapalı. Rotate aynı zamanda **DH-rekey broadcast**'tir (5c): yeni epok anahtarı kalan üyelere sarmalayarak dağıtılır; v4 zincir seed'i ve epok DH çapası yeni epoktan türetildiğinden atılan üye eski malzemesiyle (broadcast'i yakalasa bile) gelecekteki adım anahtarlarını türetemez. Self-update (5c, UI 5d): ele geçirilen cihazın yerini alan kurban Ayarlar → Güvenlik'ten tek tıkla Ed25519 imzalı `dh_update` duyurusu yayınlar (`SettingsModal` DhIdBlock — tek taze ephemeral tüm DM/gdm/kanal bağlamlarına, private atılır kaydedilmez) — WS `dh_update` frame'i opak relay edilir (`ws/index.ts` saklamaz/yorumlamaz), alıcı imzayı anahtar defterinden doğrurup TOFU pin'ler (`lib/dhupdate.ts`); **imza reddi** kırmızı güvenlik bandı tetikler (`securityStore.dhUpdateWarning` — `bandFromIngest`: yalnız `bad-signature` bant yapar, çöp frame sessiz düşer); anahtar geçişi mevcut rekey akışıyla tamamlanır
 9. BIP-39 kurtarma: 12 kelime → aynı Argon2id zinciri (`crypto/recovery.ts`) → identity blob ikinci kez sarılır (`recovery_blob`). Şifre kaybı hesap kaybı değil; ikisi de kaybolursa hesap kurtarılamaz. v1 kurtarma blob'u imza private key taşımaz → kurtarma sonrası yeni imza kimliği üretilir (deftere yeni satır — kanıtlı key değişimi)
 10. Cihaz kilidi (ops.): WebAuthn PRF'ten cihaz KEK'i → private key'ler + auth_material XChaCha20 ile sarılıp IndexedDB'ye (`pgv-device`, `crypto/devicekey.ts`) — F5'te parmak izi/PIN, şifre akışı fallback. Cihaz payload'u `sk` (Ed25519 private) içerir; eski kayıtlarda yoksa açılışta tamamlanır
-11. Anahtar defteri: kayıtta public key + imza public key `key_log`'a append-only satır düşer; istemci boot'ta `GET /keys/log` ile zinciri doğrular, kendi kaydını kontrol eder, head'i localStorage'a yazar (`lib/keytransparency.ts`); doğrulanmış zincirdeki imza anahtarları `lib/signkeys.ts` haritasına beslenir (artımlı tazeleme: `loadBootstrap` tetikli). **Faz 6 head gossip:** her istemci doğrulanmış head'ini 5dk'da bir (JIT tetikleme: `syncKeyLog` başarılı olunca anında bir yayın) üyesi olduğu topluluklara WS `keylog_head` ile yayar — sunucu opak relay; alıcı 4 durum makinesi (eşleşme/ileri/aynı-id-farklı-hash/biz-önde-uyuşmazlık) → son ikisi `keylogForkWarning` kırmızı bant tetikler (`lib/keygossip.ts`, `appStore.wireEvents`). Dürüst sınır: gözlemsel — tam CONIKS/Keybase MAP kanıt ağacı yok; tek online istemci hiçbir çelişki yakalayamaz, bant dışı damga karşılaştırması hâlâ en güçlü kanıt (spec: `docs/faz6-keygossip-design.md`).
+11. Anahtar defteri: kayıtta public key + imza public key `key_log`'a append-only satır düşer; istemci boot'ta `GET /keys/log` ile zinciri ve RFC 6962 SHA-256 Merkle root'u doğrular. `/keys/log/head` `tree_size` + `root`, inclusion ve consistency proof uçları sağlar. İlk geçerli root metadataIntegrity MAC ile TOFU baseline olur; sonraki root consistency proof ile ilerler. CI imzalı checkpoint GitHub raw kaynağından doğrulanır ve yedi gün freshness sınırına tabidir. Safety-number ve cihaz anahtarı sorguları inclusion proof olmadan kabul edilmez. Proof/root/checkpoint uyuşmazlığı `keylogForkWarning` kırmızı bandını tetikler; mesaj okuma açık kalır, anahtar değişimi fail-closed kalır. Doğrulanmış zincirdeki imza anahtarları `lib/signkeys.ts` haritasına beslenir. **Faz 6 head gossip** korunur: doğrulanmış head WS `keylog_head` ile yayılır; sunucu opak relay. Operatör sunucu ve repository'yi birlikte kontrol ederse bağımsız witness yoktur (spec: `docs/key-transparency-design.md`).
 12. **Faz 7 çoklu cihaz:** her cihaz bağımsız X25519 + Ed25519 keypair taşır. v3 blob, device_secret zarfı, bağlı oturum ve device revoke uygulanır. QR linking primary tarafından 10 dakikalık hash'li davetle başlatılır, joinee claim eder, primary Ed25519 versioned transcript ile onaylar. İki taraf `deriveLinkSas` ile aynı 4 emojiyi zorunlu karşılaştırır ve finish atomik consume edilir. Detay: `docs/faz7-multidevice-design.md`.
 
 ## DB şeması
@@ -91,6 +91,18 @@ Presence online/offline duyuruları `hub.ts` içinde kullanıcı başına 60 san
 | Uç | Amaç | Auth |
 |---|---|---|
 | GET `/bootstrap` | tüm uygulama hidrasyonu: topluluklar + üyeler + kanallar + güncel epok sarılı anahtarlarım + public key'ler + `pq_public_keys` + arkadaşlar + DM'ler + grup DM'ler + cihazlar | evet |
+
+### Key transparency (`routes/keys.ts`)
+
+| Uç | Amaç | Auth |
+|---|---|---|
+| GET `/keys/log/head` | append-only head ile `tree_size` ve RFC 6962 Merkle `root` | public |
+| GET `/keys/log/proof/inclusion?index=&tree_size=` | yaprak inclusion proof | public |
+| GET `/keys/log/proof/consistency?old=&new=` | iki tree size arasında consistency proof | public |
+
+İstemci `crypto/keyTransparency.ts` ile proof'ları doğrular, TOFU root'u
+metadataIntegrity ile saklar ve signed CI checkpoint'i GitHub raw üzerinden
+kontrol eder.
 
 ### Cihazlar (`routes/devices.ts`) — Faz 7
 

@@ -177,7 +177,7 @@ Alıcı cihazlar oynatma sırasında medya karelerini çözer.
 | Post-quantum epoku | ML-KEM-768 hibrit | Epok kurulumu sırasında alanı ayrıştırılmış KDF ile klasik DH'ye birleştirilir; her mesaj PQ taşımaz |
 | Mesaj anahtarları | Gönderen başına ratchet ve X25519 | Sohbet ilerledikçe farklı mesaj anahtarları türetir |
 | Medya şifreleme | SFrame | Ses, kamera ve ekran paylaşımı karelerini iletimden önce şifreler |
-| Anahtar şeffaflığı | Özet zinciri ve istemciler arası karşılaştırma | Açık anahtar geçmişindeki tutarsızlıkların fark edilmesine yardımcı olur |
+| Anahtar şeffaflığı | RFC 6962 Merkle defteri, inclusion/consistency kanıtları ve CI imzalı checkpoint | İstemci anahtar geçmişini, TOFU ilerlemesini ve bant dışı imzalı kökü doğrular; sunucu ve depo aynı işletmecideyse güven sınırı ortak kalır |
 | Kayıt kilidi | Argon2id PIN doğrulayıcı | İsteğe bağlı PIN hesap silmeyi korur; hiçbir anahtar türetimine girmez; kurtarma kelimeleri sıfırlar |
 | Şifreli yedek | İstemci tarafı `.pgvbackup` | Kimlik ve sarılı anahtarları dışa aktarır; fresh-register yalnız kimliği taşır, kanal geçmişini veya sunucu üyeliğini taşımaz |
 
