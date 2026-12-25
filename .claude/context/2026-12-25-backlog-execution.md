@@ -3,7 +3,7 @@
 ## ANCHOR — kayıt noktaları
 - **codex session (postacim):** `codex exec --sandbox workspace-write resume 01a2aa05-968a-74a3-9447-21d8b351cf2d -` (tüm geçmiş bu oturumda)
 - **postacim-cli:** codex FRESH session her seferinde (cd ~/Desktop/postacim-cli && codex exec -) — geçmiş taşınmaz, görev self-contained verilmeli
-- **Ana repo son push:** `4ab7f0b` (W3-3 capability) — 753/753 test
+- **Ana repo son push:** `21dbaba` (Wave 4 profile coalesce) — 756/756 test
 - **Desktop son push:** `7f29214` (0.12.2, desktop-v0.12.2 tag) — 19 test (updateGuard + hardening)
 - **Tag'ler:** v1.7.0 (web, CI release SUCCESS), desktop-v0.12.1
 - **Codex çalışan görev olabilir mi:** kontrol → Bash: `git log --oneline -2` + `git status --short`
