@@ -16,6 +16,6 @@
     "integrity": "npm run -w web build && scripts/bundle-hashes.sh"
   },
   "devDependencies": {
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   }
 }
