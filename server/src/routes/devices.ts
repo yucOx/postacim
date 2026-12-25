@@ -1,7 +1,7 @@
 // Faz 7 — çoklu cihaz yönetimi.
 //
-// Sunucu private key saklamaz; kimlik blob'u primary cihazdadır. Bu uçlar
-// yalnız public key'leri + cihaz adını + linking durumunu yönetir. Linking
+// Sunucu private key saklamaz; cihaz kimlik blob'ları şifreli zarf olarak
+// saklanır. Bu uçlar public key'leri + şifreli blob metadata'sını yönetir. Linking
 // akışı WS üzerinden yürür (docs/faz7-multidevice-design.md §"Linking
 // protokolü"): joinee ephemeral public'ını gönderir, primary onaylar,
 // joinee kimliğini yazar. Sunucu opak relay + minimal state — hiçbir
@@ -11,6 +11,8 @@ import crypto from 'node:crypto';
 import { db } from '../db.js';
 import { hub } from '../ws/hub.js';
 import { appendKeyLog } from './keys.js';
+import { issueSession, revokeDeviceSessions, SESSION_COOKIE } from '../auth/sessions.js';
+import { config } from '../config.js';
 
 export interface DeviceRow {
   id: string;
@@ -22,6 +24,10 @@ export interface DeviceRow {
   linked_at: number;
   last_seen_at: number | null;
   revoked_at: number | null;
+  identity_blob?: string | null;
+  identity_blob_version?: number;
+  blob_created_at?: number | null;
+  device_auth_public_key?: string | null;
 }
 
 export function deviceList(userId: string): DeviceRow[] {
@@ -53,8 +59,9 @@ interface PendingLink {
   userId: string;
   deviceName: string;
   ephemeralPub: string;
+  deviceId?: string;
   primaryDeviceId: string;
-  approval?: string;
+  approval?: string | VersionedApproval;
   createdAt: number;
 }
 const PENDING_TTL_MS = 10 * 60 * 1000;
@@ -67,6 +74,27 @@ const validB64Bytes = (value: string, bytes: number): boolean => {
     return false;
   }
 };
+
+const validB64 = (value: unknown, minBytes: number, maxBytes: number): value is string => {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return false;
+  try {
+    const n = Buffer.from(value, 'base64').length;
+    return n >= minBytes && n <= maxBytes;
+  } catch {
+    return false;
+  }
+};
+
+interface VersionedApproval {
+  version: 1;
+  primary_device_id: string;
+  device_id: string;
+  ephemeral_pub: string;
+  envelope_nonce: string;
+  envelope_ciphertext: string;
+  envelope_aad: string;
+  signature: string;
+}
 
 function gcPending(): void {
   const cutoff = Date.now() - PENDING_TTL_MS;
@@ -95,6 +123,7 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
           properties: {
             name: { type: 'string', minLength: 1, maxLength: 64 },
             ephemeral_pub: { type: 'string', minLength: 44, maxLength: 44 },
+            device_id: { type: 'string', minLength: 20, maxLength: 32 },
           },
         },
       },
@@ -102,12 +131,19 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       gcPending();
       const { name, ephemeral_pub } = req.body as { name: string; ephemeral_pub: string };
+      const requestedDeviceId = (req.body as { device_id?: string }).device_id;
+      if (requestedDeviceId !== undefined && !validB64Bytes(requestedDeviceId, 16)) {
+        return reply.code(400).send({ error: 'geçersiz cihaz kimliği' });
+      }
       const primary = requirePrimaryDevice(req.user.id);
       const token = crypto.randomBytes(24).toString('base64url');
       pendingLinks.set(token, {
         userId: req.user.id,
         deviceName: name,
         ephemeralPub: ephemeral_pub,
+        ...(typeof requestedDeviceId === 'string'
+          ? { deviceId: requestedDeviceId }
+          : {}),
         primaryDeviceId: primary.id,
         createdAt: Date.now(),
       });
@@ -138,24 +174,44 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
           additionalProperties: false,
           properties: {
             link_token: { type: 'string', minLength: 32, maxLength: 64 },
-            // primary'ın Ed25519 imzasıyla imzalanmış approval blob'u
-            // (opak base64); sunucu yorumlamaz, joinee'e taşır
-            approval: { type: 'string', minLength: 64, maxLength: 512 },
+            approval: {
+              anyOf: [
+                { type: 'string', minLength: 64, maxLength: 512 },
+                {
+                  type: 'object',
+                  required: ['version', 'primary_device_id', 'device_id', 'ephemeral_pub', 'envelope_nonce', 'envelope_ciphertext', 'envelope_aad', 'signature'],
+                  additionalProperties: false,
+                  properties: {
+                    version: { const: 1 },
+                    primary_device_id: { type: 'string', minLength: 1, maxLength: 128 },
+                    device_id: { type: 'string', minLength: 20, maxLength: 32 },
+                    ephemeral_pub: { type: 'string', minLength: 44, maxLength: 64 },
+                    envelope_nonce: { type: 'string', minLength: 32, maxLength: 64 },
+                    envelope_ciphertext: { type: 'string', minLength: 1, maxLength: 4096 },
+                    envelope_aad: { type: 'string', minLength: 1, maxLength: 1024 },
+                    signature: { type: 'string', minLength: 80, maxLength: 256 },
+                  },
+                },
+              ],
+            },
           },
         },
       },
     },
     async (req, reply) => {
       gcPending();
-      const { link_token, approval } = req.body as { link_token: string; approval: string };
+      const { link_token, approval } = req.body as { link_token: string; approval: string | VersionedApproval };
       const pending = pendingLinks.get(link_token);
       if (!pending) return reply.code(404).send({ error: 'link bulunamadı veya süresi doldu' });
       const primary = requirePrimaryDevice(req.user.id);
       if (pending.userId !== req.user.id || primary.id !== pending.primaryDeviceId) {
         return reply.code(403).send({ error: 'primary cihaz gerekli' });
       }
+      if (req.sessionDeviceId && req.sessionDeviceId !== primary.id) {
+        return reply.code(403).send({ error: 'primary cihaz gerekli' });
+      }
       if (pending.approval) return reply.code(409).send({ error: 'link zaten onaylandı' });
-      if (!verifyApproval(pending, approval, primary.ed25519_public_key)) {
+      if (!verifyApproval(pending, link_token, approval, primary.ed25519_public_key)) {
         return reply.code(400).send({ error: 'geçersiz primary onayı' });
       }
       // Keep state until the joinee commits its public keys. This fixes the
@@ -188,16 +244,24 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
             name: { type: 'string', minLength: 1, maxLength: 64 },
             x25519_public_key: { type: 'string', minLength: 44, maxLength: 44 },
             ed25519_public_key: { type: 'string', minLength: 44, maxLength: 44 },
+            device_id: { type: 'string', minLength: 20, maxLength: 32 },
+            identity_blob: { type: 'string', minLength: 48, maxLength: 4096 },
+            identity_blob_version: { type: 'integer', minimum: 1, maximum: 1 },
+            device_auth_public_key: { type: 'string', minLength: 44, maxLength: 44 },
           },
         },
       },
     },
     async (req, reply) => {
-      const { link_token, name, x25519_public_key, ed25519_public_key } = req.body as {
+      const { link_token, name, x25519_public_key, ed25519_public_key, device_id, identity_blob, identity_blob_version, device_auth_public_key } = req.body as {
         link_token: string;
         name: string;
         x25519_public_key: string;
         ed25519_public_key: string;
+        device_id?: string;
+        identity_blob?: string;
+        identity_blob_version?: number;
+        device_auth_public_key?: string;
       };
       const pending = pendingLinks.get(link_token);
       if (!pending) return reply.code(404).send({ error: 'link bulunamadı veya süresi doldu' });
@@ -206,14 +270,42 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
       if (!validB64Bytes(x25519_public_key, 32) || !validB64Bytes(ed25519_public_key, 32)) {
         return reply.code(400).send({ error: 'geçersiz cihaz anahtarı' });
       }
-      pendingLinks.delete(link_token);
+      const pendingDeviceId = pending.deviceId ?? device_id;
+      if (pending.deviceId && device_id !== pending.deviceId) return reply.code(400).send({ error: 'cihaz kimliği uyuşmuyor' });
+      const provisioned = identity_blob !== undefined || device_auth_public_key !== undefined || identity_blob_version !== undefined;
+      if (pending.deviceId && !provisioned) return reply.code(400).send({ error: 'cihaz provision verisi gerekli' });
+      if (pending.deviceId && typeof pending.approval === 'string') {
+        return reply.code(400).send({ error: 'sürüm numaralı primary onayı gerekli' });
+      }
+      if (provisioned && (!device_id || !validB64(device_id, 16, 16) || !validB64(identity_blob, 32, 4096) || identity_blob_version !== 1 || !validB64Bytes(device_auth_public_key ?? '', 32))) {
+        return reply.code(400).send({ error: 'geçersiz cihaz provision verisi' });
+      }
+      if (provisioned && device_auth_public_key === ed25519_public_key) {
+        return reply.code(400).send({ error: 'cihaz auth anahtarı identity anahtarından ayrı olmalı' });
+      }
       const deviceId = crypto.randomUUID();
+      const storedDeviceId = pendingDeviceId ?? deviceId;
+      if (db.prepare('SELECT 1 FROM users_devices WHERE id = ?').get(storedDeviceId)) {
+        return reply.code(409).send({ error: 'cihaz kimliği zaten kullanılıyor' });
+      }
       db.prepare(
-        'INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_key, is_primary, linked_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
-      ).run(deviceId, req.user.id, name, x25519_public_key, ed25519_public_key, Date.now());
+        `INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_key, is_primary, linked_at, identity_blob, identity_blob_version, blob_created_at, device_auth_public_key)
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+      ).run(storedDeviceId, req.user.id, name, x25519_public_key, ed25519_public_key, Date.now(),
+        provisioned ? identity_blob : null, provisioned ? identity_blob_version : 0,
+        provisioned ? Date.now() : null, provisioned ? device_auth_public_key : null);
+      pendingLinks.delete(link_token);
       // primary'a "bağlandı" bildirimi (UI kapatma için)
-      hub.sendToUser(req.user.id, { type: 'device:link_completed', device_id: deviceId });
-      return reply.code(201).send({ device_id: deviceId });
+      hub.sendToUser(req.user.id, { type: 'device:link_completed', device_id: storedDeviceId });
+      if (provisioned) {
+        const session = issueSession(req.user.id, storedDeviceId);
+        reply.setCookie(SESSION_COOKIE, session, {
+          path: '/', httpOnly: true, sameSite: 'strict',
+          secure: config.requireHttps || req.protocol === 'https',
+          maxAge: config.sessionTtlDays * 86_400,
+        });
+      }
+      return reply.code(201).send({ device_id: storedDeviceId });
     },
   );
 
@@ -237,19 +329,27 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
         .get(id, req.user.id) as DeviceRow | undefined;
       if (!device) return reply.code(404).send({ error: 'cihaz bulunamadı' });
       if (device.is_primary) return reply.code(400).send({ error: 'primary cihaz iptal edilemez' });
+      const primary = db.prepare("SELECT id FROM users_devices WHERE user_id = ? AND is_primary = 1 AND revoked_at IS NULL").get(req.user.id) as { id: string } | undefined;
+      // NULL device_id is the explicit legacy-client compatibility window.
+      if (req.sessionDeviceId && req.sessionDeviceId !== primary?.id) {
+        return reply.code(403).send({ error: 'primary cihaz gerekli' });
+      }
       if (device.revoked_at) return reply.code(409).send({ error: 'cihaz zaten iptal' });
       const tx = db.transaction(() => {
-        db.prepare('UPDATE users_devices SET revoked_at = ? WHERE id = ?').run(Date.now(), id);
+        db.prepare('UPDATE users_devices SET revoked_at = ?, identity_blob = NULL, device_auth_public_key = NULL WHERE id = ?').run(Date.now(), id);
         // identity rotation: kullanıcının primary public key'i değişmedi
         // henüz — istemci /auth/rotate-identity ile yeni keypair üretip
         // burada kaydeder + peer'lara yayar. Bu uç yalnız cihazı siler.
       });
       tx();
+      revokeDeviceSessions(req.user.id, id);
+      hub.closeUserDevice(req.user.id, id, 'cihaz iptal edildi');
       // iptal edilen cihazın sonraki oturumları da düşer
       // (her oturum açılışında /auth/me cihaz doğrular — TODO: devreye
       // alındığında eklenir; Faz 7 MVP'de mevcut oturum canlı kalır ama
       // yeni oturum açamaz)
       hub.sendToUser(req.user.id, { type: 'device:revoked', device_id: id });
+      hub.sendToUser(req.user.id, { type: 'device:rekey_required', device_id: id });
       return reply.code(204).send();
     },
   );
@@ -257,8 +357,42 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
 
 /** Approval signs the exact joinee ephemeral public key with the registered
  * primary Ed25519 key. The server verifies it before forwarding/finishing. */
-function verifyApproval(pending: PendingLink, approval: string, primarySignPublic: string | null): boolean {
+function verifyApproval(pending: PendingLink, linkToken: string, approval: string | VersionedApproval, primarySignPublic: string | null): boolean {
   if (!primarySignPublic) return false;
+  if (typeof approval !== 'string') {
+    if (
+      approval.version !== 1 ||
+      !pending.deviceId ||
+      approval.device_id !== pending.deviceId ||
+      approval.primary_device_id !== pending.primaryDeviceId ||
+      approval.ephemeral_pub !== pending.ephemeralPub ||
+      !validB64Bytes(approval.envelope_nonce, 24) ||
+      !validB64(approval.envelope_ciphertext, 1, 3072) ||
+      !validB64(approval.envelope_aad, 1, 768) ||
+      !validB64Bytes(approval.signature, 64)
+    ) return false;
+    try {
+      const fields = [
+        'postacim/device-link/v1',
+        linkToken,
+        approval.primary_device_id,
+        approval.device_id,
+        approval.ephemeral_pub,
+        approval.envelope_nonce,
+        approval.envelope_ciphertext,
+        approval.envelope_aad,
+      ];
+      const message = Buffer.from(fields.join('\x00'));
+      const key = crypto.createPublicKey({
+        key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(primarySignPublic, 'base64')]),
+        format: 'der',
+        type: 'spki',
+      });
+      return crypto.verify(null, message, key, Buffer.from(approval.signature, 'base64'));
+    } catch {
+      return false;
+    }
+  }
   const [sigB64, pubB64, ...extra] = approval.split('.');
   if (!sigB64 || !pubB64 || extra.length || pubB64 !== primarySignPublic) return false;
   try {

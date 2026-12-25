@@ -90,6 +90,7 @@ await app.register(rateLimit, {
 const PUBLIC_PATHS = new Set([
   '/api/health',
   '/api/auth/kdf-params',
+  '/api/auth/device-challenge',
   '/api/auth/register',
   '/api/auth/login',
   '/api/auth/recovery-params',
@@ -116,6 +117,7 @@ app.addHook('onRequest', async (req, reply) => {
   touchSession(sha256(token!), user.expires_at);
   req.user = user;
   req.sessionToken = token!;
+  req.sessionDeviceId = user.device_id;
 });
 
 app.get('/api/health', async () => ({ ok: true }));

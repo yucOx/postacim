@@ -5,5 +5,6 @@ declare module 'fastify' {
     /** set by the auth guard hook for every non-public /api route */
     user: { id: string; nick: string };
     sessionToken: string;
+    sessionDeviceId: string | null;
   }
 }

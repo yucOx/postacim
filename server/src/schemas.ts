@@ -40,11 +40,14 @@ export const registerSchema = {
 
 export const loginSchema = {
   type: 'object',
-  required: ['nick', 'auth_material'],
+  required: ['nick'],
   additionalProperties: false,
   properties: {
     nick: { type: 'string', minLength: 3, maxLength: 24 },
     auth_material: b64Schema(44, 44),
+    device_id: { type: 'string', minLength: 1, maxLength: 128 },
+    challenge: { type: 'string', minLength: 20, maxLength: 64 },
+    device_proof: b64Schema(88, 128),
     turnstile_token: { type: 'string', minLength: 1, maxLength: 2048 },
   },
 } as const;

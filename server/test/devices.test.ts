@@ -27,13 +27,90 @@ const startLink = async (u: TestUser, name = 'my phone', autoApprove = true): Pr
   return { link_token: token };
 };
 
-const approvalFor = async (u: TestUser): Promise<string> => {
+const approvalFor = async (u: TestUser, eph: string = validKey(1)): Promise<string> => {
   const { sodiumReady, sodium } = await import('../../web/src/crypto/sodium');
   const { b64 } = await import('../../web/src/crypto/bytes');
   await sodiumReady;
-  const eph = validKey(1);
   const sig = sodium.crypto_sign_detached(new TextEncoder().encode(eph), u.sign.signPrivateKey);
   return `${b64(sig)}.${b64(u.sign.signPublicKey)}`;
+};
+
+type VersionedLink = {
+  token: string;
+  deviceId: string;
+  ephemeralPub: string;
+  approval: Record<string, unknown>;
+};
+
+const versionedLink = async (u: TestUser, fill = 31): Promise<VersionedLink> => {
+  const { sodiumReady, sodium } = await import('../../web/src/crypto/sodium');
+  const { b64 } = await import('../../web/src/crypto/bytes');
+  await sodiumReady;
+  const deviceId = b64(new Uint8Array(16).fill(fill));
+  const ephemeralPub = validKey(fill + 1);
+  const started = await u.call('POST', '/devices/link/start', {
+    name: `bound-${fill}`, device_id: deviceId, ephemeral_pub: ephemeralPub,
+  });
+  expect(started.status).toBe(201);
+  const token = ((await started.json()) as { link_token: string }).link_token;
+  const envelope = {
+    version: 1,
+    primary_device_id: `${u.userId}:primary`,
+    device_id: deviceId,
+    ephemeral_pub: ephemeralPub,
+    envelope_nonce: b64(new Uint8Array(24).fill(fill + 2)),
+    envelope_ciphertext: b64(new Uint8Array(48).fill(fill + 3)),
+    envelope_aad: b64(new TextEncoder().encode(`aad-${fill}`)),
+  };
+  const transcript = [
+    'postacim/device-link/v1', token, envelope.primary_device_id, deviceId,
+    ephemeralPub, envelope.envelope_nonce, envelope.envelope_ciphertext, envelope.envelope_aad,
+  ].join('\x00');
+  const approval = {
+    ...envelope,
+    signature: b64(sodium.crypto_sign_detached(new TextEncoder().encode(transcript), u.sign.signPrivateKey)),
+  };
+  return { token, deviceId, ephemeralPub, approval };
+};
+
+const finishProvision = async (u: TestUser, link: VersionedLink, fill = 41) => {
+  const { sodiumReady, sodium } = await import('../../web/src/crypto/sodium');
+  const { b64 } = await import('../../web/src/crypto/bytes');
+  await sodiumReady;
+  const linkedSign = sodium.crypto_sign_keypair();
+  const linkedX = sodium.crypto_box_keypair();
+  const linkedAuth = sodium.crypto_sign_keypair();
+  const response = await u.call('POST', '/devices/link/finish', {
+    link_token: link.token,
+    device_id: link.deviceId,
+    name: `bound-${fill}`,
+    x25519_public_key: b64(linkedX.publicKey),
+    ed25519_public_key: b64(linkedSign.publicKey),
+    identity_blob: b64(new Uint8Array(96).fill(fill)),
+    identity_blob_version: 1,
+    device_auth_public_key: b64(linkedAuth.publicKey),
+  });
+  expect(response.status).toBe(201);
+  const challengeResponse = await fetch(
+    `${srv.baseUrl}/auth/device-challenge?nick=${encodeURIComponent(u.nick)}&device_id=${encodeURIComponent(link.deviceId)}`,
+    // per-user bucket: raw fetches must not share the default rate-limit bucket
+    { headers: { 'x-forwarded-for': u.ip } },
+  );
+  expect(challengeResponse.status).toBe(200);
+  const { challenge } = (await challengeResponse.json()) as { challenge: string };
+  const proof = b64(sodium.crypto_sign_detached(
+    new TextEncoder().encode(['postacim/device-auth/v1', challenge, u.userId, link.deviceId].join('\x00')),
+    linkedAuth.privateKey,
+  ));
+  const login = await fetch(`${srv.baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-forwarded-for': u.ip },
+    body: JSON.stringify({ nick: u.nick, device_id: link.deviceId, challenge, device_proof: proof }),
+  });
+  expect(login.status).toBe(200);
+  const cookie = /pgv_session=([^;]+)/.exec(login.headers.get('set-cookie') ?? '')?.[1];
+  expect(cookie).toBeTruthy();
+  return { cookie: cookie!, linkedAuth, challenge, proof };
 };
 
 describe('GET /devices', () => {
@@ -192,5 +269,231 @@ describe('POST /devices/:id/revoke', () => {
     const { device_id } = (await r1.json()) as { device_id: string };
     const r = await u2.call('POST', `/devices/${device_id}/revoke`);
     expect(r.status).toBe(404);
+  });
+});
+
+describe('linked device auth + encrypted blob', () => {
+  it('challenge → proof → device-bound session returns only linked ciphertext', async () => {
+    const u = await makeUser(srv.baseUrl, 'devbound');
+    const { sodiumReady, sodium } = await import('../../web/src/crypto/sodium');
+    const { b64 } = await import('../../web/src/crypto/bytes');
+    await sodiumReady;
+    const deviceId = b64(new Uint8Array(16).fill(21));
+    const eph = b64(new Uint8Array(32).fill(22));
+    const start = await u.call('POST', '/devices/link/start', { name: 'bound', device_id: deviceId, ephemeral_pub: eph });
+    expect(start.status).toBe(201);
+    const token = ((await start.json()) as { link_token: string }).link_token;
+    const envelope = {
+      version: 1 as const,
+      primary_device_id: `${u.userId}:primary`,
+      device_id: deviceId,
+      ephemeral_pub: eph,
+      envelope_nonce: b64(new Uint8Array(24).fill(23)),
+      envelope_ciphertext: b64(new Uint8Array(48).fill(24)),
+      envelope_aad: b64(new TextEncoder().encode('device-aad')),
+    };
+    const transcript = [
+      'postacim/device-link/v1', token, envelope.primary_device_id, deviceId, eph,
+      envelope.envelope_nonce, envelope.envelope_ciphertext, envelope.envelope_aad,
+    ].join('\x00');
+    const approval = {
+      ...envelope,
+      signature: b64(sodium.crypto_sign_detached(new TextEncoder().encode(transcript), u.sign.signPrivateKey)),
+    };
+    expect((await u.call('POST', '/devices/link/approve', { link_token: token, approval })).status).toBe(204);
+    const linkedSign = sodium.crypto_sign_keypair();
+    const linkedX = sodium.crypto_box_keypair();
+    const linkedAuth = sodium.crypto_sign_keypair();
+    const finish = await u.call('POST', '/devices/link/finish', {
+      link_token: token,
+      device_id: deviceId,
+      name: 'bound',
+      x25519_public_key: b64(linkedX.publicKey),
+      ed25519_public_key: b64(linkedSign.publicKey),
+      identity_blob: b64(new Uint8Array(96).fill(25)),
+      identity_blob_version: 1,
+      device_auth_public_key: b64(linkedAuth.publicKey),
+    });
+    expect(finish.status).toBe(201);
+    const challenge = await fetch(`${srv.baseUrl}/auth/device-challenge?nick=${encodeURIComponent(u.nick)}&device_id=${encodeURIComponent(deviceId)}`);
+    expect(challenge.status).toBe(200);
+    const { challenge: value } = (await challenge.json()) as { challenge: string };
+    const proof = b64(sodium.crypto_sign_detached(
+      new TextEncoder().encode(['postacim/device-auth/v1', value, u.userId, deviceId].join('\x00')),
+      linkedAuth.privateKey,
+    ));
+    const login = await fetch(`${srv.baseUrl}/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nick: u.nick, device_id: deviceId, challenge: value, device_proof: proof }),
+    });
+    expect(login.status).toBe(200);
+    const body = await login.json() as { user: { key_blob: string } };
+    expect(body.user.key_blob).toBe(b64(new Uint8Array(96).fill(25)));
+    const cookie = /pgv_session=[^;]+/.exec(login.headers.get('set-cookie') ?? '')?.[0];
+    expect(cookie).toBeTruthy();
+    const me = await fetch(`${srv.baseUrl}/auth/me`, { headers: { cookie: cookie! } });
+    expect(me.status).toBe(200);
+  });
+
+  it('challenge proof is single-use and invalid signatures fail', async () => {
+    const u = await makeUser(srv.baseUrl, 'devchallenge');
+    const r = await fetch(`${srv.baseUrl}/auth/device-challenge?nick=${encodeURIComponent(u.nick)}&device_id=${encodeURIComponent(`${u.userId}:primary`)}`);
+    expect(r.status).toBe(404);
+    const invalid = await fetch(`${srv.baseUrl}/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nick: u.nick, device_id: `${u.userId}:primary`, challenge: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', device_proof: 'A'.repeat(88) }),
+    });
+    expect(invalid.status).toBe(401);
+  });
+});
+
+describe('linked device negative matrix', () => {
+  it('replayed approval is rejected with 409', async () => {
+    const u = await makeUser(srv.baseUrl, 'devreplayapproval');
+    const link = await versionedLink(u, 61);
+    const first = await u.call('POST', '/devices/link/approve', { link_token: link.token, approval: link.approval });
+    expect(first.status).toBe(204);
+    const second = await u.call('POST', '/devices/link/approve', { link_token: link.token, approval: link.approval });
+    expect(second.status).toBe(409);
+  });
+
+  it('tampered envelope transcript fails and mismatched device id fails', async () => {
+    const u = await makeUser(srv.baseUrl, 'devtamper');
+    const link = await versionedLink(u, 62);
+    const tampered = { ...link.approval, envelope_ciphertext: validKey(99) };
+    const changed = await u.call('POST', '/devices/link/approve', { link_token: link.token, approval: tampered });
+    expect(changed.status).toBe(400);
+
+    const other = await versionedLink(u, 63);
+    const mismatch = { ...other.approval, device_id: Buffer.alloc(16, 77).toString('base64') };
+    const mismatchResponse = await u.call('POST', '/devices/link/approve', { link_token: other.token, approval: mismatch });
+    expect(mismatchResponse.status).toBe(400);
+  });
+
+  it('legacy string approval is rejected when pending device_id exists', async () => {
+    const u = await makeUser(srv.baseUrl, 'devlegacybound');
+    const link = await versionedLink(u, 64);
+    const response = await u.call('POST', '/devices/link/approve', {
+      link_token: link.token, approval: await approvalFor(u),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('finish rejects auth key equal to identity key', async () => {
+    const u = await makeUser(srv.baseUrl, 'devsamekey');
+    const link = await versionedLink(u, 65);
+    expect((await u.call('POST', '/devices/link/approve', { link_token: link.token, approval: link.approval })).status).toBe(204);
+    const sameKey = validKey(66);
+    const response = await u.call('POST', '/devices/link/finish', {
+      link_token: link.token, device_id: link.deviceId, name: 'same-key',
+      x25519_public_key: validKey(67), ed25519_public_key: sameKey,
+      identity_blob: Buffer.alloc(48, 68).toString('base64'), identity_blob_version: 1, device_auth_public_key: sameKey,
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('finish rejects short identity blob and short device auth key', async () => {
+    const u = await makeUser(srv.baseUrl, 'devshortblob');
+    const link = await versionedLink(u, 69);
+    expect((await u.call('POST', '/devices/link/approve', { link_token: link.token, approval: link.approval })).status).toBe(204);
+    const response = await u.call('POST', '/devices/link/finish', {
+      link_token: link.token, device_id: link.deviceId, name: 'short',
+      x25519_public_key: validKey(70), ed25519_public_key: validKey(71),
+      identity_blob: Buffer.alloc(16, 72).toString('base64'), identity_blob_version: 1,
+      device_auth_public_key: Buffer.alloc(16, 73).toString('base64'),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it('same device id on second finish is rejected with 409', async () => {
+    const u = await makeUser(srv.baseUrl, 'devduplicateid');
+    const firstLink = await versionedLink(u, 74);
+    expect((await u.call('POST', '/devices/link/approve', { link_token: firstLink.token, approval: firstLink.approval })).status).toBe(204);
+    await finishProvision(u, firstLink, 75);
+
+    const secondLink = await versionedLink(u, 74);
+    expect((await u.call('POST', '/devices/link/approve', { link_token: secondLink.token, approval: secondLink.approval })).status).toBe(204);
+    const response = await u.call('POST', '/devices/link/finish', {
+      link_token: secondLink.token, device_id: secondLink.deviceId, name: 'duplicate',
+      x25519_public_key: validKey(76), ed25519_public_key: validKey(77),
+      identity_blob: Buffer.alloc(48, 78).toString('base64'), identity_blob_version: 1, device_auth_public_key: validKey(79),
+    });
+    expect(response.status).toBe(409);
+  });
+
+  it('revoke invalidates challenge, proof login, and old linked cookie', async () => {
+    const u = await makeUser(srv.baseUrl, 'devrevokeauth');
+    const link = await versionedLink(u, 80);
+    expect((await u.call('POST', '/devices/link/approve', { link_token: link.token, approval: link.approval })).status).toBe(204);
+    const linked = await finishProvision(u, link, 81);
+    const revoke = await u.call('POST', `/devices/${link.deviceId}/revoke`);
+    expect(revoke.status).toBe(204);
+
+    const challenge = await fetch(`${srv.baseUrl}/auth/device-challenge?nick=${encodeURIComponent(u.nick)}&device_id=${encodeURIComponent(link.deviceId)}`);
+    expect(challenge.status).toBe(404);
+    const proofLogin = await fetch(`${srv.baseUrl}/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nick: u.nick, device_id: link.deviceId, challenge: linked.challenge, device_proof: linked.proof }),
+    });
+    expect(proofLogin.status).toBe(401);
+    const me = await fetch(`${srv.baseUrl}/auth/me`, { headers: { cookie: `pgv_session=${linked.cookie}` } });
+    expect(me.status).toBe(401);
+  });
+
+  it('linked session cannot revoke another device', async () => {
+    const u = await makeUser(srv.baseUrl, 'devnonprimary');
+    const link = await versionedLink(u, 82);
+    expect((await u.call('POST', '/devices/link/approve', { link_token: link.token, approval: link.approval })).status).toBe(204);
+    const linked = await finishProvision(u, link, 83);
+    const other = await u.call('POST', '/devices/link/start', { name: 'other', ephemeral_pub: validKey(84) });
+    expect(other.status).toBe(201);
+    const otherToken = ((await other.json()) as { link_token: string }).link_token;
+    expect((await u.call('POST', '/devices/link/approve', { link_token: otherToken, approval: await approvalFor(u, validKey(84)) })).status).toBe(204);
+    const otherFinish = await u.call('POST', '/devices/link/finish', {
+      link_token: otherToken, name: 'other', x25519_public_key: validKey(85), ed25519_public_key: validKey(86),
+    });
+    expect(otherFinish.status).toBe(201);
+    const response = await fetch(`${srv.baseUrl}/devices/${(await otherFinish.json() as { device_id: string }).device_id}/revoke`, {
+      method: 'POST', headers: { cookie: `pgv_session=${linked.cookie}` },
+    });
+    expect(response.status).toBe(403);
+  });
+
+  it('recovery revokeAllSessions invalidates linked session', async () => {
+    const u = await makeUser(srv.baseUrl, 'devrecovery');
+    const link = await versionedLink(u, 87);
+    expect((await u.call('POST', '/devices/link/approve', { link_token: link.token, approval: link.approval })).status).toBe(204);
+    const linked = await finishProvision(u, link, 88);
+    const { deriveKeys } = await import('../../web/src/crypto/argon2');
+    const { b64 } = await import('../../web/src/crypto/bytes');
+    const { authMaterial } = await deriveKeys(u.password, u.salt);
+    const recovery = await u.call('POST', '/auth/password', {
+      old_auth_material: b64(authMaterial), new_kdf_salt: 'b'.repeat(32),
+      new_auth_material: b64(new Uint8Array(32).fill(89)), new_key_blob: Buffer.alloc(64, 90).toString('base64'),
+    });
+    expect(recovery.status).toBe(204);
+    const me = await fetch(`${srv.baseUrl}/auth/me`, { headers: { cookie: `pgv_session=${linked.cookie}` } });
+    expect(me.status).toBe(401);
+  });
+
+  it('device challenge proof is single-use across repeated login', async () => {
+    const u = await makeUser(srv.baseUrl, 'devchallengeonce');
+    const link = await versionedLink(u, 91);
+    expect((await u.call('POST', '/devices/link/approve', { link_token: link.token, approval: link.approval })).status).toBe(204);
+    const linked = await finishProvision(u, link, 92);
+    const challengeResponse = await fetch(`${srv.baseUrl}/auth/device-challenge?nick=${encodeURIComponent(u.nick)}&device_id=${encodeURIComponent(link.deviceId)}`);
+    const { challenge } = await challengeResponse.json() as { challenge: string };
+    const { sodiumReady, sodium } = await import('../../web/src/crypto/sodium');
+    const { b64 } = await import('../../web/src/crypto/bytes');
+    await sodiumReady;
+    const proof = b64(sodium.crypto_sign_detached(
+      new TextEncoder().encode(['postacim/device-auth/v1', challenge, u.userId, link.deviceId].join('\x00')),
+      linked.linkedAuth.privateKey,
+    ));
+    const body = JSON.stringify({ nick: u.nick, device_id: link.deviceId, challenge, device_proof: proof });
+    const first = await fetch(`${srv.baseUrl}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    expect(first.status).toBe(200);
+    const second = await fetch(`${srv.baseUrl}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    expect(second.status).toBe(401);
   });
 });

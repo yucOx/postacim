@@ -469,4 +469,18 @@ CREATE INDEX pins_ch ON messages(channel_id, pinned_at) WHERE pinned_at IS NOT N
 CREATE INDEX pins_dm ON dm_messages(channel_id, pinned_at) WHERE pinned_at IS NOT NULL;
 CREATE INDEX pins_gdm ON gdm_messages(channel_id, pinned_at) WHERE pinned_at IS NOT NULL;
 `,
+  // v26 — linked-device encrypted identity blobs + device-bound sessions.
+  // Existing sessions are revoked deliberately. Legacy primary devices remain
+  // usable after a fresh login, while linked MVP rows stay blob-less until
+  // their owner completes the new provision flow.
+  `
+ALTER TABLE users_devices ADD COLUMN identity_blob TEXT;
+ALTER TABLE users_devices ADD COLUMN identity_blob_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users_devices ADD COLUMN blob_created_at INTEGER;
+ALTER TABLE users_devices ADD COLUMN device_auth_public_key TEXT;
+ALTER TABLE sessions ADD COLUMN device_id TEXT REFERENCES users_devices(id);
+ALTER TABLE sessions ADD COLUMN revoked_at INTEGER;
+CREATE INDEX sessions_device_idx ON sessions(device_id, revoked_at);
+UPDATE sessions SET revoked_at = strftime('%s','now') * 1000 WHERE revoked_at IS NULL;
+`,
 ];

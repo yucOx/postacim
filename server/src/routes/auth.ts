@@ -34,7 +34,10 @@ interface RegisterBody {
 }
 interface LoginBody {
   nick: string;
-  auth_material: string;
+  auth_material?: string;
+  device_id?: string;
+  challenge?: string;
+  device_proof?: string;
   turnstile_token?: string;
 }
 
@@ -46,6 +49,34 @@ const publicUser = (id: string, nick: string) => ({ id, nick });
 // deterministic pseudo-salt (HMAC of the nick under a server-only secret) so
 // derivation runs normally and the follow-up verify simply fails.
 const ENUM_SECRET = crypto.randomBytes(32);
+
+interface DeviceChallenge {
+  userId: string;
+  deviceId: string;
+  expiresAt: number;
+}
+const deviceChallenges = new Map<string, DeviceChallenge>();
+const DEVICE_CHALLENGE_TTL_MS = 60_000;
+
+function deviceAuthMessage(challenge: string, userId: string, deviceId: string): Buffer {
+  return Buffer.from(['postacim/device-auth/v1', challenge, userId, deviceId].join('\x00'));
+}
+
+function verifyEd25519(publicB64: string, signatureB64: string, message: Buffer): boolean {
+  try {
+    const publicKey = Buffer.from(publicB64, 'base64');
+    const signature = Buffer.from(signatureB64, 'base64');
+    if (publicKey.length !== 32 || signature.length !== 64) return false;
+    const key = crypto.createPublicKey({
+      key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), publicKey]),
+      format: 'der',
+      type: 'spki',
+    });
+    return crypto.verify(null, message, key, signature);
+  } catch {
+    return false;
+  }
+}
 
 function pseudoSalt(nick: string, domain: string): string {
   return crypto
@@ -157,6 +188,23 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
+  app.get('/auth/device-challenge', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const q = req.query as { nick?: string; device_id?: string };
+    if (typeof q.nick !== 'string' || !NICK_REGEX.test(q.nick) || typeof q.device_id !== 'string') {
+      return reply.code(400).send({ error: 'geçersiz cihaz isteği' });
+    }
+    const row = db.prepare(
+      `SELECT u.id AS user_id, d.id AS device_id, d.identity_blob, d.device_auth_public_key
+       FROM users u JOIN users_devices d ON d.user_id = u.id
+       WHERE u.nick = ? AND d.id = ? AND d.revoked_at IS NULL`,
+    ).get(q.nick, q.device_id) as { user_id: string; device_id: string; identity_blob: string | null; device_auth_public_key: string | null } | undefined;
+    if (!row?.identity_blob || !row.device_auth_public_key) return reply.code(404).send({ error: 'cihaz bulunamadı' });
+    const challenge = crypto.randomBytes(32).toString('base64url');
+    deviceChallenges.set(challenge, { userId: row.user_id, deviceId: row.device_id, expiresAt: Date.now() + DEVICE_CHALLENGE_TTL_MS });
+    for (const [key, value] of deviceChallenges) if (value.expiresAt <= Date.now()) deviceChallenges.delete(key);
+    return { challenge, expires_in: DEVICE_CHALLENGE_TTL_MS / 1000 };
+  });
+
   app.post(
     '/auth/register',
     { config: { rateLimit: { max: config.registerRatePerHour, timeWindow: '1 hour' } }, schema: { body: registerSchema } },
@@ -237,6 +285,31 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!(await verifyTurnstile(req, body.turnstile_token))) {
         return reply.code(400).send({ error: 'insan doğrulaması başarısız' });
       }
+      const bodyDevice = body.device_id;
+      if (bodyDevice && body.auth_material) return reply.code(400).send({ error: 'linked cihaz auth_material gönderemez' });
+      if (bodyDevice && body.challenge && body.device_proof) {
+        const proof = deviceChallenges.get(body.challenge);
+        deviceChallenges.delete(body.challenge);
+        if (!proof || proof.expiresAt <= Date.now() || proof.deviceId !== bodyDevice) {
+          return reply.code(401).send({ error: 'geçersiz cihaz kanıtı' });
+        }
+        const row = db.prepare(
+          `SELECT u.id, u.nick, u.public_key, d.identity_blob, d.identity_blob_version, d.device_auth_public_key
+           FROM users u JOIN users_devices d ON d.user_id = u.id
+           WHERE u.nick = ? AND u.id = ? AND d.id = ? AND d.revoked_at IS NULL`,
+        ).get(body.nick, proof.userId, bodyDevice) as {
+          id: string; nick: string; public_key: string; identity_blob: string | null;
+          identity_blob_version: number; device_auth_public_key: string | null;
+        } | undefined;
+        if (!row?.identity_blob || row.identity_blob_version < 1 || !row.device_auth_public_key || !verifyEd25519(row.device_auth_public_key, body.device_proof, deviceAuthMessage(body.challenge, row.id, bodyDevice))) {
+          return reply.code(401).send({ error: 'geçersiz cihaz kanıtı' });
+        }
+        loginFails.delete(ip);
+        loginBlock.delete(ip);
+        const token = issueSession(row.id, bodyDevice);
+        sessionCookie(reply, req, token);
+        return { user: { ...publicUser(row.id, row.nick), public_key: row.public_key, key_blob: row.identity_blob }, device_id: bodyDevice };
+      }
       const row = db
         .prepare('SELECT id, nick, verifier, public_key, key_blob FROM users WHERE nick = ?')
         .get(body.nick) as
@@ -248,14 +321,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         noteLoginFail(ip);
         return reply.code(401).send({ error: 'nick veya şifre hatalı' });
       }
-      const ok = await argon2.verify(row.verifier, body.auth_material).catch(() => false);
+      const ok = typeof body.auth_material === 'string' && await argon2.verify(row.verifier, body.auth_material).catch(() => false);
       if (!ok) {
         noteLoginFail(ip);
         return reply.code(401).send({ error: 'nick veya şifre hatalı' });
       }
       loginFails.delete(ip);
       loginBlock.delete(ip);
-      const token = issueSession(row.id);
+      let deviceId: string | null = null;
+      if (body.device_id) {
+        const d = db.prepare('SELECT id FROM users_devices WHERE id = ? AND user_id = ? AND revoked_at IS NULL').get(body.device_id, row.id) as { id: string } | undefined;
+        if (!d) return reply.code(401).send({ error: 'geçersiz cihaz' });
+        deviceId = d.id;
+      }
+      const token = issueSession(row.id, deviceId);
       sessionCookie(reply, req, token);
       return {
         user: { ...publicUser(row.id, row.nick), public_key: row.public_key, key_blob: row.key_blob },
@@ -268,11 +347,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const row = db
       .prepare('SELECT id, nick, public_key, key_blob, avatar_updated_at FROM users WHERE id = ?')
       .get(req.user.id) as { id: string; nick: string; public_key: string; key_blob: string; avatar_updated_at: number | null };
+    let keyBlob = row.key_blob;
+    if (req.sessionDeviceId) {
+      const device = db.prepare('SELECT identity_blob FROM users_devices WHERE id = ? AND user_id = ? AND revoked_at IS NULL').get(req.sessionDeviceId, req.user.id) as { identity_blob: string | null } | undefined;
+      if (device?.identity_blob) keyBlob = device.identity_blob;
+    }
     return {
       user: {
         ...publicUser(row.id, row.nick),
         public_key: row.public_key,
-        key_blob: row.key_blob,
+        key_blob: keyBlob,
         avatar_updated_at: row.avatar_updated_at ?? null,
       },
     };

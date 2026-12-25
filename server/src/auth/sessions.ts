@@ -5,6 +5,7 @@ import { db } from '../db.js';
 export interface SessionUser {
   id: string;
   nick: string;
+  device_id: string | null;
   /** ms epoch — surfaced to the request hook so it can roll the session forward */
   expires_at: number;
 }
@@ -15,12 +16,12 @@ export const SESSION_COOKIE = 'pgv_session';
 export const sha256 = (token: string): string =>
   crypto.createHash('sha256').update(token).digest('hex');
 
-export function issueSession(userId: string): string {
+export function issueSession(userId: string, deviceId: string | null = null): string {
   const token = crypto.randomBytes(48).toString('base64url');
   const now = Date.now();
   db.prepare(
-    'INSERT INTO sessions(token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)',
-  ).run(sha256(token), userId, now + config.sessionTtlDays * 86_400_000, now);
+    'INSERT INTO sessions(token_hash, user_id, device_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
+  ).run(sha256(token), userId, deviceId, now + config.sessionTtlDays * 86_400_000, now);
   return token;
 }
 
@@ -28,17 +29,27 @@ export function verifySession(token: string): SessionUser | null {
   const hash = sha256(token);
   const row = db
     .prepare(
-      `SELECT s.expires_at, u.id, u.nick
+      `SELECT s.expires_at, s.device_id, s.revoked_at, d.id AS device_row_id, d.revoked_at AS device_revoked_at, u.id, u.nick
        FROM sessions s JOIN users u ON u.id = s.user_id
+       LEFT JOIN users_devices d ON d.id = s.device_id
        WHERE s.token_hash = ?`,
     )
-    .get(hash) as { expires_at: number; id: string; nick: string } | undefined;
+    .get(hash) as {
+      expires_at: number;
+      device_id: string | null;
+      revoked_at: number | null;
+      device_row_id: string | null;
+      device_revoked_at: number | null;
+      id: string;
+      nick: string;
+    } | undefined;
   if (!row) return null;
+  if (row.revoked_at || (row.device_id && (!row.device_row_id || row.device_revoked_at !== null))) return null;
   if (row.expires_at < Date.now()) {
     db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
     return null;
   }
-  return { id: row.id, nick: row.nick, expires_at: row.expires_at };
+  return { id: row.id, nick: row.nick, device_id: row.device_id ?? null, expires_at: row.expires_at };
 }
 
 export function revokeSession(token: string): void {
@@ -49,6 +60,10 @@ export function revokeSession(token: string): void {
  *  token cannot outlive the credential rotation */
 export function revokeAllSessions(userId: string): void {
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+}
+
+export function revokeDeviceSessions(userId: string, deviceId: string): void {
+  db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL').run(Date.now(), userId, deviceId);
 }
 
 /** rolling refresh — called from the onRequest hook with the values
