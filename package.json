@@ -11,6 +11,7 @@
     "dev:web": "npm -w web run dev",
     "test": "vitest run",
     "test:watch": "vitest",
+    "bench:ratchet": "node scripts/bench-ratchet.mjs",
     "integrity": "npm run -w web build && scripts/bundle-hashes.sh"
   },
   "devDependencies": {

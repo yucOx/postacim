@@ -39,7 +39,9 @@ describe('dh_update duyurusu', () => {
     // defterde birden çok anahtar (yenilenme) — herhangi biri doğrular
     expect(verifyNotice(CH, payload, [generateSignIdentity().signPublicKey, alice.signPublicKey])).not.toBeNull();
     expect(ingestDhUpdate('u_victim', CH, payload, [alice.signPublicKey])).toBe('ok');
-    expect(JSON.parse(store.get('pgv.dhupdates.v1')!)).toEqual({
+    const persisted = JSON.parse(store.get('pgv.dhupdates.v1')!);
+    expect(persisted.v).toBe(2);
+    expect(persisted.payload).toEqual({
       [CH]: { u_victim: { version: 5, pub: b64(pub) } },
     });
   });
@@ -108,6 +110,21 @@ describe('dh_update duyurusu', () => {
     expect(ingestDhUpdate('u_multi', CH, encBound(devA, 3, 9), [alice.signPublicKey], { senderId: 'u_multi' })).toBe('fork');
     // aynı cihaz yeni epoch → slot ilerler
     expect(ingestDhUpdate('u_multi', CH, encBound(devA, 4, 10), [alice.signPublicKey], { senderId: 'u_multi' })).toBe('ok');
+  });
+
+  it('pin metadata byte flip ve eski şema sessizce kabul edilmez', () => {
+    const payload = payloadOf(CH, 9);
+    expect(ingestDhUpdate('u_victim', CH, payload, [alice.signPublicKey])).toBe('ok');
+    const raw = JSON.parse(store.get('pgv.dhupdates.v1')!);
+    const flipped = unb64(raw.mac);
+    flipped[0] ^= 1;
+    raw.mac = b64(flipped);
+    store.set('pgv.dhupdates.v1', JSON.stringify(raw));
+    expect(ingestDhUpdate('u_victim', CH, payload, [alice.signPublicKey])).toBe('ok');
+    expect(JSON.parse(store.get('pgv.dhupdates.v1')!).v).toBe(2);
+    store.set('pgv.dhupdates.v1', JSON.stringify({ [CH]: {} }));
+    resetDhUpdatePins();
+    expect(store.get('pgv.dhupdates.v1')).toBeUndefined();
   });
 });
 

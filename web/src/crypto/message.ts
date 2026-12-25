@@ -1,4 +1,5 @@
 import { sodium } from './sodium';
+import { openMetadata, sealMetadata } from './metadataIntegrity';
 import { b64, toHex, unb64 } from './bytes';
 import {
   DH_HEADER_LEN,
@@ -178,8 +179,9 @@ export interface DhDecryptContext {
 // taraması boşlukları doğal atlar.
 export function nextSendIndex(channelId: string, version: number): number {
   const k = `pgv.ratchet.${channelId}.${version}`;
-  const cur = Number(localStorage.getItem(k) ?? '0');
-  localStorage.setItem(k, String(cur + 1));
+  const parsed = openMetadata<number>(localStorage.getItem(k), () => localStorage.removeItem?.(k));
+  const cur = parsed != null && Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
+  localStorage.setItem(k, sealMetadata(cur + 1));
   return cur;
 }
 

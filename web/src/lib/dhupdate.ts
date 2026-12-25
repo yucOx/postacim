@@ -7,6 +7,7 @@
 import { b64, unb64 } from '../crypto/bytes';
 import { DH_UPDATE_DOMAIN, encodeDhUpdate, verifyDhUpdate } from '../crypto/dhratchet';
 import { sodium } from '../crypto/sodium';
+import { openMetadata, sealMetadata } from '../crypto/metadataIntegrity';
 
 const SIG_LEN = 64;
 const PUB_LEN = 32;
@@ -44,12 +45,10 @@ type PinMap = Record<string, Record<string, { version: number; pub: string; send
 export interface DhUpdateBinding { senderId?: string; deviceId?: Uint8Array; counter?: number }
 
 function loadPins(): PinMap {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    return raw ? (JSON.parse(raw) as PinMap) : {};
-  } catch {
-    return {};
-  }
+  const raw = localStorage.getItem(STORE_KEY);
+  const pins = openMetadata<PinMap>(raw, () => localStorage.removeItem?.(STORE_KEY));
+  if (!pins || typeof pins !== 'object' || Array.isArray(pins)) return {};
+  return pins;
 }
 
 /** kanonu ayrıştır + imzayı göndericinin defter anahtarlarıyla doğrula */
@@ -142,7 +141,7 @@ export function ingestDhUpdate(
       ...(notice.counter != null ? { counter: notice.counter } : {}),
     };
     pins[channelId] = bySender;
-    localStorage.setItem(STORE_KEY, JSON.stringify(pins));
+    localStorage.setItem(STORE_KEY, sealMetadata(pins));
   } catch {
     // storage kapalı — doğrulama yine 'ok', pin bu oturumda düşmez
   }

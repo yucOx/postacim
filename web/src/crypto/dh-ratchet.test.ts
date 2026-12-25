@@ -187,9 +187,19 @@ describe('pencere sayaçları (PCS-lite: M=100 / T=24h)', () => {
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
     });
     saveDhStep('dm_c', 1, st);
     expect(loadDhStep('dm_c', 1)).toEqual(st);
+    const stored = localStorage.getItem('pgv.dhstep.dm_c.1.primary')!;
+    expect(JSON.parse(stored).v).toBe(2);
+    const tampered = JSON.parse(stored) as { payload: DhStepState };
+    tampered.payload.j += 1;
+    localStorage.setItem('pgv.dhstep.dm_c.1.primary', JSON.stringify(tampered));
+    expect(loadDhStep('dm_c', 1)).toBeNull();
+    expect(localStorage.getItem('pgv.dhstep.dm_c.1.primary')).toBeNull();
+    localStorage.setItem('pgv.dhstep.dm_c.1.primary', JSON.stringify(st));
+    expect(loadDhStep('dm_c', 1)).toBeNull(); // eski şema migration: temizle, yeniden oluştur
     expect(loadDhStep('dm_c', 2)).toBeNull(); // başka epok — ayrı anahtar
     store.set('pgv.dhstep.dm_c.1.primary', '{{bozuk');
     expect(loadDhStep('dm_c', 1)).toBeNull();

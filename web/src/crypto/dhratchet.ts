@@ -1,5 +1,6 @@
 import { sodium } from './sodium';
 import { b64 } from './bytes';
+import { openMetadata, sealMetadata } from './metadataIntegrity';
 
 // --- Faz 5b: hafif çift-DH ratchet çekirdeği (spec: docs/faz5-dh-ratchet-design.md) ---
 // Saf fonksiyonlar: zincir türetimi + pencere sayacı + self-update doğrulama.
@@ -212,15 +213,16 @@ export function loadDhStep(
   version: number,
   deviceId: string = '',
 ): DhStepState | null {
-  const raw = localStorage.getItem(stepKey(channelId, version, deviceId));
-  if (!raw) return null;
+  const storageKey = stepKey(channelId, version, deviceId);
+  const p = openMetadata<DhStepState>(localStorage.getItem(storageKey), () => localStorage.removeItem?.(storageKey));
+  if (!p) return null;
   try {
-    const p = JSON.parse(raw) as DhStepState;
-    if (typeof p.j !== 'number' || typeof p.base !== 'number' || typeof p.ts !== 'number') return null;
+    if (!Number.isSafeInteger(p.j) || p.j < 0 || !Number.isSafeInteger(p.base) || p.base < 0 || !Number.isFinite(p.ts)) {
+      localStorage.removeItem?.(storageKey);
+      return null;
+    }
     return p;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 export function saveDhStep(
@@ -229,7 +231,7 @@ export function saveDhStep(
   state: DhStepState,
   deviceId: string = '',
 ): void {
-  localStorage.setItem(stepKey(channelId, version, deviceId), JSON.stringify(state));
+  localStorage.setItem(stepKey(channelId, version, deviceId), sealMetadata(state));
 }
 
 // --- ses (SFrame) anahtarı — Faz 5d (spec §7) ---
