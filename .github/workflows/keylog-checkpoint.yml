@@ -27,6 +27,8 @@ jobs:
 
       - name: canlı defter ucunu çek
         id: fetch
+        env:
+          CHECKPOINT_SIGNING_KEY: ${{ secrets.CHECKPOINT_SIGNING_KEY }}
         run: |
           set -u
           if ! curl -fsS --max-time 20 https://postacim.dev/api/keys/log/head -o /tmp/head.json; then
@@ -35,17 +37,23 @@ jobs:
             exit 0
           fi
           NEW_HASH=$(jq -r '.head.entry_hash // empty' /tmp/head.json)
-          NEW_COUNT=$(jq -r '.count // 0' /tmp/head.json)
-          if [ -z "$NEW_HASH" ] || [ "$NEW_COUNT" -le 0 ]; then
+          NEW_COUNT=$(jq -r '.tree_size // .count // 0' /tmp/head.json)
+          NEW_ROOT=$(jq -r '.root // empty' /tmp/head.json)
+          if [ -z "$NEW_HASH" ] || [ "$NEW_COUNT" -le 0 ] || ! printf '%s' "$NEW_ROOT" | grep -Eq '^[0-9a-f]{64}$'; then
             echo "defter yanıdı bozuk — checkpoint atlanır"
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           OLD_HASH=$(jq -r '.head.entry_hash // empty' keylog-checkpoint.json 2>/dev/null || echo '')
-          OLD_COUNT=$(jq -r '.count // 0' keylog-checkpoint.json 2>/dev/null || echo 0)
-          if [ "$NEW_HASH" != "$OLD_HASH" ] || [ "$NEW_COUNT" != "$OLD_COUNT" ]; then
-            jq '{head: .head, count: .count, checked_at: (now * 1000 | floor)}' \
-              /tmp/head.json > keylog-checkpoint.json
+          OLD_COUNT=$(jq -r '.tree_size // .count // 0' keylog-checkpoint.json 2>/dev/null || echo 0)
+          OLD_ROOT=$(jq -r '.root // empty' keylog-checkpoint.json 2>/dev/null || echo '')
+          if [ "$NEW_HASH" != "$OLD_HASH" ] || [ "$NEW_COUNT" != "$OLD_COUNT" ] || [ "$NEW_ROOT" != "$OLD_ROOT" ]; then
+            if [ -z "${CHECKPOINT_SIGNING_KEY:-}" ]; then
+              echo "CHECKPOINT_SIGNING_KEY eksik — imzasız checkpoint yazılmadı"
+              exit 1
+            fi
+            CHECKPOINT_SERVER='https://postacim.dev/api/keys/log/head' \
+              node scripts/sign-keylog-checkpoint.mjs /tmp/head.json keylog-checkpoint.json
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
