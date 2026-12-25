@@ -3,7 +3,7 @@
 ## ANCHOR — kayıt noktaları
 - **codex session (postacim):** `codex exec --sandbox workspace-write resume 01a2aa05-968a-74a3-9447-21d8b351cf2d -` (tüm geçmiş bu oturumda)
 - **postacim-cli:** codex FRESH session her seferinde (cd ~/Desktop/postacim-cli && codex exec -) — geçmiş taşınmaz, görev self-contained verilmeli
-- **Ana repo son push:** `5dbfdfc` (Wave 2b key-change) — 748/748 test
+- **Ana repo son push:** `4ab7f0b` (W3-3 capability) — 753/753 test
 - **Desktop son push:** `7f29214` (0.12.2, desktop-v0.12.2 tag) — 19 test (updateGuard + hardening)
 - **Tag'ler:** v1.7.0 (web, CI release SUCCESS), desktop-v0.12.1
 - **Codex çalışan görev olabilir mi:** kontrol → Bash: `git log --oneline -2` + `git status --short`
@@ -18,8 +18,8 @@
 ## BACKLOG (SECURITY-ROADMAP.md "Backlog" bölümü — formal tablo)
 | # | Madde | Durum | Gate |
 |---|---|---|---|
-| 1 | Sealed sender (XL) | 🔄 Wave 3 BRIEF ÇALIŞIYOR | brief + KULLANICI onayı (son kapı) |
-| 2 | Sosyal grafik gizleme (XL) | #1'e bağlı | " |
+| 1 | Sealed sender (XL) | ✅ B+limited-A KAPANDI (7605e90 v6 zarf + fd1d487 delivery + 4ab0b capability); W3-4+ credentials = ayrı kapı | W3-4+ için ayrı onay |
+| 2 | Sosyal grafik gizleme (XL) | KISMİ: DB sender arşivi kapandı; canlı istek katmanı W3-6 | W3-4+ kapısı |
 | 3 | Key-change state machine (L/XL) | ✅ KAPANDI — Wave 2b (5dbfdfc): key_log kaynak, DM kilidi, grup bandı G1, queue hold Q2, call blok; multi-device ayrı kapı | — |
 | 4 | Electron update zinciri (L) | ✅ KAPANDI — desktop 0.12.2 (7f29214) | — |
 | 5 | Tor voice kill switch (M) | ✅ 2b434be | — |
