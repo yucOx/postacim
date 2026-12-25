@@ -112,6 +112,13 @@ describe('dh_update duyurusu', () => {
     expect(ingestDhUpdate('u_multi', CH, encBound(devA, 4, 10), [alice.signPublicKey], { senderId: 'u_multi' })).toBe('ok');
   });
 
+  it('counter sürüm değişse bile geriye gidemez', () => {
+    const device = new Uint8Array(16).fill(8);
+    const bound = (version: number, counter: number) => encodeDhUpdatePayload(CH, version, newDhEphemeral().publicKey, alice.signPrivateKey, { senderId: 'u_counter', deviceId: device, counter });
+    expect(ingestDhUpdate('u_counter', CH, bound(1, 10), [alice.signPublicKey], { senderId: 'u_counter' })).toBe('ok');
+    expect(ingestDhUpdate('u_counter', CH, bound(2, 1), [alice.signPublicKey], { senderId: 'u_counter' })).toBe('stale');
+  });
+
   it('pin metadata byte flip ve eski şema sessizce kabul edilmez', () => {
     const payload = payloadOf(CH, 9);
     expect(ingestDhUpdate('u_victim', CH, payload, [alice.signPublicKey])).toBe('ok');

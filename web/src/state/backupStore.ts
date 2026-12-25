@@ -54,11 +54,13 @@ export function mergeBackupWrappedKeys(
   wrappedKeys: BackupPayload['wrapped_keys'],
   publicKey: Uint8Array,
   privateKey: Uint8Array,
+  expectedScope?: 'ch' | 'dm' | 'gdm',
 ): { keys: BackupEpochKeys; importedKeys: number; skippedOlderKeys: number } {
   const keys: BackupEpochKeys = { ...existing };
   let importedKeys = 0;
   let skippedOlderKeys = 0;
   for (const wrapped of wrappedKeys) {
+    if (expectedScope && wrapped.scope !== expectedScope && !(expectedScope === 'dm' && wrapped.scope === 'gdm')) { skippedOlderKeys++; continue; }
     const target = keys[wrapped.channel_id] ?? {};
     if (target[wrapped.key_version]) { skippedOlderKeys++; continue; }
     keys[wrapped.channel_id] = { ...target, [wrapped.key_version]: unwrapMyKey(wrapped.wrapped_key, publicKey, privateKey) };
@@ -230,8 +232,8 @@ export const useBackupStore = create<BackupState>((set) => ({
       if (!auth.publicKey || !auth.privateKey) throw new Error('backup identity mismatch');
       const channelWrapped = payload.wrapped_keys.filter((wrapped) => wrapped.scope === 'ch');
       const dmWrapped = payload.wrapped_keys.filter((wrapped) => wrapped.scope !== 'ch');
-      const channelMerge = mergeBackupWrappedKeys(app.channelKeys, channelWrapped, auth.publicKey, auth.privateKey);
-      const dmMerge = mergeBackupWrappedKeys(app.dmChannelKeys, dmWrapped, auth.publicKey, auth.privateKey);
+      const channelMerge = mergeBackupWrappedKeys(app.channelKeys, channelWrapped, auth.publicKey, auth.privateKey, 'ch');
+      const dmMerge = mergeBackupWrappedKeys(app.dmChannelKeys, dmWrapped, auth.publicKey, auth.privateKey, 'dm');
       useAppStore.setState({ channelKeys: channelMerge.keys, dmChannelKeys: dmMerge.keys });
       set({ restoredDeviceSecrets, lastError: null });
       return { importedKeys: channelMerge.importedKeys + dmMerge.importedKeys, skippedOlderKeys: channelMerge.skippedOlderKeys + dmMerge.skippedOlderKeys, revokedDeviceIds, linkedDeviceApprovalRequired: approval };

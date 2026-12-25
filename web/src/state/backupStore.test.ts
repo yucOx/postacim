@@ -61,6 +61,14 @@ describe('backup restore state', () => {
     expect(result.keys['ch-1']![2]).toEqual(current);
   });
 
+  it('scope hedefi ile uyuşmayan wrapped key içe aktarılmaz', () => {
+    const identity = generateIdentity();
+    const wrapped = [{ channel_id: 'dm-1', key_version: 1, scope: 'dm', wrapped_key: wrapKeyFor(randomBytes(32), b64(identity.publicKey)) }];
+    const result = mergeBackupWrappedKeys({}, wrapped, identity.publicKey, identity.privateKey, 'ch');
+    expect(result.importedKeys).toBe(0);
+    expect(result.skippedOlderKeys).toBe(1);
+  });
+
   it('does not auto-register revoked devices', () => {
     const devices = [
       { device_id: 'active', device_secret: b64(randomBytes(32)) },

@@ -159,7 +159,8 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
     if (!invite || invite.expires_at <= Date.now() || invite.consumed_at) return reply.code(410).send({ error: 'davet süresi doldu' });
     if (invite.user_id !== req.user.id) return reply.code(403).send({ error: 'yetkisiz davet' });
     if (invite.claim_device_id) return reply.code(409).send({ error: 'davet zaten kullanıldı' });
-    db.prepare('UPDATE qr_link_invites SET claim_device_id = ?, joinee_ephemeral_pub = ?, claimed_at = ? WHERE id = ? AND claim_device_id IS NULL').run(body.device_id, body.ephemeral_pub, Date.now(), invite.id);
+    const claimed = db.prepare('UPDATE qr_link_invites SET claim_device_id = ?, joinee_ephemeral_pub = ?, claimed_at = ? WHERE id = ? AND claim_device_id IS NULL').run(body.device_id, body.ephemeral_pub, Date.now(), invite.id);
+    if (claimed.changes !== 1) return reply.code(409).send({ error: 'davet zaten kullanıldı' });
     hub.sendToUser(req.user.id, { type: 'device:qr_claimed', invite_token_hash: invite.token_hash, claim_device_id: body.device_id, joinee_ephemeral_pub: body.ephemeral_pub });
     return reply.code(202).send({ claimed: true });
   });

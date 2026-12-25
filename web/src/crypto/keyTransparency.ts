@@ -129,13 +129,11 @@ export async function verifyCheckpointSignature(checkpoint: MerkleCheckpoint, pu
 }
 
 export async function fetchCheckpoint(): Promise<MerkleCheckpoint | null> {
-  try {
-    const response = await fetch(`${CHECKPOINT_RAW_URL}?t=${Date.now()}`, { cache: 'no-store' });
-    if (!response.ok) return null;
-    const candidate = await response.json() as Partial<MerkleCheckpoint>;
-    if (!Number.isInteger(candidate.tree_size) || typeof candidate.root !== 'string' || typeof candidate.timestamp !== 'number' || typeof candidate.server !== 'string' || typeof candidate.ci_signature !== 'string') return null;
-    return candidate as MerkleCheckpoint;
-  } catch { return null; }
+  const response = await fetch(`${CHECKPOINT_RAW_URL}?t=${Date.now()}`, { cache: 'no-store' });
+  if (!response.ok) return null;
+  const candidate = await response.json() as Partial<MerkleCheckpoint>;
+  if (!Number.isInteger(candidate.tree_size) || typeof candidate.root !== 'string' || typeof candidate.timestamp !== 'number' || typeof candidate.server !== 'string' || typeof candidate.ci_signature !== 'string') throw new Error('malformed checkpoint');
+  return candidate as MerkleCheckpoint;
 }
 
 export async function verifyHead(
@@ -180,6 +178,8 @@ export async function verifyBootstrapPublicKeys(publicKeys: Record<string, strin
   try {
     const head = await api<{ tree_size?: number; root?: string }>('/keys/log/head');
     if (!Number.isInteger(head.tree_size) || typeof head.root !== 'string') return false;
+    const verified = await verifyHead({ tree_size: head.tree_size as number, root: head.root }, await fetchCheckpoint());
+    if (!verified.ok) return false;
     const entries: { id: number; user_id: string; public_key: string; entry_hash: string }[] = [];
     let after = 0;
     for (;;) {

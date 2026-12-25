@@ -25,6 +25,12 @@ const le32 = (n: number): Uint8Array => {
   new DataView(out.buffer).setUint32(0, n, true);
   return out;
 };
+const le16 = (n: number): Uint8Array => {
+  const out = new Uint8Array(2);
+  new DataView(out.buffer).setUint16(0, n, true);
+  return out;
+};
+const lp = (value: Uint8Array): Uint8Array => new Uint8Array([...le16(value.length), ...value]);
 const readLe32 = (bytes: Uint8Array, offset: number): number =>
   new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, true);
 
@@ -115,8 +121,8 @@ export function dhStepRoot(seed: Uint8Array, dhOut: Uint8Array, j: number): Uint
 /** v5 group MAC key. Per-step and RAM-only at call sites, never persisted. */
 export function dhStepMacKey(epochKey: Uint8Array, senderId: string, deviceId: string, step: number): Uint8Array {
   return H(new Uint8Array([
-    ...enc.encode('postacim/msg-mac/v5'), ...epochKey,
-    ...enc.encode(senderId), ...enc.encode(deviceId), ...le32(step),
+    ...lp(enc.encode('postacim/msg-mac/v5')), ...lp(epochKey),
+    ...lp(enc.encode(senderId)), ...lp(enc.encode(deviceId)), ...le32(step),
   ]));
 }
 
@@ -128,6 +134,7 @@ export interface SkippedKeyEntry { key: Uint8Array; index: number; ts: number }
 /** RAM-only, bounded out-of-order key cache. Secrets never enter storage. */
 export class SkippedKeyCache {
   private readonly byStep = new Map<string, SkippedKeyEntry[]>();
+  private static readonly GLOBAL_MAX = 5000;
 
   get(sender: string, step: string, index: number, now = Date.now()): Uint8Array | null {
     const bucket = this.byStep.get(`${sender}\0${step}`);
@@ -135,7 +142,11 @@ export class SkippedKeyCache {
     const live = bucket.filter((e) => now - e.ts < DH_SKIPPED_KEY_TTL_MS);
     if (live.length !== bucket.length) this.byStep.set(`${sender}\0${step}`, live);
     const hit = live.find((e) => e.index === index);
-    return hit?.key ?? null;
+    if (!hit) return null;
+    const remaining = live.filter((e) => e !== hit);
+    if (remaining.length) this.byStep.set(`${sender}\0${step}`, remaining);
+    else this.byStep.delete(`${sender}\0${step}`);
+    return hit.key;
   }
 
   put(sender: string, step: string, index: number, key: Uint8Array, now = Date.now()): void {
@@ -144,6 +155,13 @@ export class SkippedKeyCache {
     bucket.push({ key, index, ts: now });
     while (bucket.length > DH_SKIPPED_KEY_MAX) bucket.shift();
     this.byStep.set(id, bucket);
+    let total = [...this.byStep.values()].reduce((sum, entries) => sum + entries.length, 0);
+    while (total > SkippedKeyCache.GLOBAL_MAX) {
+      const oldest = this.byStep.keys().next().value as string | undefined;
+      if (oldest === undefined) break;
+      total -= this.byStep.get(oldest)?.length ?? 0;
+      this.byStep.delete(oldest);
+    }
   }
 
   clear(): void { this.byStep.clear(); }

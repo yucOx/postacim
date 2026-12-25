@@ -34,6 +34,7 @@ import {
   aad,
   decryptText,
   encryptText,
+  messageMacKey,
   ratchetRoot,
   type DhDecryptContext,
 } from './message';
@@ -56,6 +57,27 @@ describe('bounded skipped-key window', () => {
     c.put('a', 's1', 2, new Uint8Array([1]), 10);
     expect(c.get('b', 's1', 2, 10)).toBeNull();
     expect(c.get('a', 's2', 2, 10)).toBeNull();
+  });
+
+  it('başarılı skipped-key okuması anahtarı tüketir', () => {
+    const c = new SkippedKeyCache();
+    c.put('sender', 'step', 4, new Uint8Array([9]), 10);
+    expect(c.get('sender', 'step', 4, 10)).toEqual(new Uint8Array([9]));
+    expect(c.get('sender', 'step', 4, 10)).toBeNull();
+  });
+
+  it('çok sayıda bucket toplam cache sınırını aşamaz', () => {
+    const c = new SkippedKeyCache();
+    for (let i = 0; i < 5100; i++) c.put(`sender-${i}`, 'step', 0, new Uint8Array([1]), 10);
+    let live = 0;
+    for (let i = 0; i < 5100; i++) if (c.get(`sender-${i}`, 'step', 0, 10)) live++;
+    expect(live).toBeLessThanOrEqual(5000);
+  });
+});
+
+describe('v5 MAC alan ayrıştırması', () => {
+  it('birleşik string alan çakışmaları farklı anahtar üretir', () => {
+    expect(messageMacKey(key, 'ab', 'c', 1)).not.toEqual(messageMacKey(key, 'a', 'bc', 1));
   });
 });
 

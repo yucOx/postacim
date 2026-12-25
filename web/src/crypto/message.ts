@@ -280,10 +280,11 @@ function messageMacInput(
   aadStr: string,
   ciphertext: Uint8Array,
 ): Uint8Array {
+  const lp = (value: Uint8Array): Uint8Array => new Uint8Array([value.length & 0xff, (value.length >>> 8) & 0xff, ...value]);
   return cat(
-    new Uint8Array([version & 0xff]), enc.encode(channelId), enc.encode(scope),
-    enc.encode(senderId), enc.encode(deviceId), le32(step),
-    dhHeader ?? new Uint8Array(), enc.encode(aadStr), ciphertext,
+    new Uint8Array([version & 0xff]), lp(enc.encode(channelId)), lp(enc.encode(scope)),
+    lp(enc.encode(senderId)), lp(enc.encode(deviceId)), le32(step),
+    lp(dhHeader ?? new Uint8Array()), lp(enc.encode(aadStr)), lp(ciphertext),
   );
 }
 

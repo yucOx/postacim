@@ -131,7 +131,7 @@ export function ingestDhUpdate(
       if (previous.version === notice.version && previous.pub !== b64(notice.dhPub)) return 'fork';
       if (previous.version === notice.version && previous.pub === b64(notice.dhPub)) return 'stale';
       if (notice.version < previous.version) return 'stale';
-      if (notice.version === previous.version && notice.counter != null && previous.counter != null && notice.counter <= previous.counter) return 'stale';
+      if (notice.counter != null && previous.counter != null && notice.counter <= previous.counter) return 'stale';
     }
     bySender[slot] = {
       version: notice.version,

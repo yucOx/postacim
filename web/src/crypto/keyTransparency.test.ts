@@ -1,6 +1,6 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { b64, fromHex, toHex } from './bytes';
-import { clearKtState, canonicalCheckpoint, merkleRoot, verifyCheckpointSignature, verifyConsistency, verifyHead, verifyInclusion, type MerkleCheckpoint } from './keyTransparency';
+import { clearKtState, canonicalCheckpoint, fetchCheckpoint, merkleRoot, saveKtState, verifyBootstrapPublicKeys, verifyCheckpointSignature, verifyConsistency, verifyHead, verifyInclusion, type MerkleCheckpoint } from './keyTransparency';
 import { sodium, sodiumReady } from './sodium';
 
 const leaves = ['00', '01', '02', '03', '04'].map((byte) => byte.repeat(32));
@@ -47,6 +47,22 @@ describe('client key transparency Merkle proofs', () => {
     const first = { tree_size: 4, root: roots[4]! };
     expect((await verifyHead(first)).ok).toBe(true);
     expect((await verifyHead({ tree_size: 4, root: 'f'.repeat(64) })).ok).toBe(false);
+  });
+
+  it('bootstrap keyleri TOFU consistency başarısızsa kabul etmez', async () => {
+    saveKtState({ tree_size: 1, root: '0'.repeat(64) });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('/keys/log/head')) return new Response(JSON.stringify({ tree_size: 1, root: '1'.repeat(64) }), { status: 200 });
+      return new Response('', { status: 404 });
+    }));
+    await expect(verifyBootstrapPublicKeys({ user: 'pub' })).resolves.toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('bozuk checkpoint sessizce yok sayılamaz', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ tree_size: 2 }), { status: 200 })));
+    await expect(fetchCheckpoint()).rejects.toThrow('malformed checkpoint');
+    vi.unstubAllGlobals();
   });
 
   it('verifies cosign roundtrip and tampering', async () => {
