@@ -300,6 +300,32 @@ açık — brief önerisi kayıtlı.
 
 ---
 
+## Backlog — tasarım kapılı ve ertelenmiş maddeler (25 Aralık denetimleri)
+
+İki denetim dalgası (saldırı-ağacı + anonimlik/Electron persona) sonrası
+açık kalan tam liste. Her maddede: kova (kod/operasyon), gate, efor.
+
+| # | Madde | Kova | Gate | Efor |
+|---|---|---|---|---|
+| 1 | Sealed sender benzeri routing — sender identity relay zarfından çıkar, grup dağıtım + abuse kontrolü yeniden tasarlanır | kod | tasarım brief + onay | XL |
+| 2 | Sosyal grafik gizleme — merkezi mimaride kolay kapanmaz; sealed sender sınıfı | kod | 1 ile bağlantılı | XL |
+| 3 | Identity key-change protocol-level state machine — ilk mesaj öncesi, offline queue, multi-device kapsama; iki denetim de işaretledi | kod | tasarım brief + onay | L/XL |
+| 4 | Electron update zinciri — release signing key, imza doğrulama testi, downgrade reddi, rollback politikası, artefact provenance | kod (desktop repo) | tasarım brief + onay | L |
+| 5 | Tor tespitinde voice/video otomatik kapatma — onion profil kullanıcıları için kill switch | kod | — | M |
+| 6 | Browser fingerprint minimizasyonu — browser API yüzey daraltma (CSP/Trusted Types mevcut; üçüncü taraf script yok) | kod | — | M |
+| 7 | Profil değişikliklerini coalesce/geciktirme (avatar/bio değişim timing sızıntısı) | kod | — | L |
+| 8 | CLI signed instance profile veya onion endpoint seçimi | kod (desktop) | tasarım brief | M |
+| 9 | Onion-only deployment profili — onion-only ingress, clearnet admin kapalı | operasyon | operatör kararı | M |
+| 10 | PQ ratchet (per-message/per-window) — epoch-only PQ'nun ötesi | kod | araştırma kapısı (SPQRatchet) | L/XL |
+| 11 | MLS/OpenMLS — openmls-wasm 1.0 tetikleyicisi bekliyor | kod | tetikleyici | L |
+| 12 | SQLCipher — benchmark + restore tatbikatı koşulları | kod | koşullar | M |
+| 13 | Witness ağı / federatif checkpoint — birden fazla bağımsız instance talebi doğarsa | operasyon | talep | L/XL |
+
+Kapananlar (referans): pinned fail-closed + Electron sandbox hardening
+(postacim-cli 0.12.1), nginx access_log off + log retention profili,
+registration lock, v5 MAC + PQ epoch + backup + RFC 6962 KT (v2 roadmap).
+
+
 ## Değişmez kurallar (tüm fazlarda)
 
 - **Sunucu plaintext görmez** — her özellikte bu invariant testle
