@@ -1,6 +1,7 @@
 import { sodium } from './sodium';
 import { b64, concat, randomBytes, unb64 } from './bytes';
 import { sealIdentityBlob, type SignIdentity } from './identity';
+import { SAS_POOL } from '../lib/sas';
 
 const TRANSFER_LABEL = 'postacim/device-transfer/v1';
 const KEK_LABEL = 'postacim/device-kek/v1';
@@ -118,6 +119,24 @@ export function sealLinkedIdentityBlob(
   signPrivateKey: Uint8Array,
 ): string {
   return sealIdentityBlob(privateKey, deriveDeviceKek(deviceSecret, userId, deviceId), signPrivateKey, unb64(deviceId));
+}
+
+/** Four-emoji SAS shared by primary and joinee after QR approval. */
+export function deriveLinkSas(
+  inviteTokenHash: string,
+  primaryDeviceId: string,
+  deviceId: string,
+  joineeEphemeralPub: string,
+  envelopeNonce: string,
+  envelopeCiphertext: string,
+  envelopeAad: string,
+): string[] {
+  const digest = hash32(concat(
+    text('postacim/device-link-sas/v1'),
+    text(inviteTokenHash), text(primaryDeviceId), text(deviceId),
+    text(joineeEphemeralPub), text(envelopeNonce), text(envelopeCiphertext), text(envelopeAad),
+  ));
+  return Array.from(digest.slice(0, 4), (byte) => SAS_POOL[byte % SAS_POOL.length]!);
 }
 
 export { DEVICE_ID_BYTES, NONCE_BYTES, TRANSFER_LABEL, KEK_LABEL, AUTH_LABEL };

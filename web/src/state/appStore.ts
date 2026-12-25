@@ -901,6 +901,8 @@ export const useAppStore = create<AppState>((set, get) => {
         // UI tarafından yönetilir; onay event'i UI'ı uyarır.
         const d = e as unknown as { link_token: string; approval: string };
         window.dispatchEvent(new CustomEvent('pgv:device-link-approved', { detail: d }));
+      } else if (e.type === 'device:qr_claimed' || e.type === 'device:qr_approved') {
+        window.dispatchEvent(new CustomEvent(`pgv:${e.type.replace(':', '-')}`, { detail: e }));
       } else if (e.type === 'device:link_completed') {
         // Primary'a joinee'in başarıyla eklendiği bildirimi. Listeyi tazele.
         void get().loadBootstrap();

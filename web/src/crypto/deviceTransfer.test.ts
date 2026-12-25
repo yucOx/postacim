@@ -5,6 +5,7 @@ import { openIdentityBlob } from './identity';
 import {
   deriveDeviceAuthKeypair,
   deriveDeviceKek,
+  deriveLinkSas,
   generateDeviceSecret,
   openDeviceTransfer,
   sealDeviceTransfer,
@@ -81,6 +82,14 @@ describe('device transfer envelope', () => {
     expect(() => sealDeviceTransfer(new Uint8Array(31), primary.privateKey, ctx)).toThrow();
     expect(() => deriveDeviceKek(new Uint8Array(31), 'u', 'd')).toThrow();
     expect(() => deriveDeviceAuthKeypair(new Uint8Array(31), 'u', 'd')).toThrow();
+  });
+
+  it('derives identical deterministic four-emoji SAS for both peers', () => {
+    const args = ['hash-hex', 'primary-1', 'device-1', b64(randomBytes(32)), b64(randomBytes(24)), b64(randomBytes(48)), b64(randomBytes(64))] as const;
+    const first = deriveLinkSas(...args);
+    expect(first).toEqual(deriveLinkSas(...args));
+    expect(first).toHaveLength(4);
+    expect(deriveLinkSas(...args.slice(0, -1), b64(randomBytes(64)))).not.toEqual(first);
   });
 
   it('rejects a blob opened with a different device_secret', () => {

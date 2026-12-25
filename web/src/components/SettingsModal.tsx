@@ -1,7 +1,7 @@
 import ShortcutSettings from './ShortcutSettings';
 import { shortcutCopy } from '../i18n/shortcuts';
 import ThemePicker from './ThemePicker';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   Ban,
   Bell,
@@ -37,7 +37,7 @@ import { useT } from '../i18n/I18nProvider';
 import { useAuthStore } from '../state/authStore';
 import { useAppStore } from '../state/appStore';
 import { useSecurityStore } from '../state/securityStore';
-import { useDeviceStore, type DeviceInfo } from '../state/deviceStore';
+import { useDeviceStore, parseQrInvitePayload, type DeviceInfo, type QrClaim, type QrInvite, type QrStatus } from '../state/deviceStore';
 import { wsSend } from '../ws/socket';
 import { newDhEphemeral } from '../crypto/dhratchet';
 import { encodeDhUpdatePayload } from '../lib/dhupdate';
@@ -48,16 +48,19 @@ import { generateIdentity, generateSignIdentity, sealIdentityBlob } from '../cry
 import { b64, unb64 } from '../crypto/bytes';
 import { shortFingerprint } from '../crypto/fingerprint';
 import { sodium } from '../crypto/sodium';
+import { encode as encodeQr } from 'uqr';
 import {
   deriveDeviceAuthKeypair,
   generateDeviceSecret,
   openDeviceTransfer,
+  deriveLinkSas,
   sealDeviceTransfer,
   sealLinkedIdentityBlob,
   type DeviceTransferContext,
 } from '../crypto/deviceTransfer';
 
 type Tab = 'account' | 'security' | 'devices' | 'notifications' | 'media' | 'shortcuts';
+const sha256Hex = async (value: string): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))).map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** Kapsamlı ayarlar: Hesap (profil özet + anahtar defteri durumu), Güvenlik
  *  (passkey, kurtarma ifadesi, şifre değiştir), Bildirimler (ses, masaüstü,
@@ -694,6 +697,13 @@ function PasswordInline({ onBack }: { onBack: () => void }): React.ReactNode {
 
 // ---------- Cihazlar sekmesi ----------
 
+function QrMatrix({ value }: { value: string }): React.ReactNode {
+  const qr = encodeQr(value, { ecc: 'M', border: 2 });
+  return <div className="mx-auto grid w-fit bg-white p-2" style={{ gridTemplateColumns: `repeat(${qr.size}, 3px)` }} aria-label="QR code">
+    {qr.data.flatMap((row, y) => row.map((dark, x) => <span key={`${x}-${y}`} style={{ width: 3, height: 3, backgroundColor: dark ? '#111' : '#fff' }} />))}
+  </div>;
+}
+
 function DevicesTab(): React.ReactNode {
   const { t } = useT();
   const devices = useDeviceStore((s) => s.devices);
@@ -701,11 +711,95 @@ function DevicesTab(): React.ReactNode {
   const ownLinkInProgress = useDeviceStore((s) => s.ownLinkInProgress);
   const loadDevices = useDeviceStore((s) => s.loadDevices);
   const revokeDevice = useDeviceStore((s) => s.revokeDevice);
+  const authPrivateKey = useAuthStore((s) => s.privateKey);
+  const authSignPrivateKey = useAuthStore((s) => s.signPrivateKey);
+  const startQrInvite = useDeviceStore((s) => s.startQrInvite);
+  const qrInvite = useDeviceStore((s) => s.qrInvite);
   const [linkMode, setLinkMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<DeviceInfo | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [qrBusy, setQrBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const [qrClaim, setQrClaim] = useState<QrClaim | null>(null);
+  const [qrSasEmojis, setQrSasEmojis] = useState<string[] | null>(null);
+  const [qrApproval, setQrApproval] = useState<Record<string, unknown> | null>(null);
+  const [qrApproving, setQrApproving] = useState(false);
+  useEffect(() => {
+    if (!qrInvite) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [qrInvite]);
+
+  // QR claim polling: davet aktifken bekleyen joinee'yi ara (3 sn)
+  useEffect(() => {
+    if (!qrInvite || qrClaim) return;
+    let alive = true;
+    const timer = window.setInterval(() => {
+      void (async () => {
+        try {
+          const claims = await useDeviceStore.getState().fetchQrClaims();
+          const tokenHash = await sha256Hex(qrInvite.invite_token);
+          const claim = claims.find((c) => c.token_hash === tokenHash) ?? null;
+          if (alive && claim && !qrClaim) setQrClaim(claim);
+        } catch { /* polling hataları expiry'ye kadar tolere edilir */ }
+      })();
+    }, 3000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [qrInvite, qrClaim]);
+
+  // claim geldi → zarf üret + SAS hesapla (zorunlu karşılaştırma adımı)
+  useEffect(() => {
+    if (!qrClaim || !qrInvite || !authPrivateKey || !authSignPrivateKey || qrSasEmojis) return;
+    void (async () => {
+      try {
+        const tokenHash = await sha256Hex(qrInvite.invite_token);
+        const context: DeviceTransferContext = {
+          userId: qrInvite.user_id,
+          linkToken: tokenHash,
+          primaryDeviceId: qrInvite.primary_device_id,
+          deviceId: qrClaim.claim_device_id,
+          joineeEphemeralPublicKey: unb64(qrClaim.joinee_ephemeral_pub),
+          primaryX25519PublicKey: unb64(qrInvite.primary_x25519_public_key),
+          blobVersion: 1,
+        };
+        const envelope = sealDeviceTransfer(generateDeviceSecret(), authPrivateKey, context);
+        const sas = deriveLinkSas(tokenHash, context.primaryDeviceId, context.deviceId, b64(context.joineeEphemeralPublicKey), envelope.envelope_nonce, envelope.envelope_ciphertext, envelope.envelope_aad);
+        const message = ['postacim/device-qr-link/v1', tokenHash, context.primaryDeviceId, context.deviceId, envelope.ephemeral_pub, envelope.envelope_nonce, envelope.envelope_ciphertext, envelope.envelope_aad].join('\x00');
+        const signature = b64(sodium.crypto_sign_detached(new TextEncoder().encode(message), authSignPrivateKey));
+        setQrSasEmojis(sas);
+        setQrApproval({ version: 1, primary_device_id: context.primaryDeviceId, device_id: context.deviceId, ephemeral_pub: envelope.ephemeral_pub, envelope_nonce: envelope.envelope_nonce, envelope_ciphertext: envelope.envelope_ciphertext, envelope_aad: envelope.envelope_aad, signature });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : t('settings.devices.provisionFailed'));
+      }
+    })();
+  }, [qrClaim, qrInvite, authPrivateKey, authSignPrivateKey, qrSasEmojis, t]);
+
+  const approveQrClaim = async (): Promise<void> => {
+    if (!qrInvite || !qrApproval) return;
+    setQrApproving(true);
+    try {
+      await useDeviceStore.getState().approveQrInvite(qrInvite.invite_token, qrApproval);
+      useDeviceStore.getState().clearQr();
+      setQrClaim(null);
+      setQrSasEmojis(null);
+      setQrApproval(null);
+      setSuccess(t('settings.devices.qrLinked'));
+      await loadDevices();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('settings.devices.provisionFailed'));
+    } finally {
+      setQrApproving(false);
+    }
+  };
+
+  const cancelQrInvite = (): void => {
+    useDeviceStore.getState().clearQr();
+    setQrClaim(null);
+    setQrSasEmojis(null);
+    setQrApproval(null);
+  };
 
   const [loading, setLoading] = useState(devices.length === 0);
   useEffect(() => {
@@ -775,6 +869,33 @@ function DevicesTab(): React.ReactNode {
       >
         {ownLinkInProgress ? t('settings.devices.linkInProgress') : t('settings.devices.linkBtn')}
       </button>
+      <button type="button" className="btn-ghost !text-xs" disabled={qrBusy} onClick={() => void (async () => { setQrBusy(true); try { await startQrInvite(); } catch (e) { setError(e instanceof Error ? e.message : t('settings.devices.provisionFailed')); } finally { setQrBusy(false); } })()}>
+        {t('settings.devices.qrCreate')}
+      </button>
+      {qrInvite && <div className="rounded border border-night-700 bg-night-900 p-3 text-xs text-paper-300">
+        <p>{t('settings.devices.qrWaiting')}</p>
+        <QrMatrix value={JSON.stringify(qrInvite)} />
+        <p className="mt-2 text-paper-500">{qrInvite.invite_token}</p>
+        <p className="mt-1 text-paper-500">{new Date(Math.max(0, qrInvite.expires_at - now)).toISOString().slice(14, 19)}</p>
+        {qrClaim && qrSasEmojis && qrApproval && (
+          <div className="mt-3 rounded border border-night-600 bg-night-850 p-2">
+            <p className="text-paper-100">{t('settings.devices.qrClaimPending')}</p>
+            <p className="mt-2 text-2xl tracking-widest" role="img" aria-label="SAS">{qrSasEmojis.join(' ')}</p>
+            <p className="mt-1 text-paper-400">{t('settings.devices.qrSasConfirm')}</p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" className="btn-lamp !text-xs" disabled={qrApproving} onClick={() => void approveQrClaim()}>
+                {t('settings.devices.qrApprove')}
+              </button>
+              <button type="button" className="btn-ghost !text-xs" disabled={qrApproving} onClick={cancelQrInvite}>
+                {t('settings.devices.qrCancel')}
+              </button>
+            </div>
+          </div>
+        )}
+        <button type="button" className="btn-ghost mt-3 !text-xs" onClick={cancelQrInvite}>
+          {t('settings.devices.qrCancel')}
+        </button>
+      </div>}
 
       {linkMode && (
         <LinkModal
@@ -854,7 +975,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
   const finishLink = useDeviceStore((s) => s.finishLink);
   const auth = useAuthStore.getState();
   const loadBootstrap = useAppStore((s) => s.loadBootstrap);
-  const [phase, setPhase] = useState<'idle' | 'starting' | 'waiting' | 'approved' | 'completed'>(
+  const [phase, setPhase] = useState<'idle' | 'starting' | 'waiting' | 'approved' | 'sas' | 'completed'>(
     pendingLink ? 'approved' : 'idle',
   );
   const [linkToken, setLinkToken] = useState<string | null>(null);
@@ -873,6 +994,15 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
     }
   });
   const [linkSas, setLinkSas] = useState<string[] | null>(null);
+  const [qrJoin, setQrJoin] = useState(false);
+  const [qrCode, setQrCode] = useState('');
+  const [qrStatus, setQrStatus] = useState<QrStatus | null>(null);
+  const [qrInvite, setQrInvite] = useState<ReturnType<typeof parseQrInvitePayload> | null>(null);
+  const [qrSas, setQrSas] = useState<string[] | null>(null);
+  const [qrScanning, setQrScanning] = useState(false);
+  const qrVideo = useRef<HTMLVideoElement>(null);
+  const scanAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => { scanAbort.current?.abort(); }, []);
 
   // ortak SAS kaynağı: primary'de link isteğindeki pub, joinee'de kendi pub'ı
   const sasSource = pendingLink?.ephemeral_pub ?? ephPubB64;
@@ -939,6 +1069,94 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
       onError(e instanceof Error ? e.message : 'link start failed');
       setPhase('idle');
     }
+  };
+
+  const prepareQrJoinState = (userId?: string): { didB64: string; ephPubB64: string } => {
+    const id = generateIdentity();
+    const sign = generateSignIdentity();
+    const did = window.crypto.getRandomValues(new Uint8Array(16));
+    const eph = newDhEphemeral();
+    sessionStorage.setItem('pgv:qr-device-link', JSON.stringify({
+      x25519_pub: b64(id.publicKey), x25519_priv: b64(id.privateKey),
+      ed25519_pub: b64(sign.signPublicKey), ed25519_priv: b64(sign.signPrivateKey),
+      device_id: b64(did), eph_pub: b64(eph.publicKey), eph_priv: b64(eph.privateKey),
+      user_id: userId ?? '', nick: auth.user?.nick,
+    }));
+    return { didB64: b64(did), ephPubB64: b64(eph.publicKey) };
+  };
+
+  const startWaiting = async (invite: QrInvite): Promise<void> => {
+    setQrInvite(invite);
+    setQrJoin(true);
+    setPhase('waiting');
+    const status = await useDeviceStore.getState().pollQrStatus(invite.invite_token, invite.expires_at);
+    setQrStatus(status);
+    if (!status.envelope_nonce || !status.envelope_ciphertext || !status.envelope_aad || !status.claim_device_id || !status.joinee_ephemeral_pub) throw new Error('invalid QR approval');
+    const tokenHash = await sha256Hex(invite.invite_token);
+    const sas = deriveLinkSas(tokenHash, invite.primary_device_id, status.claim_device_id, status.joinee_ephemeral_pub, status.envelope_nonce, status.envelope_ciphertext, status.envelope_aad);
+    setQrSas(sas);
+    setPhase('sas');
+  };
+
+  const beginQrJoin = async (raw: string): Promise<void> => {
+    try {
+      const invite = parseQrInvitePayload(raw);
+      const { didB64, ephPubB64 } = prepareQrJoinState(invite.user_id);
+      await useDeviceStore.getState().claimQrInvite(invite.invite_token, didB64, ephPubB64);
+      await startWaiting(invite);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : t('settings.devices.qrExpired'));
+      setPhase('idle');
+    }
+  };
+
+  // kamera yolu: anahtarlar taranmadan ÖNCE stash'e yazılır — scanWithCamera
+  // claim'i kendisi yapar, bulunan davetle ortak waiting/SAS akışına girilir
+  const beginQrCamera = (): void => {
+    scanAbort.current?.abort();
+    scanAbort.current = new AbortController();
+    setQrScanning(true);
+  };
+
+  useEffect(() => {
+    if (!qrScanning || phase !== 'idle') return;
+    const video = qrVideo.current;
+    if (!video) return;
+    void (async () => {
+      try {
+        const { didB64, ephPubB64 } = prepareQrJoinState();
+        const found = await useDeviceStore.getState().scanWithCamera(video, didB64, ephPubB64, scanAbort.current?.signal);
+        setQrScanning(false);
+        await startWaiting(found);
+      } catch (e) {
+        setQrScanning(false);
+        if ((e as Error).message !== 'camera scan cancelled') {
+          onError(e instanceof Error ? e.message : t('settings.devices.qrScanFailed'));
+        }
+      }
+    })();
+  }, [qrScanning, phase]);
+
+  const finishQrJoin = async (): Promise<void> => {
+    try {
+      const stored = JSON.parse(sessionStorage.getItem('pgv:qr-device-link') ?? 'null') as Record<string, string> | null;
+      if (!stored || !qrInvite || !qrStatus?.envelope_nonce || !qrStatus.envelope_ciphertext || !qrStatus.envelope_aad) throw new Error('QR link state lost');
+      const tokenHash = await sha256Hex(qrInvite.invite_token);
+      const context: DeviceTransferContext = {
+        userId: qrInvite.user_id, linkToken: tokenHash, primaryDeviceId: qrInvite.primary_device_id,
+        deviceId: stored.device_id, joineeEphemeralPublicKey: unb64(stored.eph_pub),
+        primaryX25519PublicKey: unb64(qrInvite.primary_x25519_public_key), blobVersion: 1,
+      };
+      const envelope = { version: 1 as const, primary_device_id: context.primaryDeviceId, device_id: context.deviceId, ephemeral_pub: stored.eph_pub, envelope_nonce: qrStatus.envelope_nonce, envelope_ciphertext: qrStatus.envelope_ciphertext, envelope_aad: qrStatus.envelope_aad };
+      const secret = openDeviceTransfer(envelope, unb64(stored.eph_priv), context);
+      const blob = sealLinkedIdentityBlob(secret, qrInvite.user_id, context.deviceId, unb64(stored.x25519_priv), unb64(stored.ed25519_priv));
+      const authKey = deriveDeviceAuthKeypair(secret, qrInvite.user_id, context.deviceId);
+      await finishLink({ qr_invite_token: qrInvite.invite_token, name: 'QR device', device_id: context.deviceId, x25519_public_key: stored.x25519_pub, ed25519_public_key: stored.ed25519_pub, identity_blob: blob, identity_blob_version: 1, device_auth_public_key: b64(authKey.publicKey) });
+      await useAuthStore.getState().loginLinked(auth.user?.nick ?? stored.nick ?? '', qrInvite.user_id, unb64(context.deviceId), secret);
+      sessionStorage.removeItem('pgv:qr-device-link');
+      setPhase('completed');
+      await loadBootstrap();
+    } catch (e) { onError(e instanceof Error ? e.message : t('settings.devices.provisionFailed')); setPhase('idle'); }
   };
 
   // joinee: device:link_approved event'ini dinle
@@ -1108,10 +1326,29 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
         <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
           <p className="text-xs text-paper-400">{t('settings.devices.linkIntro')}</p>
           <button onClick={() => void start()} className="btn-lamp">{t('settings.devices.linkBtn')}</button>
+          <button onClick={() => setQrJoin(true)} className="btn-ghost">{t('settings.devices.qrScan')}</button>
+          {qrJoin && <>
+            {qrScanning ? (
+              <>
+                <video ref={qrVideo} className="aspect-video w-full rounded bg-black object-cover" playsInline muted />
+                <p className="text-center text-xs text-paper-400">{t('settings.devices.qrScanning')}</p>
+                <button className="btn-ghost" onClick={() => { scanAbort.current?.abort(); setQrScanning(false); }}>{t('settings.devices.qrCancel')}</button>
+              </>
+            ) : (
+              <>
+                <input className="input" value={qrCode} onChange={(e) => setQrCode(e.target.value)} placeholder={t('settings.devices.qrManual')} />
+                <button className="btn-lamp" onClick={() => void beginQrJoin(qrCode)}>{t('settings.devices.qrManual')}</button>
+                <button className="btn-ghost" onClick={beginQrCamera}>{t('settings.devices.qrScan')}</button>
+              </>
+            )}
+          </>}
           <button onClick={onClose} className="btn-ghost">{t('settings.devices.linkDecline')}</button>
         </div>
       </Modal>
     );
+  }
+  if (phase === 'sas' && qrJoin) {
+    return <Modal title={t('settings.devices.qrWaiting')} onClose={onClose}><div className="flex flex-col gap-4 text-center"><div className="text-4xl">{qrSas?.join(' ')}</div><button className="btn-lamp" onClick={() => void finishQrJoin()}>{t('settings.devices.qrLinked')}</button><button className="btn-ghost" onClick={() => { setQrSas(null); setQrStatus(null); setPhase('idle'); }}>{t('settings.devices.qrSasMismatch')}</button></div></Modal>;
   }
   if (phase === 'starting' || phase === 'waiting') {
     return (
