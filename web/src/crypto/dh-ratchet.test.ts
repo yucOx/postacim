@@ -46,31 +46,33 @@ describe('bounded skipped-key window', () => {
   it('FIFO sınırı ve TTL uygular, RAM dışına yazmaz', () => {
     const c = new SkippedKeyCache();
     for (let i = 0; i < 101; i++) c.put('sender', 'step', i, new Uint8Array([i & 255]), 1000);
-    expect(c.get('sender', 'step', 0, 1000)).toBeNull();
-    expect(c.get('sender', 'step', 1, 1000)).not.toBeNull();
-    expect(c.get('sender', 'step', 100, 1000)).not.toBeNull();
-    expect(c.get('sender', 'step', 1, 1000 + DH_STEP_TTL_MS)).toBeNull();
+    expect(c.peek('sender', 'step', 0, 1000)).toBeNull();
+    expect(c.peek('sender', 'step', 1, 1000)).not.toBeNull();
+    expect(c.peek('sender', 'step', 100, 1000)).not.toBeNull();
+    expect(c.peek('sender', 'step', 1, 1000 + DH_STEP_TTL_MS)).toBeNull();
   });
 
   it('sender ve step alanları arasında anahtar karışmaz', () => {
     const c = new SkippedKeyCache();
     c.put('a', 's1', 2, new Uint8Array([1]), 10);
-    expect(c.get('b', 's1', 2, 10)).toBeNull();
-    expect(c.get('a', 's2', 2, 10)).toBeNull();
+    expect(c.peek('b', 's1', 2, 10)).toBeNull();
+    expect(c.peek('a', 's2', 2, 10)).toBeNull();
   });
 
-  it('başarılı skipped-key okuması anahtarı tüketir', () => {
+  it('başarılı skipped-key okuması anahtarı tüketir — peek tüketmez', () => {
     const c = new SkippedKeyCache();
     c.put('sender', 'step', 4, new Uint8Array([9]), 10);
-    expect(c.get('sender', 'step', 4, 10)).toEqual(new Uint8Array([9]));
-    expect(c.get('sender', 'step', 4, 10)).toBeNull();
+    expect(c.peek('sender', 'step', 4, 10)).toEqual(new Uint8Array([9]));
+    expect(c.consume('sender', 'step', 4, 10)).toEqual(new Uint8Array([9]));
+    expect(c.peek('sender', 'step', 4, 10)).toBeNull();
+    expect(c.consume('sender', 'step', 4, 10)).toBeNull();
   });
 
   it('çok sayıda bucket toplam cache sınırını aşamaz', () => {
     const c = new SkippedKeyCache();
     for (let i = 0; i < 5100; i++) c.put(`sender-${i}`, 'step', 0, new Uint8Array([1]), 10);
     let live = 0;
-    for (let i = 0; i < 5100; i++) if (c.get(`sender-${i}`, 'step', 0, 10)) live++;
+    for (let i = 0; i < 5100; i++) if (c.peek(`sender-${i}`, 'step', 0, 10)) live++;
     expect(live).toBeLessThanOrEqual(5000);
   });
 });

@@ -127,7 +127,10 @@ export function dhStepMacKey(epochKey: Uint8Array, senderId: string, deviceId: s
 }
 
 // adım içi kök önbelleği: per step_root b64 → roots[l]. Bellekte; 32B/kök.
+// adım kökü önbelleği: per (dh_pub, j) — düşürülen girişler deterministik
+// türetilir; sınırsız büyüme (dh_update spam'iyle zincir açma) RAM DoS'u olur.
 const stepCache = new Map<string, Uint8Array[]>();
+const STEP_CACHE_MAX_CHAINS = 256;
 
 export interface SkippedKeyEntry { key: Uint8Array; index: number; ts: number }
 
@@ -136,16 +139,27 @@ export class SkippedKeyCache {
   private readonly byStep = new Map<string, SkippedKeyEntry[]>();
   private static readonly GLOBAL_MAX = 5000;
 
-  get(sender: string, step: string, index: number, now = Date.now()): Uint8Array | null {
+  /** Non-consuming lookup — the entry stays until consume() after full
+   *  AEAD + MAC verification. Failure paths leave the key usable. */
+  peek(sender: string, step: string, index: number, now = Date.now()): Uint8Array | null {
     const bucket = this.byStep.get(`${sender}\0${step}`);
     if (!bucket) return null;
     const live = bucket.filter((e) => now - e.ts < DH_SKIPPED_KEY_TTL_MS);
     if (live.length !== bucket.length) this.byStep.set(`${sender}\0${step}`, live);
+    return live.find((e) => e.index === index)?.key ?? null;
+  }
+
+  /** Removes and returns the entry — call ONLY after AEAD + MAC succeeded. */
+  consume(sender: string, step: string, index: number, now = Date.now()): Uint8Array | null {
+    const id = `${sender}\0${step}`;
+    const bucket = this.byStep.get(id);
+    if (!bucket) return null;
+    const live = bucket.filter((e) => now - e.ts < DH_SKIPPED_KEY_TTL_MS);
     const hit = live.find((e) => e.index === index);
-    if (!hit) return null;
+    if (!hit) { this.byStep.set(id, live); return null; }
     const remaining = live.filter((e) => e !== hit);
-    if (remaining.length) this.byStep.set(`${sender}\0${step}`, remaining);
-    else this.byStep.delete(`${sender}\0${step}`);
+    if (remaining.length) this.byStep.set(id, remaining);
+    else this.byStep.delete(id);
     return hit.key;
   }
 
@@ -174,6 +188,13 @@ export function dhMsgKey(stepRoot: Uint8Array, l: number): Uint8Array {
   const ck = b64(stepRoot);
   let roots = stepCache.get(ck);
   if (!roots) {
+    if (stepCache.size >= STEP_CACHE_MAX_CHAINS) {
+      // en eski zinciri düşür — kökler deterministik türetilir, kayıp yok
+      for (const oldest of stepCache.keys()) {
+        stepCache.delete(oldest);
+        if (stepCache.size < STEP_CACHE_MAX_CHAINS) break;
+      }
+    }
     roots = [stepRoot];
     stepCache.set(ck, roots);
   }
