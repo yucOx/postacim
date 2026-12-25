@@ -5,7 +5,7 @@
 
 English · **[Türkçe](README.tr.md)**
 
-Self-hosted chat with end-to-end encrypted messages, voice, video and screen sharing. Create a community with text and voice channels, or start a direct or group conversation. Registration takes a nickname and password. Store your 12 recovery words offline.
+Self-hosted chat with end-to-end encrypted messages, voice, video and screen sharing, plus concrete Signal-parity security layers for deniability, post-quantum key agreement, encrypted device sessions and key transparency. Create a community with text and voice channels, or start a direct or group conversation. Registration takes a nickname and password. Store your 12 recovery words offline.
 
 [Open postacim](https://postacim.dev) · [Desktop client](https://github.com/yucOx/postacim-cli) · [Technical guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
@@ -23,7 +23,7 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 *Screenshots use sample accounts.*
 
-[Features](#features) · [Local setup](#local-setup) · [Message flow](#message-flow) · [Cryptography](#cryptography) · [Development](#development)
+[Features](#features) · [Security and privacy](#security-and-privacy) · [Local setup](#local-setup) · [Message flow](#message-flow) · [Cryptography](#cryptography) · [Development](#development)
 
 ## How it works
 
@@ -94,6 +94,18 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 - QR linking lets devices join asynchronously, so both devices do not need to be online at the same time. Primary-device approval and four-emoji SAS comparison are mandatory. Browsers without camera scanning can use the manual invite code.
 - Browsers without WebAuthn PRF can use a linked session for its current lifetime, but cannot persist the device secret for reload restore.
 - Compare device fingerprints over a separate trusted channel.
+
+### Security and privacy
+
+- **Persistent linked devices.** Linked devices carry an encrypted identity blob and an independent device-bound session. Revoking a device removes its blob, closes its sessions and cuts live connections immediately.
+- **Asynchronous QR linking.** A device can claim a QR invitation later, so both devices do not need to be online together. Primary approval and a mandatory four-emoji SAS comparison protect the handoff, with camera and manual-code fallback.
+- **Message deniability.** New v5 messages use a participant MAC instead of a public sender signature. Group members can verify the message, while a captured message does not provide third-party proof that it came from you.
+- **Post-quantum epochs.** ML-KEM-768 is combined with classical DH when an epoch is established. This protects new epoch setup without claiming that every historical message or every media frame is post-quantum.
+- **Encrypted client backups.** `.pgvbackup` exports identity material, device secrets and wrapped keys. Restore can target the current server or a fresh register on a new server, including offline identity rewrap, while message history is intentionally excluded.
+- **Key transparency.** An RFC 6962 Merkle key log, inclusion and consistency proofs, and a CI-signed checkpoint help detect altered key history. The checkpoint remains tied to the operator's repository when both are controlled by one operator.
+- **Registration lock.** An optional PIN protects sensitive account deletion and recovery flows without entering message or identity key derivation.
+- **Metadata reduction.** Size buckets, 60-second presence coalescing, typing debounce, fixed noise buckets and optional message-delay profiles reduce observable patterns. They do not hide the server's social graph, timing or voice-room metadata completely.
+- **Operator hardening.** Host disk-encryption guidance, a secure deployment profile, incident-response playbook, OPSEC checklist and vulnerability-reporting policy turn the security model into repeatable deployment work.
 
 ## Local setup
 

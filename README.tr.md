@@ -5,7 +5,7 @@
 
 Türkçe · **[English](README.md)**
 
-Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekran paylaşımını uçtan uca şifreleyen sohbet uygulaması. Yazılı ve sesli kanalları olan topluluklar kurabilir, bire bir veya grup sohbeti başlatabilirsin. Kayıt için takma ad ve parola yeterli. 12 kurtarma kelimesini çevrimdışı sakla.
+Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekran paylaşımını uçtan uca şifreleyen, reddedilebilirlik, post-quantum anahtar anlaşması, şifreli cihaz oturumları ve anahtar şeffaflığı için somut Signal-parite güvenlik katmanları sunan sohbet uygulaması. Yazılı ve sesli kanalları olan topluluklar kurabilir, bire bir veya grup sohbeti başlatabilirsin. Kayıt için takma ad ve parola yeterli. 12 kurtarma kelimesini çevrimdışı sakla.
 
 [postacim’i aç](https://postacim.dev) · [Masaüstü istemcisi](https://github.com/yucOx/postacim-cli) · [Teknik rehber](docs/guide.tr.md) · [Sürüm geçmişi](CHANGELOG.md)
 
@@ -23,7 +23,7 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 
 *Ekran görüntüleri örnek hesaplarla alındı.*
 
-[Özellikler](#özellikler) · [Yerel kurulum](#yerel-kurulum) · [Mesaj akışı](#mesaj-akışı) · [Kripto mimarisi](#kripto-mimarisi) · [Geliştirme](#geliştirme)
+[Özellikler](#özellikler) · [Güvenlik ve gizlilik](#güvenlik-ve-gizlilik) · [Yerel kurulum](#yerel-kurulum) · [Mesaj akışı](#mesaj-akışı) · [Kripto mimarisi](#kripto-mimarisi) · [Geliştirme](#geliştirme)
 
 ## Nasıl çalışır?
 
@@ -95,6 +95,18 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 - QR ile cihazlar asenkron bağlanabilir, iki cihazın aynı anda çevrimiçi olması gerekmez. Ana cihaz onayı ve dört emojili SAS karşılaştırması zorunludur. Kamera taraması desteklenmeyen tarayıcılarda manuel davet kodu kullanılabilir.
 - WebAuthn PRF desteği olmayan tarayıcılarda bağlı oturum mevcut oturum süresince kullanılabilir, ancak cihaz sırrı sayfa yenileme için kalıcı tutulamaz.
 - Cihaz parmak izlerini güvendiğin başka bir iletişim kanalı üzerinden karşılaştır.
+
+### Güvenlik ve gizlilik
+
+- **Kalıcı bağlı cihazlar.** Bağlı cihazlar şifreli kimlik blob'u ve bağımsız, cihaza bağlı oturum taşır. Bir cihaz iptal edilince blob'u silinir, oturumları kapanır ve canlı bağlantıları hemen kesilir.
+- **Asenkron QR bağlantısı.** Cihaz, QR davetini daha sonra talep edebilir; iki cihazın aynı anda çevrimiçi olması gerekmez. Ana cihaz onayı ve zorunlu dört emojili SAS karşılaştırması aktarımı korur; kamera ve manuel kod yedek yolu vardır.
+- **Mesaj reddedilebilirliği.** Yeni v5 mesajları herkese açık gönderen imzası yerine katılımcı MAC'i kullanır. Grup üyeleri mesajı doğrulayabilir, ancak ele geçirilen mesaj üçüncü tarafa senden geldiğine dair kanıt sunmaz.
+- **Post-quantum epokları.** ML-KEM-768, epok kurulurken klasik DH ile birleştirilir. Bu yeni epok kurulumunu korur; geçmişteki her mesajın veya her medya karesinin post-quantum olduğu iddia edilmez.
+- **Şifreli istemci yedekleri.** `.pgvbackup` kimlik materyalini, cihaz sırlarını ve sarılı anahtarları dışa aktarır. Mevcut sunucuya veya yeni sunucuda fresh-register akışına geri yüklenebilir, offline kimlik yeniden sarma desteklenir; mesaj geçmişi özellikle dışarıda bırakılır.
+- **Anahtar şeffaflığı.** RFC 6962 Merkle anahtar defteri, inclusion/consistency kanıtları ve CI imzalı checkpoint değiştirilmiş anahtar geçmişini fark etmeye yardımcı olur. Sunucu ve depo tek operatördeyse checkpoint aynı güven sınırında kalır.
+- **Kayıt kilidi.** İsteğe bağlı PIN, mesaj veya kimlik anahtar türetimine girmeden hassas hesap silme ve kurtarma akışlarını korur.
+- **Metadata azaltımı.** Boyut bucket'ları, 60 saniyelik presence birleştirme, typing debounce, sabit noise bucket'ları ve isteğe bağlı mesaj gecikmesi gözlemlenebilir örüntüleri azaltır. Sunucunun sosyal grafiğini, zamanlamasını veya voice oda metadata'sını tamamen gizlemez.
+- **Operatör hardening'i.** Host disk şifreleme rehberi, güvenli dağıtım profili, olay müdahale planı, OPSEC kontrol listesi ve güvenlik politikası güvenlik modelini tekrarlanabilir işletim adımlarına dönüştürür.
 
 ## Yerel kurulum
 
