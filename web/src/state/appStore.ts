@@ -25,6 +25,7 @@ import { toast } from '../components/Toast';
 import { translate as t } from '../lib/translate';
 import { serverMsg } from '../lib/serverMsg';
 import { encapsulateForDevices, generatePqKeyPair, pqPublicKeyB64, type PqKeyPair } from '../crypto/pqEpoch';
+import { verifyBootstrapPublicKeys } from '../crypto/keyTransparency';
 
 export interface Channel {
   id: string;
@@ -340,10 +341,12 @@ export const useAppStore = create<AppState>((set, get) => {
       return { ...g, my_wrapped_key: null };
     });
     const prevActiveChannel = get().activeChannelId;
+    const inclusionOk = await verifyBootstrapPublicKeys(pubKeys);
+    if (!inclusionOk) useSecurityStore.getState().flagKeylogFork('bootstrap public key inclusion proof doğrulanamadı');
     set({
       loaded: true,
       communities,
-      publicKeys: pubKeys,
+      publicKeys: inclusionOk ? pubKeys : {},
       pqPublicKeys: data.pq_public_keys ?? {},
       friends: data.friends.friends,
       friendIncoming: data.friends.incoming,

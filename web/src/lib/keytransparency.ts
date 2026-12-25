@@ -11,6 +11,7 @@
 import { api } from '../api/client';
 import { toHex, unb64 } from '../crypto/bytes';
 import { ingestSignKeys } from './signkeys';
+import { fetchCheckpoint, merkleRoot, verifyCheckpointSignature, verifyHead } from '../crypto/keyTransparency';
 
 export interface KeyLogEntry {
   id: number;
@@ -25,6 +26,8 @@ export interface KeyLogEntry {
 export interface KeyLogHead {
   id: number;
   entry_hash: string;
+  tree_size?: number;
+  root?: string;
 }
 
 export const GENESIS_HASH = '0'.repeat(64);
@@ -51,6 +54,16 @@ export async function fetchKeyLogPage(
   after: number,
 ): Promise<{ entries: KeyLogEntry[]; head: KeyLogHead | null }> {
   return api(`/keys/log?after=${after}&limit=${PAGE_LIMIT}`);
+}
+
+async function fetchMerkleHead(): Promise<{ tree_size: number; root: string } | null> {
+  try {
+    const head = await api<{ tree_size?: number; root?: string }>('/keys/log/head');
+    const treeSize = head.tree_size;
+    const root = head.root;
+    if (typeof treeSize !== 'number' || !Number.isInteger(treeSize) || typeof root !== 'string') return null;
+    return { tree_size: treeSize, root };
+  } catch { return null; }
 }
 
 /** defterin tamamı — after=0'dan sayfa sayfa sonuna kadar */
@@ -138,6 +151,11 @@ export interface CheckpointFile {
   head: { id: number; entry_hash: string } | null;
   count: number;
   checked_at: number;
+  tree_size?: number;
+  root?: string;
+  timestamp?: number;
+  server?: string;
+  ci_signature?: string;
 }
 
 export type CheckpointResult = { ok: true } | { ok: false; warning: string } | null;
@@ -150,6 +168,9 @@ export async function verifyAgainstCheckpoint(entries: KeyLogEntry[]): Promise<C
     cp = (await r.json()) as CheckpointFile;
   } catch {
     return null;
+  }
+  if (cp.tree_size !== undefined || cp.root !== undefined || cp.ci_signature !== undefined) {
+    if (!cp.tree_size || !cp.root || !cp.timestamp || !cp.server || !cp.ci_signature || !await verifyCheckpointSignature(cp as Required<Pick<CheckpointFile, 'tree_size' | 'root' | 'timestamp' | 'server' | 'ci_signature'>>) ) return { ok: false, warning: 'imzalı anahtar defteri checkpoint doğrulanamadı' };
   }
   if (!cp || !cp.head || typeof cp.count !== 'number' || cp.count <= 0) return null;
   // istemci checkpoint'ten az satır görüyorsa sunucu satır gizliyor olabilir;
@@ -202,6 +223,11 @@ export async function syncKeyLog(opts: {
 }): Promise<SyncResult> {
   const stored = loadHead();
   const { entries, head: serverHead } = await fetchFullLog();
+  const merkleHead = await fetchMerkleHead();
+  if (!merkleHead) return { ok: false, warning: 'sunucunun Merkle head yanıtı eksik' };
+  if (merkleHead.tree_size !== entries.length || await merkleRoot(entries.map((entry) => entry.entry_hash)) !== merkleHead.root) {
+    return { ok: false, warning: 'anahtar defteri Merkle root zincirle uyuşmuyor' };
+  }
   const v = await verifyChain(entries, stored);
   if (!v.ok) return { ok: false, warning: v.error };
   // bant dışı checkpoint (repo'ya CI'nin yazdığı defter ucu) — view-splitting
@@ -219,6 +245,9 @@ export async function syncKeyLog(opts: {
   ) {
     return { ok: false, warning: "sunucunun bildirdiği defter ucu zincirle uyuşmuyor" };
   }
+  const checkpoint = await fetchCheckpoint();
+  const merkleCheck = await verifyHead(merkleHead, checkpoint);
+  if (!merkleCheck.ok) return merkleCheck;
   // boş defter + 'match' aynı anda imkânsız (kendi kaydımız bir satırdır);
   // buraya boş defter düşerse own kontrolü zaten 'missing' ile uyarı verir —
   // kalan daraltma TypeScript için

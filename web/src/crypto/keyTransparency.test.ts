@@ -1,0 +1,60 @@
+import { describe, expect, it, beforeEach } from 'vitest';
+import { b64, fromHex, toHex } from './bytes';
+import { clearKtState, canonicalCheckpoint, merkleRoot, verifyCheckpointSignature, verifyConsistency, verifyHead, verifyInclusion, type MerkleCheckpoint } from './keyTransparency';
+import { sodium, sodiumReady } from './sodium';
+
+const leaves = ['00', '01', '02', '03', '04'].map((byte) => byte.repeat(32));
+const roots = [
+  'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  '7f9c9e31ac8256ca2f258583df262dbc7d6f68f2a03043d5c99a4ae5a7396ce9',
+  '28fb81e496897e0ce886f08602392e9239b65c659041e5202163e58ad898f444',
+  'ba8d94b7fbcecae7b81c4c80574fe24734a6917bf9c1ecd66ff3e0c34ead4620',
+  'fdea52008cdae79fa8bf806261959e23f5e11681646a2fa2bc9b5e56b32030a2',
+];
+
+beforeEach(() => {
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+  } });
+  clearKtState();
+});
+
+describe('client key transparency Merkle proofs', () => {
+  it('matches RFC 6962 roots and verifies inclusion', async () => {
+    expect(await merkleRoot([])).toBe(roots[0]);
+    expect(await merkleRoot(leaves.slice(0, 4))).toBe(roots[4]);
+    expect(await verifyInclusion(leaves[2]!, 2, 4, [
+      'acaa04663a8547a2f70c60cc18f9378796b13c4f9a08f70d6adae662365b30c6',
+      '28fb81e496897e0ce886f08602392e9239b65c659041e5202163e58ad898f444',
+    ], roots[4]!)).toBe(true);
+  });
+
+  it('verifies 3 to 5 consistency and rejects tampering', async () => {
+    const proof = [
+      'cba8c596120bdb69debbd923d92cba948bde7c7d06a465a1bb7d98d3116038fa',
+      'acaa04663a8547a2f70c60cc18f9378796b13c4f9a08f70d6adae662365b30c6',
+      '28fb81e496897e0ce886f08602392e9239b65c659041e5202163e58ad898f444',
+      '1da033bf8927ed69376d91533748494f7f5e88c20603dede2afc9bfd43d46f17',
+    ];
+    expect(await verifyConsistency(roots[3]!, await merkleRoot(leaves), 3, 5, proof)).toBe(true);
+    expect(await verifyConsistency('f'.repeat(64), await merkleRoot(leaves), 3, 5, proof)).toBe(false);
+  });
+
+  it('uses first head as TOFU baseline and rejects same-size root changes', async () => {
+    const first = { tree_size: 4, root: roots[4]! };
+    expect((await verifyHead(first)).ok).toBe(true);
+    expect((await verifyHead({ tree_size: 4, root: 'f'.repeat(64) })).ok).toBe(false);
+  });
+
+  it('verifies cosign roundtrip and tampering', async () => {
+    await sodiumReady;
+    const pair = sodium.crypto_sign_keypair();
+    const checkpoint: MerkleCheckpoint = { tree_size: 4, root: roots[4]!, timestamp: 1700000000000, server: 'https://example.test/keys/log/head', ci_signature: '' };
+    checkpoint.ci_signature = b64(sodium.crypto_sign_detached(new TextEncoder().encode(canonicalCheckpoint(checkpoint)), pair.privateKey));
+    expect(await verifyCheckpointSignature(checkpoint, b64(pair.publicKey))).toBe(true);
+    expect(await verifyCheckpointSignature({ ...checkpoint, root: 'f'.repeat(64) }, b64(pair.publicKey))).toBe(false);
+  });
+});

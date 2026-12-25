@@ -36,14 +36,19 @@ export function inclusionProof(entryHashes: string[], index: number, treeSize = 
   return inclusionPath(entryHashes.slice(0, treeSize), index).map((hash) => hash.toString('hex'));
 }
 
-const consistencyPath = (oldSize: number, entryHashes: string[], includeRoot: boolean): Buffer[] => {
+const consistencyPath = (oldSize: number, entryHashes: string[]): Buffer[] => {
   const newSize = entryHashes.length;
-  if (oldSize === newSize) return includeRoot ? [rootBytes(entryHashes)] : [];
+  // RFC 6962 rule 1: when the old tree is a complete subtree its root is the
+  // proof's first element — the verifier seeds its old-chain with it. The
+  // previous includeRoot=false branch dropped it and the RFC-correct client
+  // rejected every proof.
+  if (oldSize === newSize) return [rootBytes(entryHashes)];
+  if (oldSize === 0) return [];
   const split = largestPowerOfTwoLessThan(newSize);
   if (oldSize <= split) {
-    return [...consistencyPath(oldSize, entryHashes.slice(0, split), includeRoot), rootBytes(entryHashes.slice(split))];
+    return [...consistencyPath(oldSize, entryHashes.slice(0, split)), rootBytes(entryHashes.slice(split))];
   }
-  return [...consistencyPath(oldSize - split, entryHashes.slice(split), false), rootBytes(entryHashes.slice(0, split))];
+  return [...consistencyPath(oldSize - split, entryHashes.slice(split)), rootBytes(entryHashes.slice(0, split))];
 };
 
 /** RFC 6962 consistency proof, returned oldest-subtree first. */
@@ -52,5 +57,5 @@ export function consistencyProof(entryHashes: string[], oldSize: number, newSize
     throw new RangeError('invalid Merkle consistency size');
   }
   if (oldSize === 0 || oldSize === newSize) return [];
-  return consistencyPath(oldSize, entryHashes.slice(0, newSize), true).map((hash) => hash.toString('hex'));
+  return consistencyPath(oldSize, entryHashes.slice(0, newSize)).map((hash) => hash.toString('hex'));
 }
