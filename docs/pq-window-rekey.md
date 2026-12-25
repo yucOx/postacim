@@ -29,6 +29,19 @@ Message count is local to channel identity. Successful message submission increm
 
 Existing server rekey authorization and broadcast paths remain in force. A failed rekey never silently falls back to an older epoch. Existing warning/synchronization behavior is used. Devices that miss a window continue through the existing bootstrap/rejoin epoch synchronization path. No special offline protocol is added here.
 
+## W2 compromise-triggered rekey
+
+W2 adds an immediate force path. The window threshold is bypassed when an existing security band emits a compromise signal:
+
+| Signal | Scope passed to force path | Behavior |
+|---|---|---|
+| verified identity change | channels containing peer, DM/GDM with peer | immediate rekey request |
+| key-log fork warning | all known channels | immediate rekey request |
+| rejected `dh_update` | reported channel | immediate rekey request |
+| key-log/TOFU/checkpoint mismatch | all known channels | immediate rekey request |
+
+The same per-channel in-flight gate is reused. Duplicate identity changes remain suppressed by `SecurityStore` de-duplication. Force requests do not alter message counters. Existing server-side rekey authorization remains unchanged, so unsupported DM/GDM sender-triggered rotation still raises the current warning and requires the follow-up server contract.
+
 The current tree exposes a generic rotate endpoint for staff-owned community channels. DM and GDM routes expose membership-change rekeys, but no generic sender-triggered rotate endpoint. The scheduler therefore raises the existing rekey-required warning for those windows instead of inventing a new endpoint or silently claiming a PQ rekey occurred. A follow-up server contract is required before automatic DM/GDM window rotation can be enabled.
 
 ## PQ-less devices

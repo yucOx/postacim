@@ -3,6 +3,7 @@ import { b64 } from '../crypto/bytes';
 import { headFingerprint, syncKeyLog, type KeyLogHead } from '../lib/keytransparency';
 import { publishKeylogHead } from '../lib/keygossip';
 import { acceptIdentityChange, type IdentityChange } from '../lib/keyChange';
+import { requestPqForceRekey } from '../lib/pqWindowRekey';
 
 // Anahtar defteri doğrulamasının UI yansıması: head damga olarak profilde
 // durur, çelişki kırmızı uyarı olarak Shell'in en üstünde. Ağ/sunucu hatası
@@ -29,7 +30,7 @@ interface SecurityState {
   clearIdentityChange: (userId: string) => void;
   reverifyIdentity: (userId: string) => void;
   runKeyLogCheck: (userId: string, publicKey: Uint8Array) => Promise<void>;
-  flagDhUpdateRejected: (code: 'bad-signature') => void;
+  flagDhUpdateRejected: (code: 'bad-signature', channelId?: string) => void;
   flagKeylogFork: (code: string) => void;
   clearKeylogFork: () => void;
 }
@@ -43,15 +44,20 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
   identityChanges: {},
   identityChangeWarning: null,
 
-  flagIdentityChange: (change, nick) => set((state) => {
-    const key = `${change.userId}:${change.old}:${change.new}`;
-    if (Object.values(state.identityChanges).some((item) => `${item.userId}:${item.old}:${item.new}` === key)) return state;
-    const name = nick || change.userId;
-    return {
-      identityChanges: { ...state.identityChanges, [change.userId]: change },
-      identityChangeWarning: name,
-    };
-  }),
+  flagIdentityChange: (change, nick) => {
+    let fresh = false;
+    set((state) => {
+      const key = `${change.userId}:${change.old}:${change.new}`;
+      if (Object.values(state.identityChanges).some((item) => `${item.userId}:${item.old}:${item.new}` === key)) return state;
+      fresh = true;
+      const name = nick || change.userId;
+      return {
+        identityChanges: { ...state.identityChanges, [change.userId]: change },
+        identityChangeWarning: name,
+      };
+    });
+    if (fresh) requestPqForceRekey({ userId: change.userId });
+  },
 
   isIdentityChanged: (userId): boolean => Boolean(get().identityChanges[userId]),
   clearIdentityChange: (userId) => set((state) => {
@@ -66,16 +72,19 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
     get().clearIdentityChange(userId);
   },
 
-  flagDhUpdateRejected: (code) => {
+  flagDhUpdateRejected: (code, channelId) => {
     // konsola da düş: gözlemci, imzalı-geçersiz duyuru yayını fark etsin
     console.error('dh_update duyurusu reddedildi:', code);
     set({ dhUpdateWarning: code });
+    requestPqForceRekey({ channelId });
   },
 
   flagKeylogFork: (code) => {
     // konsola da düş: gözlemci, view-splitting olasılığını fark etsin
     console.error('anahtar defteri fork uyarısı:', code);
+    if (get().keylogForkWarning === code) return;
     set({ keylogForkWarning: code });
+    requestPqForceRekey();
   },
 
   clearKeylogFork: () => set({ keylogForkWarning: null }),
@@ -92,6 +101,7 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
         // çelişki — konsola da düş: sunucu kanıtı değiştirmiş olabilir
         console.error('anahtar defteri uyarısı:', r.warning);
         set({ keylogWarning: r.warning });
+        requestPqForceRekey();
       }
     } catch {
       // ağ hatası — uyarı üretme, sonraki boot yine dener

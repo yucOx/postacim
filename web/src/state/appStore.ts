@@ -29,7 +29,7 @@ import { verifyBootstrapPublicKeys } from '../crypto/keyTransparency';
 import { fetchFullLog } from '../lib/keytransparency';
 import { observeVerifiedIdentityKeys } from '../lib/keyChange';
 import { isVerified } from '../lib/keypins';
-import { createPqWindowGate, shouldRekeyWindow } from '../lib/pqWindowRekey';
+import { createPqWindowGate, registerPqForceRekeyHandler, shouldRekeyWindow, type PqCompromiseSignal } from '../lib/pqWindowRekey';
 
 export interface Channel {
   id: string;
@@ -133,6 +133,7 @@ interface AppState {
   ensureChannelKey: (channelId: string) => Promise<Uint8Array>;
   rekeyAffected: (communityId: string, channelIds: string[]) => Promise<void>;
   recordPqMessage: (channelId: string) => Promise<void>;
+  forcePqRekey: (channelId?: string, userId?: string) => Promise<void>;
   createCommunity: (name: string) => Promise<void>;
   renameCommunity: (communityId: string, name: string) => Promise<void>;
   setCommunityAvatar: (communityId: string, dataUrl: string | null) => Promise<void>;
@@ -270,6 +271,47 @@ export const useAppStore = create<AppState>((set, get) => {
     const fallback = channels.find((ch) => ch.type === 'text') ?? channels[0];
     set({ communities, activeChannelId: fallback?.id ?? null });
   };
+  const triggerPqRekey = async (channelId: string, force = false): Promise<void> => {
+    const state = get();
+    const current = state.pqWindowStates[channelId];
+    if (!force && (!current || !shouldRekeyWindow(current.establishedAt, current.messageCount, Date.now()))) return;
+    if (!pqWindowGate.tryStart(channelId)) return;
+    try {
+      const community = get().communities.find((c) => c.channels.some((ch) => ch.id === channelId));
+      if (!community || !['owner', 'admin'].includes(community.role)) {
+        toast.info(t('settings.devices.rekeyRequired'));
+        return;
+      }
+      await get().rekeyAffected(community.id, [channelId]);
+      set((s) => ({
+        pqWindowStates: {
+          ...s.pqWindowStates,
+          [channelId]: { establishedAt: Date.now(), messageCount: 0 },
+        },
+      }));
+    } catch {
+      toast.error(t('chat.rekeyFailed'));
+    } finally {
+      pqWindowGate.finish(channelId);
+    }
+  };
+  registerPqForceRekeyHandler((signal: PqCompromiseSignal) => {
+    const ids = signal.channelId
+      ? [signal.channelId]
+      : signal.userId
+        ? [
+            ...get().dms.filter((d) => d.peer.id === signal.userId).map((d) => d.id),
+            ...get().gdms.filter((g) => g.members.some((m) => m.id === signal.userId)).map((g) => g.id),
+            ...get().communities.flatMap((c) => c.members.some((m) => m.id === signal.userId)
+              ? c.channels.map((ch) => ch.id) : []),
+          ]
+        : [
+            ...get().dms.map((d) => d.id),
+            ...get().gdms.map((g) => g.id),
+            ...get().communities.flatMap((c) => c.channels.map((ch) => ch.id)),
+          ];
+    for (const id of new Set(ids)) void triggerPqRekey(id, true);
+  });
   return ({
   loaded: false,
   // default landing: mektuplar (friends/DM home) — communities open via route
@@ -306,31 +348,15 @@ export const useAppStore = create<AppState>((set, get) => {
     const current = get().pqWindowStates[channelId] ?? { establishedAt: now, messageCount: 0, epochVersion: channelVersion };
     const next = { ...current, messageCount: current.messageCount + 1 };
     set((s) => ({ pqWindowStates: { ...s.pqWindowStates, [channelId]: next } }));
-    if (!shouldRekeyWindow(next.establishedAt, next.messageCount, now) || !pqWindowGate.tryStart(channelId)) return;
-    try {
-      const community = get().communities.find((c) => c.channels.some((ch) => ch.id === channelId));
-      // Existing server rekey path is staff-owned. DM/GDM and non-staff channel
-      // sends retain current rejoin/sync behavior until their approved endpoint.
-      if (!community || !['owner', 'admin'].includes(community.role)) {
-        toast.info(t('settings.devices.rekeyRequired'));
-        return;
-      }
-      await get().rekeyAffected(community.id, [channelId]);
-      set((s) => ({
-        pqWindowStates: {
-          ...s.pqWindowStates,
-          [channelId]: {
-            establishedAt: Date.now(),
-            messageCount: 0,
-            epochVersion: get().communities.flatMap((c) => c.channels).find((c) => c.id === channelId)?.key_version,
-          },
-        },
-      }));
-    } catch {
-      toast.error(t('chat.rekeyFailed'));
-    } finally {
-      pqWindowGate.finish(channelId);
-    }
+    if (shouldRekeyWindow(next.establishedAt, next.messageCount, now)) await triggerPqRekey(channelId);
+  },
+
+  forcePqRekey: async (channelId, userId) => {
+    if (channelId) return triggerPqRekey(channelId, true);
+    const ids = userId
+      ? [...get().dms.filter((d) => d.peer.id === userId).map((d) => d.id), ...get().gdms.filter((g) => g.members.some((m) => m.id === userId)).map((g) => g.id)]
+      : [...get().dms.map((d) => d.id), ...get().gdms.map((g) => g.id)];
+    await Promise.all([...new Set(ids)].map((id) => triggerPqRekey(id, true)));
   },
 
   // görünmez mod: iyimser set — sunucu reddederse eski değere dön
@@ -994,7 +1020,7 @@ export const useAppStore = create<AppState>((set, get) => {
         const d = e as unknown as { channel_id: string; payload: string; from: string };
         const r = ingestDhUpdate(d.from, d.channel_id, d.payload, getSignKeys(d.from), { senderId: d.from });
         const band = bandFromIngest(r);
-        if (band) useSecurityStore.getState().flagDhUpdateRejected(band);
+        if (band) useSecurityStore.getState().flagDhUpdateRejected(band, d.channel_id);
       } else if (e.type === 'keylog_head') {
         // Faz 6 — istemci-arası head gossip. Savunmacı ön kontrol
         // (sunucu da doğrular ama biz bağımsız kalırız). Kendi head'imiz
