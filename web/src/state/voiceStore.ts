@@ -23,6 +23,7 @@ import { createRnnoiseProcessor } from '../lib/noiseFilter';
 // official subpath export; ?worker&inline bundles the SFrame worker into the app
 import E2EEWorker from 'livekit-client/e2ee-worker?worker&inline';
 import { serverMsg } from '../lib/serverMsg';
+import { shouldBlockVoiceForTor } from './voiceTor';
 
 export interface VoiceParticipant {
   user_id: string;
@@ -886,6 +887,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   },
 
   join: async (channelId) => {
+    if (shouldBlockVoiceForTor(useAppStore.getState().torOnly)) {
+      const message = t('call.torPrivacyMode');
+      set({ error: message });
+      toast.error(message);
+      return;
+    }
     // serialize concurrent joins: sidebar click + VoiceRoom's auto-join
     // effect fire in the same instant and two parallel connects would fight
     // over one LiveKit identity (the server kicks the loser with
@@ -1292,6 +1299,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
   // (same LiveKit E2EE machinery; SFrame key derived from the DM DH chain — 5d).
   // When video is requested the camera opens before the ring so the callee sees the caller.
   startDmCall: async (dmId, video) => {
+    if (shouldBlockVoiceForTor(useAppStore.getState().torOnly)) {
+      const message = t('call.torPrivacyMode');
+      set({ error: message });
+      toast.error(message);
+      return;
+    }
     const cur = get();
     // Aynı DM'de hâlâ canlı bir arama varsa yeni bağlantı kurma:
     //  - 'ended' → karşı taraf ayrılmış, geri arama (aynı odada zil çal)
@@ -1386,6 +1399,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
 
   acceptIncoming: async () => {
     stopRing();
+    if (shouldBlockVoiceForTor(useAppStore.getState().torOnly)) {
+      const message = t('call.torPrivacyMode');
+      set({ error: message, callState: null });
+      toast.error(message);
+      return;
+    }
     const call = get().callState;
     if (!call || call.phase !== 'incoming') return;
     // Geri arama yolu: karşı taraf 'ended' fazından recallCall ile yeniden

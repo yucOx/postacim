@@ -5,6 +5,7 @@ export default {
     ok: 'ok',
   },
   call: {
+    torPrivacyMode: 'anrufe werden im Tor-Datenschutzmodus nicht unterstützt',
     verifiedSender: 'Teilnehmerprüfung (Ed25519-Attest)',
     fullscreenExit: 'Vollbild verlassen',
     fullscreenEnter: 'Vollbild',

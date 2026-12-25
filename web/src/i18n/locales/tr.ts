@@ -8,6 +8,7 @@ export default {
   },
   // CallControls (araç çubuğu + yayın diyaloğu)
   call: {
+    torPrivacyMode: 'Tor gizlilik modunda arama desteklenmez',
     verifiedSender: 'katılımcı doğrulaması (Ed25519 attest)',
     fullscreenExit: 'tam ekrandan çık',
     fullscreenEnter: 'tam ekran',

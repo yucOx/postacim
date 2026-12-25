@@ -283,6 +283,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/dms/:id/call-token', async (req, reply) => {
+    if (config.torOnly) return reply.code(403).send({ error: 'Tor gizlilik modunda arama desteklenmez' });
     const { id } = req.params as { id: string };
     const dm = getDm(id, req.user.id);
     if (!dm) return reply.code(404).send({ error: 'DM bulunamadı' });

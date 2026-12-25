@@ -43,6 +43,8 @@ export const config = {
   // source; clients physically cannot publish a stream (UI hides it too loose
   // to trust — the token is the enforcement point)
   screenShareEnabled: process.env.SCREEN_SHARE !== 'off',
+  /** onion-only deployment: media would bypass Tor, so refuse voice/video. */
+  torOnly: process.env.POSTACIM_ONION_ONLY === '1',
   // default 7 days — a stolen cookie's validity window; SESSION_TTL_DAYS env overrides
   sessionTtlDays: num(process.env.SESSION_TTL_DAYS, 7),
   /** optional Cloudflare Turnstile — unset secret disables the check entirely

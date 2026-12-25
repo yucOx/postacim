@@ -8,6 +8,7 @@ import { mintVoiceToken } from '../livekit.js';
 
 export async function voiceRoutes(app: FastifyInstance): Promise<void> {
   app.post('/channels/:id/voice-token', async (req, reply) => {
+    if (config.torOnly) return reply.code(403).send({ error: 'Tor gizlilik modunda arama desteklenmez' });
     const { id } = req.params as { id: string };
     const channel = getChannel(id);
     if (!channel) return reply.code(404).send({ error: 'kanal bulunamadı' });

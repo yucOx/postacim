@@ -105,6 +105,7 @@ interface AppState {
   streamWatchers: Record<string, Record<string, string[]>>;
   /** görünmez mod (Discord invisible) — herkeste çevrimdışı görünür */
   presenceHidden: boolean;
+  torOnly: boolean;
   setPresenceHidden: (hidden: boolean) => Promise<void>;
   /** ek saklama süresi (gün; bootstrap'tan) — 0 = süresiz; kart yaş göstergesi */
   attachmentRetentionDays: number;
@@ -278,6 +279,7 @@ export const useAppStore = create<AppState>((set, get) => {
   online: {},
   streamWatchers: {},
   presenceHidden: false,
+  torOnly: false,
   attachmentRetentionDays: 0,
   dmChannelKeys: {},
   activeDmId: null,
@@ -310,6 +312,7 @@ export const useAppStore = create<AppState>((set, get) => {
       devices?: import('./deviceStore').DeviceInfo[];
       presence_hidden?: boolean | number;
       attachment_retention_days?: number;
+      tor_only?: boolean;
       pq_public_keys?: Record<string, { device_id: string; pq_public_key: string }[]>;
     }>('/bootstrap');
     // imza anahtarı haritası defterden beslenir — yeni üye/kayıt sonrası tazele
@@ -357,6 +360,7 @@ export const useAppStore = create<AppState>((set, get) => {
       dmChannelKeys: dmKeys,
       channelKeys: keys,
       presenceHidden: !!data.presence_hidden,
+      torOnly: data.tor_only === true,
       attachmentRetentionDays: data.attachment_retention_days ?? 0,
     });
     void get().ensurePqKey();

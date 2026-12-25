@@ -106,6 +106,7 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
       // ek saklama süresi (gün; 0 = süresiz) — istemci kalan süre göstergesi
       // ve "süresi doldu" görünümü için okur (kota'lar sırlı değil ama gerek yok)
       attachment_retention_days: config.attachmentRetentionDays,
+      tor_only: config.torOnly,
       presence_hidden: !!(
         db.prepare('SELECT presence_hidden FROM users WHERE id = ?').get(req.user.id) as
           | { presence_hidden: number }

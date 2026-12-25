@@ -5,6 +5,7 @@ export default {
     ok: 'ok',
   },
   call: {
+    torPrivacyMode: 'les appels ne sont pas pris en charge en mode de confidentialité Tor',
     verifiedSender: 'vérification du participant (attestation Ed25519)',
     fullscreenExit: 'quitter le plein écran',
     fullscreenEnter: 'plein écran',
