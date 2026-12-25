@@ -316,10 +316,11 @@ açık kalan tam liste. Her maddede: kova (kod/operasyon), gate, efor.
 | 7 | Profil değişikliklerini coalesce/geciktirme (avatar/bio değişim timing sızıntısı) | kod | — | L |
 | 8 | CLI signed instance profile veya onion endpoint seçimi | kod (desktop) | tasarım brief | M |
 | 9 | Onion-only deployment profili — onion-only ingress, clearnet admin kapalı | operasyon | operatör kararı | M |
-| 10 | PQ ratchet (per-message/per-window) — epoch-only PQ'nun ötesi | kod | araştırma kapısı (SPQRatchet) | L/XL |
+| 10 | PQ ratchet | W1 (per-window) KAPANDI (c21f437); W2 compromise-triggered = tek kalan impl; Signal SPQR 2025-10-02'de üretimde — parite ileri hedef | tasarım brief | L/XL |
 | 11 | MLS/OpenMLS — openmls-wasm 1.0 tetikleyicisi bekliyor | kod | tetikleyici | L |
 | 12 | SQLCipher — benchmark + restore tatbikatı koşulları | kod | koşullar | M |
 | 13 | Witness ağı / federatif checkpoint — birden fazla bağımsız instance talebi doğarsa | operasyon | talep | L/XL |
+| 14 | SPQR ilhamlı sparse KEM per-message PQ ratchet — Signal 2025-10-02'de üretimde yayınladı (653ab19 doğrulaması); wire format + kripto semantiği değişimi | kod | tasarım brief + onay (ayrı kapı) | XL |
 
 Kapananlar (referans): pinned fail-closed + Electron sandbox hardening
 (postacim-cli 0.12.1), nginx access_log off + log retention profili,
