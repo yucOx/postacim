@@ -257,6 +257,11 @@ export default {
       dhIdDone: 'ankündigung gesendet — an {count} kontexte zugestellt',
       dhIdFail: 'ankündigung konnte nicht gesendet werden',
       dhIdNoSignKey: 'signaturschlüssel fehlt — seite neu laden und erneut versuchen',
+      messageDelayTitle: 'Nachrichtenverzögerung',
+      messageDelayHint: 'verzögert nur das Senden von Nachrichten zufällig. Anrufe, Geräteaktionen und Verbindungsframes werden nie verzögert',
+      messageDelayOff: 'aus',
+      messageDelayLight: 'leicht · bis 1 s',
+      messageDelayBalanced: 'ausgewogen · bis 5 s',
     },
     devices: {
       title: 'Geräte auf diesem Konto',
@@ -612,6 +617,7 @@ export default {
     attached: 'angehängte datei',
     remove: 'anhang entfernen',
     tooLarge: 'datei zu groß (max. {max} MB)',
+    tooLargePadded: 'datei nach Datenschutz-Padding zu groß (max. {max} MB)',
     // Emoji-Auswahlpanel + @-Autovervollständigung
     emojiBtn: 'Emoji einfügen',
     emojiTitle: 'Emoji',

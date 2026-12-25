@@ -257,6 +257,11 @@ export default {
       dhIdDone: 'annonce envoyée — distribuée à {count} contextes',
       dhIdFail: 'impossible d envoyer l annonce',
       dhIdNoSignKey: 'clé de signature absente — recharge la page et réessaie',
+      messageDelayTitle: 'délai des messages',
+      messageDelayHint: 'ajoute un délai aléatoire uniquement à l envoi des messages. appels, actions d appareil et connexions ne sont jamais retardés',
+      messageDelayOff: 'désactivé',
+      messageDelayLight: 'léger · jusqu à 1 s',
+      messageDelayBalanced: 'équilibré · jusqu à 5 s',
     },
     devices: {
       title: 'Appareils sur ce compte',
@@ -612,6 +617,7 @@ export default {
     attached: 'fichier joint',
     remove: 'retirer la pièce jointe',
     tooLarge: 'fichier trop volumineux (max {max} Mo)',
+    tooLargePadded: 'fichier trop volumineux après remplissage de confidentialité (max {max} Mo)',
     // panneau de sélection démoji + complétion @
     emojiBtn: 'ajouter un émoji',
     emojiTitle: 'émoji',

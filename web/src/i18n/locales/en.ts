@@ -262,6 +262,11 @@ export default {
       dhIdDone: 'notice sent — delivered to {count} contexts',
       dhIdFail: 'could not send the notice',
       dhIdNoSignKey: 'signing key missing — reload the page and try again',
+      messageDelayTitle: 'message delay',
+      messageDelayHint: 'adds a random delay only to message sends. calls, device actions and connection frames are never delayed',
+      messageDelayOff: 'off',
+      messageDelayLight: 'light · up to 1s',
+      messageDelayBalanced: 'balanced · up to 5s',
     },
     devices: {
       title: 'Devices on this account',
@@ -617,6 +622,7 @@ export default {
     attached: 'attached file',
     remove: 'remove attachment',
     tooLarge: 'file too large (max {max} MB)',
+    tooLargePadded: 'file too large after privacy padding (max {max} MB)',
     // emoji picker panel + @ autocomplete
     emojiBtn: 'add emoji',
     emojiTitle: 'emoji',

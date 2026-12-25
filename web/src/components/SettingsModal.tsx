@@ -31,6 +31,7 @@ import { DeviceSettingsBlock } from './DeviceMenu';
 import { playSound } from '../lib/sound';
 import { useSettingsStore, pttKeyLabel, type SoundKey } from '../state/settingsStore';
 import { useVoiceStore } from '../state/voiceStore';
+import { useMessageDelayStore, type MessageDelay } from '../state/messageDelayStore';
 import { useI18nStore } from '../i18n/store';
 import { LOCALES, LOCALE_LABEL, LOCALE_FLAG, type Locale } from '../i18n/types';
 import { useT } from '../i18n/I18nProvider';
@@ -231,6 +232,7 @@ function SecurityTab(): React.ReactNode {
   return (
     <div className="flex flex-col gap-3">
       <PasskeyBlock />
+      <MessageDelayBlock />
       <hr className="border-night-700" />
       <DhIdBlock />
       <BlockedBlock />
@@ -256,6 +258,31 @@ function SecurityTab(): React.ReactNode {
           <span className="block text-xs text-paper-500">{t('settings.security.passwordHint')}</span>
         </span>
       </button>
+    </div>
+  );
+}
+
+function MessageDelayBlock(): React.ReactNode {
+  const { t } = useT();
+  const delay = useMessageDelayStore((s) => s.delay);
+  const setDelay = useMessageDelayStore((s) => s.setDelay);
+  const options: { value: MessageDelay; label: string }[] = [
+    { value: 0, label: t('settings.security.messageDelayOff') },
+    { value: 1000, label: t('settings.security.messageDelayLight') },
+    { value: 5000, label: t('settings.security.messageDelayBalanced') },
+  ];
+  return (
+    <div className="rounded border border-night-700 bg-night-900 px-3 py-2">
+      <div className="text-sm text-paper-100">{t('settings.security.messageDelayTitle')}</div>
+      <p className="mt-0.5 text-xs text-paper-500">{t('settings.security.messageDelayHint')}</p>
+      <div className="mt-2 flex flex-wrap gap-1">
+        {options.map((option) => (
+          <button key={option.value} type="button" onClick={() => setDelay(option.value)}
+            className={`btn-ghost !text-xs ${delay === option.value ? '!border-lamp-500/70 !text-lamp-300' : ''}`}>
+            {option.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

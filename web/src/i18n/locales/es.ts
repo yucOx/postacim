@@ -257,6 +257,11 @@ export default {
       dhIdDone: 'anuncio enviado — entregado a {count} contextos',
       dhIdFail: 'no se pudo enviar el anuncio',
       dhIdNoSignKey: 'falta la clave de firma — recarga la página e inténtalo de nuevo',
+      messageDelayTitle: 'retraso de mensajes',
+      messageDelayHint: 'añade un retraso aleatorio solo al enviar mensajes. llamadas, acciones de dispositivos y conexiones nunca se retrasan',
+      messageDelayOff: 'desactivado',
+      messageDelayLight: 'ligero · hasta 1 s',
+      messageDelayBalanced: 'equilibrado · hasta 5 s',
     },
     devices: {
       title: 'Dispositivos en esta cuenta',
@@ -612,6 +617,7 @@ export default {
     attached: 'archivo adjunto',
     remove: 'quitar adjunto',
     tooLarge: 'archivo demasiado grande (máx. {max} MB)',
+    tooLargePadded: 'archivo demasiado grande tras el relleno de privacidad (máx. {max} MB)',
     // panel de selección de emoji + autocompletado @
     emojiBtn: 'añadir emoji',
     emojiTitle: 'emoji',

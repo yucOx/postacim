@@ -273,6 +273,11 @@ export default {
       dhIdDone: 'duyuru gönderildi — {count} bağlama iletildi',
       dhIdFail: 'duyuru gönderilemedi',
       dhIdNoSignKey: 'imza anahtarı yok — sayfayı yenileyip tekrar dene',
+      messageDelayTitle: 'mesaj gecikmesi',
+      messageDelayHint: 'yalnız mesaj gönderimlerine rastgele gecikme ekler. arama, cihaz işlemleri ve bağlantı frame’leri gecikmez',
+      messageDelayOff: 'kapalı',
+      messageDelayLight: 'hafif · en fazla 1 sn',
+      messageDelayBalanced: 'dengeli · en fazla 5 sn',
     },
     devices: {
       title: 'Bu hesaptaki cihazlar',
@@ -642,6 +647,7 @@ export default {
     attached: 'ekli dosya',
     remove: 'eki kaldır',
     tooLarge: 'dosya çok büyük (en fazla {max} MB)',
+    tooLargePadded: 'gizlilik dolgusu sonrası dosya çok büyük (en fazla {max} MB)',
     // emoji seçici panel + @ tamamlama
     emojiBtn: 'emoji ekle',
     emojiTitle: 'emoji',

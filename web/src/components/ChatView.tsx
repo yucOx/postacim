@@ -315,6 +315,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
         sending={sending}
         disabled={needsRekey}
         onTyping={() => wsSend({ type: 'typing', channel_id: channelId })}
+        onTypingStop={() => wsSend({ type: 'typing', channel_id: channelId, stopped: true })}
         placeholder={
           needsRekey
             ? t('chat.placeholderLocked')

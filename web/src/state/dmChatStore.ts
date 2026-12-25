@@ -13,6 +13,7 @@ import { notifyIncomingMessage } from '../lib/notify';
 import { applyRemote, toggleMine, withReactions, type Reaction } from '../lib/reactions';
 import { resolveSignKeys } from '../lib/signkeys';
 import { ttlSeconds } from './ttlStore';
+import { waitMessageDelay } from './messageDelayStore';
 import { onServerEvent } from '../ws/socket';
 import { serverMsg } from '../lib/serverMsg';
 
@@ -287,6 +288,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
   },
 
   send: async (dmId, body, replyTo) => {
+    await waitMessageDelay();
     let keyInfo = keyFor(dmId);
     if (!keyInfo) {
       // refetch bootstrap (peer may have opened/rekeyed first) then retry once
@@ -339,6 +341,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
   // farklar: gövde = file zarfı (marker'lı), POST = multipart (dm/gdm ucu
   // kindOf ile seçilir). Dosya anahtarı gövdenin içinde gider.
   sendWithFile: async (dmId, file, replyTo) => {
+    await waitMessageDelay();
     let keyInfo = keyFor(dmId);
     if (!keyInfo) {
       await useAppStore.getState().loadBootstrap();

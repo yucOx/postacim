@@ -13,6 +13,12 @@ function nextDelayMs(): number {
   return 60_000 + Math.min(exp, 540_000);
 }
 
+const NOISE_BUCKETS = [256, 1024, 4096, 8192] as const;
+
+export function nextNoiseBucket(): number {
+  return NOISE_BUCKETS[Math.floor(Math.random() * NOISE_BUCKETS.length)]!;
+}
+
 export function startNoise(): () => void {
   // giriş yoksa hiç başlama (Shell zaten yalnız authed mount olur)
   if (!useAuthStore.getState().user) return () => {};
@@ -22,8 +28,8 @@ export function startNoise(): () => void {
     if (stopped) return;
     // oturum düştüyse (logout) artık zamanlama sızıntısı yaratma
     if (!useAuthStore.getState().user) return;
-    // 32..4096 rastgele byte → base64 → tek alan; hata sessiz
-    const len = 32 + Math.floor(Math.random() * 4065);
+    // Sabit bucket'lardan uniform seçim → base64 → tek alan; hata sessiz.
+    const len = nextNoiseBucket();
     void api('/noise', { method: 'POST', body: { b: b64(randomBytes(len)) } }).catch(() => {
       /* gürültü — hata görülmez */
     });

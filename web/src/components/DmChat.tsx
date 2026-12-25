@@ -503,6 +503,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
         onCancelEdit={() => setEditing(null)}
         sending={sending}
         onTyping={() => wsSend({ type: 'typing', channel_id: dmId })}
+        onTypingStop={() => wsSend({ type: 'typing', channel_id: dmId, stopped: true })}
         placeholder={
           keyLocked
             ? t('dm.lockedPlaceholder')

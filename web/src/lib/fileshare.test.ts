@@ -69,6 +69,15 @@ describe('dosya şifreleme (XChaCha20-Poly1305, AAD=file:<uuid>)', () => {
     expect(Array.from(out)).toEqual(Array.from(bytes));
   });
 
+  it('küçük ek ciphertext boyutu 256/1KiB/4KiB bucketına yuvarlanır', () => {
+    const { id, key } = newFileSecret();
+    for (const size of [1, 200, 800]) {
+      const blob = encryptFile(id, key, new Uint8Array(size));
+      expect([256, 1024, 4096]).toContain(blob.length);
+      expect(decryptFile(id, key, blob).length).toBe(size);
+    }
+  });
+
   it('AAD bağlılığı: başka ek uuid ile açılamaz, yanlış anahtarla açılamaz', () => {
     const { id, key } = newFileSecret();
     const blob = encryptFile(id, key, new Uint8Array([1, 2, 3]));

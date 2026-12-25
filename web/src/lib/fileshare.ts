@@ -18,6 +18,18 @@ export const FILE_MARKER = '\u0000pgvfile:';
 // reddeder, sunucu 413'le savunur
 export const MAX_ATTACHMENT_MB = 8;
 export const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MB * 1024 * 1024;
+const BUCKETS = [256, 1024, 4096] as const;
+const PAD_MAGIC = 0x50475650;
+const PAD_HEADER = 8;
+
+export function attachmentBucketSize(total: number): number {
+  for (const bucket of BUCKETS) if (total <= bucket) return bucket;
+  return Math.ceil(total / 4096) * 4096;
+}
+
+export function encryptedAttachmentSize(plainBytes: number): number {
+  return attachmentBucketSize(24 + 16 + PAD_HEADER + plainBytes);
+}
 
 export function fileTooLarge(bytes: Uint8Array): boolean {
   return bytes.length > MAX_ATTACHMENT_BYTES;
@@ -77,20 +89,32 @@ const TAG_LEN = 16;
 /** blob = nonce(24) ‖ ct — AAD dosya uuid'sine bağlı, başka ekte açılamaz */
 export function encryptFile(id: string, key: Uint8Array, bytes: Uint8Array): Uint8Array {
   const nonce = randomBytes(NONCE_LEN);
-  const ct = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(bytes, `file:${id}`, null, nonce, key);
+  const target = attachmentBucketSize(NONCE_LEN + TAG_LEN + PAD_HEADER + bytes.length);
+  const plain = new Uint8Array(target - NONCE_LEN - TAG_LEN);
+  new DataView(plain.buffer).setUint32(0, PAD_MAGIC, true);
+  new DataView(plain.buffer).setUint32(4, bytes.length, true);
+  plain.set(bytes, PAD_HEADER);
+  if (plain.length > PAD_HEADER + bytes.length) plain.set(randomBytes(plain.length - PAD_HEADER - bytes.length), PAD_HEADER + bytes.length);
+  const ct = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(plain, `file:${id}`, null, nonce, key);
   return concat(nonce, ct);
 }
 
 /** çözemezse (yanlış anahtar/AAD/bozuk bayt) fırlatır — AAD doğrulaması MAC'te */
 export function decryptFile(id: string, key: Uint8Array, blob: Uint8Array): Uint8Array {
   if (blob.length < NONCE_LEN + TAG_LEN) throw new Error('bozuk ek verisi');
-  return sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
+  const plain = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
     null,
     blob.subarray(NONCE_LEN),
     `file:${id}`,
     blob.subarray(0, NONCE_LEN),
     key,
   );
+  if (plain.length >= PAD_HEADER && new DataView(plain.buffer, plain.byteOffset, plain.byteLength).getUint32(0, true) === PAD_MAGIC) {
+    const size = new DataView(plain.buffer, plain.byteOffset, plain.byteLength).getUint32(4, true);
+    if (size > plain.length - PAD_HEADER) throw new Error('bozuk ek verisi');
+    return plain.slice(PAD_HEADER, PAD_HEADER + size);
+  }
+  return plain;
 }
 
 // dm_/gdm_ kanal id'leri kapsamı kendisi taşır (MsgDelete ile aynı kural)

@@ -13,6 +13,7 @@ import { notifyIncomingMessage } from '../lib/notify';
 import { applyRemote, toggleMine, withReactions, type Reaction } from '../lib/reactions';
 import { refreshSignKeys, resolveSignKeys } from '../lib/signkeys';
 import { ttlSeconds } from './ttlStore';
+import { waitMessageDelay } from './messageDelayStore';
 import { onServerEvent } from '../ws/socket';
 import { serverMsg } from '../lib/serverMsg';
 
@@ -267,6 +268,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   send: async (channelId, body, replyTo) => {
+    await waitMessageDelay();
     const app = useAppStore.getState();
     const ch = app.communities.flatMap((c) => c.channels).find((c) => c.id === channelId);
     if (!ch) throw new Error(serverMsg('kanal bulunamadı'));
@@ -343,6 +345,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   // alanları, parça 2 şifreli bayt). Dosya anahtarı gövdenin içinde gider;
   // erişim kontrolü mesajla birebir (kanal üyesi = dosyayı okuyabilir).
   sendWithFile: async (channelId, file, replyTo) => {
+    await waitMessageDelay();
     const app = useAppStore.getState();
     const ch = app.communities.flatMap((c) => c.channels).find((c) => c.id === channelId);
     if (!ch) throw new Error(serverMsg('kanal bulunamadı'));

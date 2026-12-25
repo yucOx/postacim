@@ -3,7 +3,7 @@ import type { ChangeEvent, DragEvent, KeyboardEvent, ReactNode } from 'react';
 import { Mic, Check, File as FileIcon, Paperclip, Pencil, SendHorizontal, Smile, Timer, X } from 'lucide-react';
 import { useT } from '../i18n/I18nProvider';
 import { useI18nStore, type MessageKey } from '../i18n/store';
-import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, type FileDraft } from '../lib/fileshare';
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, encryptedAttachmentSize, type FileDraft } from '../lib/fileshare';
 import { formatBytes } from '../lib/format';
 import { detectMention, type MentionHit } from '../lib/mention';
 import { TTL_OPTIONS } from '../lib/ttl';
@@ -31,6 +31,7 @@ export default function Composer({
   placeholder,
   disabled = false,
   onTyping,
+  onTypingStop,
   channelId,
   scope,
   threadId,
@@ -47,6 +48,7 @@ export default function Composer({
   disabled?: boolean;
   /** fired (throttled) while the user types — typing indicator relay */
   onTyping?: () => void;
+  onTypingStop?: () => void;
   /** Conversation identifier for in-memory drafts and the TTL selector. */
   channelId: string;
   scope: 'channel' | 'dm';
@@ -83,7 +85,32 @@ export default function Composer({
   }, [key]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
-  const lastTyping = useRef(0);
+  const typingStopTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const typingRepeatTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const typingActive = useRef(false);
+
+  const stopTyping = (): void => {
+    if (!typingActive.current) return;
+    typingActive.current = false;
+    if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+    if (typingRepeatTimer.current) clearInterval(typingRepeatTimer.current);
+    typingStopTimer.current = undefined;
+    typingRepeatTimer.current = undefined;
+    onTypingStop?.();
+  };
+
+  const noteTyping = (): void => {
+    if (!onTyping) return;
+    if (!typingActive.current) {
+      typingActive.current = true;
+      onTyping();
+      typingRepeatTimer.current = setInterval(onTyping, 1500);
+    }
+    if (typingStopTimer.current) clearTimeout(typingStopTimer.current);
+    typingStopTimer.current = setTimeout(stopTyping, 1500);
+  };
+
+  useEffect(() => () => stopTyping(), []);
 
   // TTL seçici: kanal/DM başına hatırlanır (ttlStore + localStorage)
   const [ttlOpen, setTtlOpen] = useState(false);
@@ -182,6 +209,10 @@ export default function Composer({
   const stageFile = async (f: File, note?: FileDraft['note']) => {
     if (f.size > MAX_ATTACHMENT_BYTES) {
       toast.error(t('composer.tooLarge', { max: MAX_ATTACHMENT_MB }));
+      return;
+    }
+    if (encryptedAttachmentSize(f.size) > MAX_ATTACHMENT_BYTES) {
+      toast.error(t('composer.tooLargePadded', { max: MAX_ATTACHMENT_MB }));
       return;
     }
     const token = ++selection.current;
@@ -429,10 +460,8 @@ export default function Composer({
             value={text}
             onChange={(e) => {
               setText(e.target.value);
-              if (onTyping && e.target.value.trim() && Date.now() - lastTyping.current > 2500) {
-                lastTyping.current = Date.now();
-                onTyping();
-              }
+              if (e.target.value.trim()) noteTyping();
+              else stopTyping();
               // IME kompozisyon sırasında öneri tetiklenmez
               if (!(e.nativeEvent as InputEvent).isComposing) {
                 updateMention(e.target.value, e.target.selectionStart ?? 0);
