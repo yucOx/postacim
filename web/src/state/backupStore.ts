@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { api } from '../api/client';
 import { b64, unb64 } from '../crypto/bytes';
-import { openIdentityBlob, signPublicKeyFromPrivate, unwrapMyKey, wrapKeyFor } from '../crypto/identity';
+import { deriveKeys, newKdfSaltHex } from '../crypto/argon2';
+import { openIdentityBlob, sealIdentityBlob, signPublicKeyFromPrivate, unwrapMyKey, wrapKeyFor } from '../crypto/identity';
 import { unlockWithPasskey, unwrapLinkedDeviceSecret, wrapLinkedDeviceSecret } from '../crypto/devicekey';
 import { backupKeMatchesPassword, openBackup, sealBackup, type BackupPayload } from '../crypto/backupArchive';
 import { useAuthStore } from './authStore';
@@ -23,6 +24,7 @@ interface BackupState {
   restoredDeviceSecrets: Record<string, Uint8Array>;
   exportBackup: (passphrase: string, opts?: { created_at?: number }) => Promise<string>;
   restoreToCurrentAccount: (passphrase: string, fileText: string) => Promise<RestoreResult>;
+  restoreFreshRegister: (passphrase: string, nick: string, password: string, turnstileToken?: string, fileText?: string) => Promise<{ wrappedKeysNotImported: number }>;
   clearError: () => void;
 }
 
@@ -78,6 +80,27 @@ export function validateBackupIdentity(
   } else if (b64(accountPublicKey) !== openedPublic) {
     throw new Error('backup identity mismatch');
   }
+}
+
+export async function buildFreshRegisterMaterial(payload: BackupPayload, sourceKek: Uint8Array, password: string): Promise<{
+  kdf_salt: string;
+  auth_material: string;
+  public_key: string;
+  sign_public_key?: string;
+  key_blob: string;
+}> {
+  const opened = openIdentityBlob(payload.identity_blob, sourceKek);
+  const kdf_salt = newKdfSaltHex();
+  const next = await deriveKeys(password, kdf_salt);
+  const publicKey = sodium.crypto_scalarmult_base(opened.privateKey);
+  return {
+    kdf_salt,
+    auth_material: b64(next.authMaterial),
+    public_key: b64(publicKey),
+    ...(opened.signPrivateKey ? { sign_public_key: b64(signPublicKeyFromPrivate(opened.signPrivateKey)) } : {}),
+    // Fresh register creates a new primary alias. Old device_id is not copied.
+    key_blob: sealIdentityBlob(opened.privateKey, next.kek, opened.signPrivateKey ?? undefined),
+  };
 }
 
 function identityMatchesCurrentAccount(payload: BackupPayload): void {
@@ -190,6 +213,28 @@ export const useBackupStore = create<BackupState>((set) => ({
       return { importedKeys: channelMerge.importedKeys + dmMerge.importedKeys, skippedOlderKeys: channelMerge.skippedOlderKeys + dmMerge.skippedOlderKeys, revokedDeviceIds, linkedDeviceApprovalRequired: approval };
     } catch (error) {
       set({ lastError: error instanceof Error ? error.message : 'backup restore failed' });
+      throw error;
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  restoreFreshRegister: async (passphrase, nick, password, turnstileToken, fileText) => {
+    set({ busy: true, lastError: null });
+    try {
+      if (!fileText) throw new Error('fresh restore archive is required');
+      const payload = await openBackup(fileText, passphrase);
+      const sourceKek = useAuthStore.getState().kek;
+      if (!sourceKek) throw new Error('fresh restore requires the source identity unlock');
+      const material = await buildFreshRegisterMaterial(payload, sourceKek, password);
+      await api('/auth/register-from-backup', {
+        method: 'POST',
+        body: { nick, ...material, ...(turnstileToken ? { turnstile_token: turnstileToken } : {}) },
+      });
+      await useAuthStore.getState().login(nick, password, turnstileToken);
+      return { wrappedKeysNotImported: payload.wrapped_keys.length };
+    } catch (error) {
+      set({ lastError: error instanceof Error ? error.message : 'fresh backup restore failed' });
       throw error;
     } finally {
       set({ busy: false });

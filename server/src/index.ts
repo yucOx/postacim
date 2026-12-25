@@ -92,6 +92,7 @@ const PUBLIC_PATHS = new Set([
   '/api/auth/kdf-params',
   '/api/auth/device-challenge',
   '/api/auth/register',
+  '/api/auth/register-from-backup',
   '/api/auth/login',
   '/api/auth/recovery-params',
   '/api/auth/recover/unlock',

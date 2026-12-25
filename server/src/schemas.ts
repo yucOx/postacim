@@ -39,6 +39,10 @@ export const registerSchema = {
   },
 } as const;
 
+// Explicit fresh-register restore surface. Kept separate from /auth/register
+// so normal registration behavior cannot silently change.
+export const registerFromBackupSchema = registerSchema;
+
 export const loginSchema = {
   type: 'object',
   required: ['nick'],

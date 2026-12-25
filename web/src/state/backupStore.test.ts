@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { b64, randomBytes } from '../crypto/bytes';
-import { generateIdentity, sealIdentityBlob, wrapKeyFor } from '../crypto/identity';
+import { generateIdentity, openIdentityBlob, sealIdentityBlob, wrapKeyFor } from '../crypto/identity';
 import { sodiumReady } from '../crypto/sodium';
-import { classifyRestoreDevices, mergeBackupWrappedKeys, validateBackupIdentity } from './backupStore';
+import { buildFreshRegisterMaterial, classifyRestoreDevices, mergeBackupWrappedKeys, validateBackupIdentity } from './backupStore';
+import { deriveKeys } from '../crypto/argon2';
 import type { BackupPayload } from '../crypto/backupArchive';
 
 describe('backup restore state', () => {
@@ -16,6 +17,22 @@ describe('backup restore state', () => {
     };
     expect(() => validateBackupIdentity(base, 'user-1', identity.publicKey, kek, [])).not.toThrow();
     expect(() => validateBackupIdentity(base, 'user-1', randomBytes(32), kek, [])).toThrow('backup identity mismatch');
+  });
+
+  it('re-wraps imported identity with fresh password KEK and drops old device id', async () => {
+    await sodiumReady;
+    const identity = generateIdentity();
+    const sourceKek = randomBytes(32);
+    const payload: BackupPayload = {
+      schema_version: 1, user_id: 'user-1', nick: 'alice', created_at: 1,
+      identity_blob: sealIdentityBlob(identity.privateKey, sourceKek), devices: [], wrapped_keys: [],
+    };
+    const material = await buildFreshRegisterMaterial(payload, sourceKek, 'new-password');
+    const next = await deriveKeys('new-password', material.kdf_salt);
+    const opened = openIdentityBlob(material.key_blob, next.kek);
+    expect(material.public_key).toBe(b64(identity.publicKey));
+    expect(opened.deviceId).toBeNull();
+    expect(b64(opened.privateKey)).toBe(b64(identity.privateKey));
   });
 
   it('imports missing wrapped epochs and keeps current epochs', () => {

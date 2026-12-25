@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import argon2 from 'argon2';
 import crypto from 'node:crypto';
 import { db } from '../db.js';
-import { loginSchema, NICK_REGEX, registerSchema } from '../schemas.js';
+import { loginSchema, NICK_REGEX, registerFromBackupSchema, registerSchema } from '../schemas.js';
 import { issueSession, revokeAllSessions, revokeSession, SESSION_COOKIE } from '../auth/sessions.js';
 import { config, clientIp } from '../config.js';
 import { appendKeyLog } from './keys.js';
@@ -206,6 +206,46 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     for (const [key, value] of deviceChallenges) if (value.expiresAt <= Date.now()) deviceChallenges.delete(key);
     return { challenge, expires_in: DEVICE_CHALLENGE_TTL_MS / 1000 };
   });
+
+  app.post(
+    '/auth/register-from-backup',
+    { config: { rateLimit: { max: config.registerRatePerHour, timeWindow: '1 hour' } }, schema: { body: registerFromBackupSchema } },
+    async (req, reply) => {
+      const body = req.body as RegisterBody;
+      if (!(await verifyTurnstile(req, body.turnstile_token))) {
+        return reply.code(400).send({ error: 'insan doğrulaması başarısız' });
+      }
+      if (body.pq_public_key !== undefined && (!/^[A-Za-z0-9+/]+={0,2}$/.test(body.pq_public_key) || Buffer.from(body.pq_public_key, 'base64').length !== 1184)) {
+        return reply.code(400).send({ error: 'geçersiz PQ public key' });
+      }
+      const rec = body.recovery;
+      if (rec !== undefined && (!/^[0-9a-f]{32}$/.test(rec.kdf_salt) || rec.auth_material.length !== 44 || rec.blob.length < 48 || rec.blob.length > 1024)) {
+        return reply.code(400).send({ error: 'geçersiz kurtarma verisi' });
+      }
+      try {
+        const verifier = await argon2.hash(body.auth_material);
+        const recVerifier = rec ? await argon2.hash(rec.auth_material) : null;
+        const id = crypto.randomUUID();
+        const tx = db.transaction(() => {
+          db.prepare(
+            `INSERT INTO users(id, nick, kdf_salt, verifier, public_key, sign_public_key, key_blob, recovery_salt, recovery_blob, recovery_verifier, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).run(id, body.nick, body.kdf_salt, verifier, body.public_key, body.sign_public_key ?? null, body.key_blob, rec?.kdf_salt ?? null, rec?.blob ?? null, recVerifier, Date.now());
+          appendKeyLog(id, body.public_key, body.sign_public_key);
+          db.prepare(
+            'INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_key, pq_public_key, is_primary, linked_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)'
+          ).run(id + ':primary', id, body.nick, body.public_key, body.sign_public_key ?? null, body.pq_public_key ?? null, Date.now());
+        });
+        tx();
+        const token = issueSession(id);
+        sessionCookie(reply, req, token);
+        return reply.code(201).send({ user: publicUser(id, body.nick), restored_from_backup: true });
+      } catch (err) {
+        if (err instanceof Error && err.message.includes('UNIQUE')) return reply.code(409).send({ error: 'bu nick zaten alınmış' });
+        throw err;
+      }
+    },
+  );
 
   app.post(
     '/auth/register',

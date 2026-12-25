@@ -8,7 +8,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startServer, makeUser, type TestServer, type TestUser } from './helpers';
-import { b64 } from '../../web/src/crypto/bytes';
+import { b64, randomBytes } from '../../web/src/crypto/bytes';
 import { deriveKeys, newKdfSaltHex } from '../../web/src/crypto/argon2';
 import { generateIdentity, openIdentityBlob, sealIdentityBlob } from '../../web/src/crypto/identity';
 import { deriveRecoveryKeys } from '../../web/src/crypto/recovery';
@@ -73,6 +73,37 @@ describe('register + login', () => {
       body: JSON.stringify({ nick: 'yokboyle', auth_material: 'A'.repeat(44) }),
     });
     expect(otherIp.status).toBe(401); // own bucket, not the global one
+  });
+});
+
+describe('register-from-backup', () => {
+  it('creates a fresh primary from encrypted identity material', async () => {
+    const nick = 'bk' + Math.floor(Math.random() * 1e9).toString(36);
+    const salt = newKdfSaltHex();
+    const { authMaterial, kek } = await deriveKeys('backup-password', salt);
+    const id = generateIdentity();
+    const r = await fetch(`${srv.baseUrl}/auth/register-from-backup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.31.0.1' },
+      body: JSON.stringify({ nick, kdf_salt: salt, auth_material: b64(authMaterial), public_key: b64(id.publicKey), key_blob: sealIdentityBlob(id.privateKey, kek) }),
+    });
+    expect(r.status).toBe(201);
+    const cookie = /pgv_session=[^;]+/.exec(r.headers.get('set-cookie') ?? '')![0];
+    const devices = await fetch(`${srv.baseUrl}/devices`, { headers: { cookie, 'x-forwarded-for': '10.31.0.1' } });
+    expect(devices.status).toBe(200);
+    expect((await devices.json() as { devices: { is_primary: number }[] }).devices[0]!.is_primary).toBe(1);
+  });
+
+  it('preserves duplicate nick and validates backup blob', async () => {
+    const salt = newKdfSaltHex();
+    const { authMaterial } = await deriveKeys('backup-password-2', salt);
+    const id = generateIdentity();
+    const body = { nick: alice.nick, kdf_salt: salt, auth_material: b64(authMaterial), public_key: b64(id.publicKey), key_blob: 'too-short' };
+    const invalid = await fetch(`${srv.baseUrl}/auth/register-from-backup`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.31.0.2' }, body: JSON.stringify(body) });
+    expect(invalid.status).toBe(400);
+    body.key_blob = sealIdentityBlob(id.privateKey, randomBytes(32));
+    const duplicate = await fetch(`${srv.baseUrl}/auth/register-from-backup`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.31.0.3' }, body: JSON.stringify(body) });
+    expect(duplicate.status).toBe(409);
   });
 });
 
@@ -470,6 +501,17 @@ describe('turnstile (TURNSTILE_SECRET set)', () => {
     const r = await fetch(`${tsrv.baseUrl}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.40.0.1' },
+      body: JSON.stringify(body),
+    });
+    expect(r.status).toBe(400);
+    expect((await r.json() as { error: string }).error).toBe('insan doğrulaması başarısız');
+  });
+
+  it('register-from-backup without a token → 400', async () => {
+    const { body } = await regBody('tsb' + Math.floor(Math.random() * 1e9).toString(36));
+    const r = await fetch(`${tsrv.baseUrl}/auth/register-from-backup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.40.0.4' },
       body: JSON.stringify(body),
     });
     expect(r.status).toBe(400);
