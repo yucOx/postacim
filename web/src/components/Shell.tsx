@@ -249,6 +249,7 @@ export default function Shell() {
   useUnreadStore((s) => s.readMap);
   const keylogWarning = useSecurityStore((s) => s.keylogWarning);
   const keylogForkWarning = useSecurityStore((s) => s.keylogForkWarning);
+  const identityChangeWarning = useSecurityStore((s) => s.identityChangeWarning);
   const dhUpdateWarning = useSecurityStore((s) => s.dhUpdateWarning);
 
   // browser-tab badge: total unread DMs
@@ -479,6 +480,12 @@ export default function Shell() {
       {keylogForkWarning && (
         <div className="shrink-0 border-b border-stamp-500/70 bg-stamp-100 px-3 py-1.5">
           <p className="text-xs font-semibold text-stamp-400">{t('shell.keylogForkWarning')}</p>
+        </div>
+      )}
+
+      {identityChangeWarning && (
+        <div className="shrink-0 border-b border-stamp-500/70 bg-stamp-100 px-3 py-1.5">
+          <p className="text-xs font-semibold text-stamp-400">{t('shell.identityChanged', { name: identityChangeWarning })}</p>
         </div>
       )}
 

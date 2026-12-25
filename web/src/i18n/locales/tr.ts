@@ -8,6 +8,7 @@ export default {
   },
   // CallControls (araç çubuğu + yayın diyaloğu)
   call: {
+    identityChanged: "arama engellendi — katılımcı doğrulanmış kimliğini değiştirdi",
     torPrivacyMode: 'Tor gizlilik modunda arama desteklenmez',
     verifiedSender: 'katılımcı doğrulaması (Ed25519 attest)',
     fullscreenExit: 'tam ekrandan çık',
@@ -223,6 +224,7 @@ export default {
     logoutTitle: 'çıkış yap',
     keylogWarning: 'güvenlik uyarısı — {message}. durum düzelene kadar bu sunucudaki hiçbir anahtara güvenmeyin',
     keylogForkWarning: 'güvenlik uyarısı — başka bir istemci farklı anahtar defteri head damgası görüyor (view-splitting olasılığı: sunucu iki kullanıcıya farklı defter gösterebilir). bant dışı damga karşılaştırması ile doğrula',
+    identityChanged: "{name} doğrulanmış anahtarını değiştirdi — doğrulamayı tazeleyin",
     dhUpdateWarning: 'güvenlik uyarısı — bir DH kimlik duyurusu (dh_update) imza doğrulamasını geçemedi ve reddedildi; gönderen ya da bu sunucu kanıt uyduruyor olabilir — durum netleşene kadar anahtarlara güvenmeyin',
     loading: 'yükleniyor…',
     selectCommunity: 'soldan bir topluluk ve oda seç',

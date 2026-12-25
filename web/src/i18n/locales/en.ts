@@ -5,6 +5,7 @@ export default {
     ok: 'ok',
   },
   call: {
+    identityChanged: "call blocked — the participant changed their verified identity",
     torPrivacyMode: 'calls are not supported in Tor privacy mode',
     verifiedSender: 'participant verification (Ed25519 attest)',
     fullscreenExit: 'exit full screen',
@@ -213,6 +214,7 @@ export default {
     logoutTitle: 'log out',
     keylogWarning: 'security warning — {message}. do not trust any key on this server until the issue is resolved',
     keylogForkWarning: 'security warning — another client observed a different keylog head stamp (possible view-splitting: the server may be showing different ledgers to different users). verify with an out-of-band stamp comparison',
+    identityChanged: "{name} changed their verified key — refresh verification",
     dhUpdateWarning: 'security warning — a DH identity notice (dh_update) failed signature verification and was rejected; the sender or this server may be forging evidence — trust no keys until this is resolved',
     loading: 'loading…',
     selectCommunity: 'pick a community and room from the left',

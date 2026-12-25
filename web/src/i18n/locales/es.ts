@@ -5,6 +5,7 @@ export default {
     ok: 'vale',
   },
   call: {
+    identityChanged: "llamada bloqueada — el participante cambió su identidad verificada",
     torPrivacyMode: 'las llamadas no están disponibles en el modo de privacidad Tor',
     verifiedSender: 'verificación del participante (atestación Ed25519)',
     fullscreenExit: 'salir de pantalla completa',
@@ -214,6 +215,7 @@ export default {
     logoutTitle: 'cerrar sesión',
     keylogWarning: 'advertencia de seguridad — {message}. no confíes en ninguna clave de este servidor hasta que se resuelva',
     keylogForkWarning: 'advertencia de seguridad — otro cliente observó un sello diferente del registro de claves (posible view-splitting: el servidor podría estar mostrando registros distintos a usuarios distintos). verifica con una comparación de sellos fuera de banda',
+    identityChanged: "{name} cambió su clave verificada — actualiza la verificación",
     dhUpdateWarning: 'advertencia de seguridad — un anuncio de identidad DH (dh_update) no superó la verificación de firma y fue rechazado; el remitente o este servidor podrían estar falsificando pruebas — no confíes en las claves hasta que se aclare',
     loading: 'cargando…',
     selectCommunity: 'elige una comunidad y sala a la izquierda',

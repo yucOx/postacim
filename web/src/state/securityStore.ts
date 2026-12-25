@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { b64 } from '../crypto/bytes';
 import { headFingerprint, syncKeyLog, type KeyLogHead } from '../lib/keytransparency';
 import { publishKeylogHead } from '../lib/keygossip';
-import type { IdentityChange } from '../lib/keyChange';
+import { acceptIdentityChange, type IdentityChange } from '../lib/keyChange';
 
 // Anahtar defteri doğrulamasının UI yansıması: head damga olarak profilde
 // durur, çelişki kırmızı uyarı olarak Shell'in en üstünde. Ağ/sunucu hatası
@@ -27,13 +27,14 @@ interface SecurityState {
   flagIdentityChange: (change: IdentityChange, nick?: string) => void;
   isIdentityChanged: (userId: string) => boolean;
   clearIdentityChange: (userId: string) => void;
+  reverifyIdentity: (userId: string) => void;
   runKeyLogCheck: (userId: string, publicKey: Uint8Array) => Promise<void>;
   flagDhUpdateRejected: (code: 'bad-signature') => void;
   flagKeylogFork: (code: string) => void;
   clearKeylogFork: () => void;
 }
 
-export const useSecurityStore = create<SecurityState>((set) => ({
+export const useSecurityStore = create<SecurityState>((set, get) => ({
   keylogHead: null,
   keylogStamp: null,
   keylogWarning: null,
@@ -48,16 +49,22 @@ export const useSecurityStore = create<SecurityState>((set) => ({
     const name = nick || change.userId;
     return {
       identityChanges: { ...state.identityChanges, [change.userId]: change },
-      identityChangeWarning: `${name} doğrulanmış anahtarını değiştirdi — doğrulamayı tazeleyin`,
+      identityChangeWarning: name,
     };
   }),
 
-  isIdentityChanged: (userId) => Boolean(useSecurityStore.getState().identityChanges[userId]),
+  isIdentityChanged: (userId): boolean => Boolean(get().identityChanges[userId]),
   clearIdentityChange: (userId) => set((state) => {
     const next = { ...state.identityChanges };
     delete next[userId];
     return { identityChanges: next, identityChangeWarning: Object.keys(next).length ? state.identityChangeWarning : null };
   }),
+
+  reverifyIdentity: (userId) => {
+    const change = get().identityChanges[userId];
+    if (change) acceptIdentityChange(userId, change.new);
+    get().clearIdentityChange(userId);
+  },
 
   flagDhUpdateRejected: (code) => {
     // konsola da düş: gözlemci, imzalı-geçersiz duyuru yayını fark etsin
@@ -91,3 +98,10 @@ export const useSecurityStore = create<SecurityState>((set) => ({
     }
   },
 }));
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('postacim:identity-reverified', (event) => {
+    const userId = (event as CustomEvent<{ userId?: string }>).detail?.userId;
+    if (userId) useSecurityStore.getState().reverifyIdentity(userId);
+  });
+}

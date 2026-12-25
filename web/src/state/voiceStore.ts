@@ -24,6 +24,8 @@ import { createRnnoiseProcessor } from '../lib/noiseFilter';
 import E2EEWorker from 'livekit-client/e2ee-worker?worker&inline';
 import { serverMsg } from '../lib/serverMsg';
 import { shouldBlockVoiceForTor } from './voiceTor';
+import { useSecurityStore } from './securityStore';
+import { shouldBlockIdentityCall } from '../lib/keyChange';
 
 export interface VoiceParticipant {
   user_id: string;
@@ -1305,6 +1307,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       toast.error(message);
       return;
     }
+    const initialPeerId = useAppStore.getState().dms.find((dm) => dm.id === dmId)?.peer.id;
+    if (initialPeerId && shouldBlockIdentityCall(initialPeerId, new Set(Object.keys(useSecurityStore.getState().identityChanges)))) {
+      const message = t('call.identityChanged');
+      set({ error: message });
+      toast.error(message);
+      return;
+    }
     const cur = get();
     // Aynı DM'de hâlâ canlı bir arama varsa yeni bağlantı kurma:
     //  - 'ended' → karşı taraf ayrılmış, geri arama (aynı odada zil çal)
@@ -1407,6 +1416,13 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     }
     const call = get().callState;
     if (!call || call.phase !== 'incoming') return;
+    const incomingPeerId = useAppStore.getState().dms.find((dm) => dm.id === call.channelId)?.peer.id;
+    if (incomingPeerId && shouldBlockIdentityCall(incomingPeerId, new Set(Object.keys(useSecurityStore.getState().identityChanges)))) {
+      const message = t('call.identityChanged');
+      set({ error: message, callState: null });
+      toast.error(message);
+      return;
+    }
     // Geri arama yolu: karşı taraf 'ended' fazından recallCall ile yeniden
     // zil çaldı ve odamız hâlâ canlı. Yeni connect kurmak yerine aynı
     // odada mikrofonu açıp 'active' ol — reconnect gereksiz kesinti demek.

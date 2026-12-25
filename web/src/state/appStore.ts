@@ -356,13 +356,18 @@ export const useAppStore = create<AppState>((set, get) => {
       for (const community of communities) for (const member of community.members) peerIds.add(member.id);
       const verifiedIds = new Set([...peerIds].filter((id) => isVerified(id)));
       if (verifiedIds.size) {
-        const { entries } = await fetchFullLog();
-        const changes = observeVerifiedIdentityKeys(entries, verifiedIds);
-        const names = new Map<string, string>();
-        for (const dm of dms) names.set(dm.peer.id, dm.peer.nick);
-        for (const gdm of gdms) for (const member of gdm.members) names.set(member.id, member.nick);
-        for (const community of communities) for (const member of community.members) names.set(member.id, member.nick);
-        for (const change of changes) useSecurityStore.getState().flagIdentityChange(change, names.get(change.userId));
+        try {
+          const { entries } = await fetchFullLog();
+          const changes = observeVerifiedIdentityKeys(entries, verifiedIds);
+          const names = new Map<string, string>();
+          for (const dm of dms) names.set(dm.peer.id, dm.peer.nick);
+          for (const gdm of gdms) for (const member of gdm.members) names.set(member.id, member.nick);
+          for (const community of communities) for (const member of community.members) names.set(member.id, member.nick);
+          for (const change of changes) useSecurityStore.getState().flagIdentityChange(change, names.get(change.userId));
+        } catch {
+          // Key-log pipeline already verified bootstrap. A transient full-log fetch
+          // failure must not make bootstrap unavailable; next bootstrap retries.
+        }
       }
     }
     set({

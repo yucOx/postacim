@@ -5,6 +5,7 @@ export default {
     ok: 'ok',
   },
   call: {
+    identityChanged: "Anruf blockiert — der Teilnehmer hat seine verifizierte Identität geändert",
     torPrivacyMode: 'anrufe werden im Tor-Datenschutzmodus nicht unterstützt',
     verifiedSender: 'Teilnehmerprüfung (Ed25519-Attest)',
     fullscreenExit: 'Vollbild verlassen',
@@ -214,6 +215,7 @@ export default {
     logoutTitle: 'abmelden',
     keylogWarning: 'sicherheitswarnung — {message}. vertraue keinem schlüssel auf diesem server, bis das problem behoben ist',
     keylogForkWarning: 'sicherheitswarnung — ein anderer client hat einen anderen schlüsselbuch-stempel gesehen (mögliches view-splitting: der server zeigt möglicherweise verschiedenen nutzern verschiedene bücher). verifiziere durch einen band-externen stempelvergleich',
+    identityChanged: "{name} hat den verifizierten Schlüssel geändert — Verifizierung erneuern",
     dhUpdateWarning: 'sicherheitswarnung — eine DH-identitätsankündigung (dh_update) hat die signaturprüfung nicht bestanden und wurde abgelehnt; absender oder dieser server könnte nachweise fälschen — vertraue keinen schlüsseln, bis das geklärt ist',
     loading: 'lädt…',
     selectCommunity: 'wähle links eine community und einen raum',

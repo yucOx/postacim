@@ -4,6 +4,8 @@ import { api, apiMultipart } from '../api/client';
 import type { ChatMessage } from '../api/types';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
+import { useSecurityStore } from './securityStore';
+import { shouldHoldOfflineMessage } from '../lib/keyChange';
 import { decryptText, encryptText, nextSendIndex, DecryptError, V5_CUTOVER_MS, type MsgScope } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
 import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
@@ -289,6 +291,10 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
   },
 
   send: async (dmId, body, replyTo) => {
+    const peerId = useAppStore.getState().dms.find((dm) => dm.id === dmId)?.peer.id;
+    if (peerId && shouldHoldOfflineMessage(peerId, new Set(Object.keys(useSecurityStore.getState().identityChanges)))) {
+      throw new Error('verified identity changed — verification required');
+    }
     await waitMessageDelay();
     let keyInfo = keyFor(dmId);
     if (!keyInfo) {
@@ -342,6 +348,10 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
   // farklar: gövde = file zarfı (marker'lı), POST = multipart (dm/gdm ucu
   // kindOf ile seçilir). Dosya anahtarı gövdenin içinde gider.
   sendWithFile: async (dmId, file, replyTo) => {
+    const peerId = useAppStore.getState().dms.find((dm) => dm.id === dmId)?.peer.id;
+    if (peerId && shouldHoldOfflineMessage(peerId, new Set(Object.keys(useSecurityStore.getState().identityChanges)))) {
+      throw new Error('verified identity changed — verification required');
+    }
     await waitMessageDelay();
     let keyInfo = keyFor(dmId);
     if (!keyInfo) {

@@ -91,6 +91,9 @@ export function setVerified(userId: string, on: boolean): void {
     // private mode / kota — verification fails closed for sending
     verifiedStorageFailed = true;
   }
+  if (on && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('postacim:identity-reverified', { detail: { userId } }));
+  }
 }
 
 /** interstitial guard'ı: doğrulanmış peer'in anahtarı değişmiş veya henüz

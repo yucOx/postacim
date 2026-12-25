@@ -50,6 +50,10 @@ export function shouldHoldOfflineMessage(peerId: string, changedPeers: ReadonlyS
   return changedPeers.has(peerId);
 }
 
+export function shouldBlockIdentityCall(peerId: string, changedPeers: ReadonlySet<string>): boolean {
+  return changedPeers.has(peerId);
+}
+
 const STORAGE_KEY = 'postacim.identity-key-pins.v1';
 
 function readPins(): Record<string, string> {
@@ -63,17 +67,28 @@ function writePins(pins: Record<string, string>): void {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(pins)); } catch { /* state remains fail-closed in SecurityStore */ }
 }
 
+export function acceptIdentityChange(userId: string, newSignPublicKey: string): void {
+  const pins = readPins();
+  pins[userId] = newSignPublicKey;
+  writePins(pins);
+}
+
 /** Record first verified key. Later boots compare against this saved baseline. */
 export function observeVerifiedIdentityKeys(
   entries: Pick<KeyLogEntry, 'user_id' | 'sign_public_key'>[],
   verifiedUserIds: ReadonlySet<string>,
 ): IdentityChange[] {
   const latest = new Map<string, string>();
-  for (const entry of entries) if (entry.sign_public_key && verifiedUserIds.has(entry.user_id)) latest.set(entry.user_id, entry.sign_public_key);
+  const first = new Map<string, string>();
+  for (const entry of entries) {
+    if (!entry.sign_public_key || !verifiedUserIds.has(entry.user_id)) continue;
+    first.set(entry.user_id, first.get(entry.user_id) ?? entry.sign_public_key);
+    latest.set(entry.user_id, entry.sign_public_key);
+  }
   const pins = readPins();
   const pinnedPeers: Record<string, PinnedPeer> = {};
   for (const [userId, signPublicKey] of latest) {
-    if (pins[userId] === undefined) pins[userId] = signPublicKey;
+    if (pins[userId] === undefined) pins[userId] = first.get(userId) ?? signPublicKey;
     pinnedPeers[userId] = { signPublicKey: pins[userId]!, verified: true };
   }
   writePins(pins);
