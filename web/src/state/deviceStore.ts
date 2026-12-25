@@ -19,14 +19,14 @@ export interface DeviceInfo {
 interface DeviceState {
   devices: DeviceInfo[];
   /** primary cihazda: henüz yanıtlanmamış link isteği. Modal açar. */
-  pendingLink: { device_id: string; device_name: string; ephemeral_pub: string } | null;
+  pendingLink: { device_id: string; device_name: string; ephemeral_pub: string; primary_device_id?: string; requested_device_id?: string } | null;
   /** joinee tarafında: henüz tamamlanmamış linking flow */
   ownLinkInProgress: boolean;
   loadDevices: () => Promise<void>;
   startLink: (name: string) => Promise<string>;
-  approveLink: (linkToken: string, approval: string) => Promise<void>;
+  approveLink: (linkToken: string, approval: string | Record<string, unknown>) => Promise<void>;
   declineLink: () => void;
-  finishLink: (params: { link_token: string; x25519_public_key: string; ed25519_public_key: string }) => Promise<{ device_id: string }>;
+  finishLink: (params: Record<string, unknown>) => Promise<{ device_id: string }>;
   revokeDevice: (deviceId: string) => Promise<void>;
   setPendingLink: (p: DeviceState['pendingLink']) => void;
   clearOwnLink: () => void;
@@ -50,7 +50,7 @@ export const useDeviceStore = create<DeviceState>((set) => ({
     return ''; // caller (linking UI) bunu kullanmaz — kendi flow'u
   },
 
-  approveLink: async (linkToken: string, approval: string) => {
+  approveLink: async (linkToken: string, approval: string | Record<string, unknown>) => {
     await api('/devices/link/approve', { method: 'POST', body: { link_token: linkToken, approval } });
     set({ pendingLink: null });
   },

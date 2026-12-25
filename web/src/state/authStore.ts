@@ -23,6 +23,7 @@ import {
 } from '../crypto/devicekey';
 import { sodium, sodiumReady } from '../crypto/sodium';
 import { serverMsg } from '../lib/serverMsg';
+import { deriveDeviceAuthKeypair, deriveDeviceKek } from '../crypto/deviceTransfer';
 
 // Discard the legacy plaintext cache on upgrade, even if /auth/me is offline.
 try {
@@ -55,7 +56,7 @@ function authedPatch(user: AuthedUser, kek: Uint8Array, am: Uint8Array | null) {
   try {
     const opened = openIdentityBlob(user.key_blob, kek);
     privateKey = opened.privateKey;
-    if (!matchesIdentity(user, privateKey)) throw new Error('identity mismatch');
+    if (!opened.deviceId && !matchesIdentity(user, privateKey)) throw new Error('identity mismatch');
     signPrivateKey = opened.signPrivateKey;
     deviceId = opened.deviceId;
   } catch {
@@ -76,6 +77,16 @@ function authedPatch(user: AuthedUser, kek: Uint8Array, am: Uint8Array | null) {
     kek,
     authMaterial: am,
   };
+}
+
+async function validateLinkedIdentity(user: AuthedUser, deviceId: Uint8Array, privateKey: Uint8Array, signPrivateKey: Uint8Array | null): Promise<void> {
+  if (!signPrivateKey) throw new Error('linked identity signing key missing');
+  const devices = await api<{ devices: { id: string; x25519_public_key: string; ed25519_public_key: string | null }[] }>('/devices');
+  const id = b64(deviceId);
+  const device = devices.devices.find((d) => d.id === id);
+  if (!device || device.x25519_public_key !== b64(sodium.crypto_scalarmult_base(privateKey)) || device.ed25519_public_key !== b64(signPublicKeyFromPrivate(signPrivateKey))) {
+    throw new Error('linked identity mismatch');
+  }
 }
 
 // passkey açılışının ortak kuyruğu — private key cihaz blob'undan gelir.
@@ -123,6 +134,7 @@ interface AuthState {
     turnstileToken?: string,
   ) => Promise<void>;
   login: (nick: string, password: string, turnstileToken?: string) => Promise<void>;
+  loginLinked: (nick: string, userId: string, deviceId: Uint8Array, deviceSecret: Uint8Array) => Promise<void>;
   /** imza anahtarı eksikse üret + /keys/sign ile yayınla (key_blob v2 rewrap
    *  KEK varken yapılır; cihaz kilidi yolu yalnız yayınlar, sk cihaz blob'unda) */
   ensureSignIdentity: () => Promise<void>;
@@ -238,6 +250,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
     set(authedPatch(res.user, kek, authMaterial));
     await get().ensureSignIdentity();
+  },
+
+  loginLinked: async (nick, userId, deviceId, deviceSecret) => {
+    try {
+      await sodiumReady;
+      const deviceIdB64 = b64(deviceId);
+      const challengeRes = await api<{ challenge: string }>(
+        `/auth/device-challenge?nick=${encodeURIComponent(nick)}&device_id=${encodeURIComponent(deviceIdB64)}`,
+      );
+      const auth = deriveDeviceAuthKeypair(deviceSecret, userId, deviceIdB64);
+      const proofMessage = new TextEncoder().encode(['postacim/device-auth/v1', challengeRes.challenge, userId, deviceIdB64].join('\x00'));
+      const proof = b64(sodium.crypto_sign_detached(proofMessage, auth.privateKey));
+      const res = await api<{ user: AuthedUser; device_id: string }>('/auth/login', {
+        method: 'POST',
+        body: { nick, device_id: deviceIdB64, challenge: challengeRes.challenge, device_proof: proof },
+      });
+      if (res.user.id !== userId) throw new Error('linked user mismatch');
+      const kek = deriveDeviceKek(deviceSecret, res.user.id, deviceIdB64);
+      const patch = authedPatch(res.user, kek, null);
+      if (res.device_id !== deviceIdB64 || !patch.deviceId || b64(patch.deviceId) !== deviceIdB64) throw new Error('linked session device mismatch');
+      await validateLinkedIdentity(res.user, patch.deviceId, patch.privateKey, patch.signPrivateKey);
+      set(patch);
+    } catch (error) {
+      await api('/auth/logout', { method: 'POST' }).catch(() => {});
+      set({ status: 'anonymous', user: null, ...lockedKeys });
+      throw error;
+    }
   },
 
   // passkey ile aç (login ekranı butonu). Cihaz blob'u çözülünce iki yol:
@@ -447,9 +486,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const { kek, authMaterial } = get();
     if (kek && get().user?.id === me.user.id) {
       await sodiumReady;
-      set(authedPatch(me.user, kek, authMaterial));
-      await get().ensureSignIdentity();
-      return;
+      try {
+        const next = authedPatch(me.user, kek, authMaterial);
+        set(next);
+        if (next.deviceId) await validateLinkedIdentity(me.user, next.deviceId, next.privateKey, next.signPrivateKey);
+        await get().ensureSignIdentity();
+        return;
+      } catch {
+        get().expireSession();
+        return;
+      }
     }
     // cihaz kilidi: kayıt VARSA passkey promptu çıkar — şifre SORULMAZ.
     // Passkey silinmişse / kullanıcı vazgeçmişse / PRF yoksa null döner
@@ -457,9 +503,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await sodiumReady;
     const u = await unlockWithPasskey();
     if (u && matchesIdentity(me.user, u.privateKey)) {
-      set(deviceAuthedPatch(me.user, u));
-      await get().ensureSignIdentity();
-      return;
+      try {
+        const next = deviceAuthedPatch(me.user, u);
+        set(next);
+        if (next.deviceId) await validateLinkedIdentity(me.user, next.deviceId, next.privateKey, next.signPrivateKey);
+        await get().ensureSignIdentity();
+        return;
+      } catch {
+        get().expireSession();
+        return;
+      }
     }
     set({
       ...lockedKeys,

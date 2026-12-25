@@ -892,6 +892,8 @@ export const useAppStore = create<AppState>((set, get) => {
           device_id: d.device_id,
           device_name: d.device_name,
           ephemeral_pub: d.ephemeral_pub,
+          primary_device_id: (d as { primary_device_id?: string }).primary_device_id,
+          requested_device_id: (d as { requested_device_id?: string; device_id_b64?: string }).requested_device_id ?? (d as { device_id_b64?: string }).device_id_b64,
         });
       } else if (e.type === 'device:link_approved') {
         // Joinee tarafında: approval geldi. finishLink UI tetikler.
@@ -903,12 +905,14 @@ export const useAppStore = create<AppState>((set, get) => {
         // Primary'a joinee'in başarıyla eklendiği bildirimi. Listeyi tazele.
         void get().loadBootstrap();
       } else if (e.type === 'device:revoked') {
-        // Bir cihaz iptal edildi (bu cihaz dahil olabilir — sunucu
-        // oturumu düşürmediği sürece biz yine de listeden düşürürüz).
         const d = e as unknown as { device_id: string };
         useDeviceStore.setState((s) => ({
           devices: s.devices.filter((dev) => dev.id !== d.device_id),
         }));
+        const current = useAuthStore.getState().deviceId;
+        if (current && b64(current) === d.device_id) useAuthStore.getState().expireSession();
+      } else if (e.type === 'device:rekey_required') {
+        toast.info(t('settings.devices.rekeyRequired'));
       }
     });
   },

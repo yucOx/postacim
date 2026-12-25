@@ -48,6 +48,14 @@ import { generateIdentity, generateSignIdentity, sealIdentityBlob } from '../cry
 import { b64, unb64 } from '../crypto/bytes';
 import { shortFingerprint } from '../crypto/fingerprint';
 import { sodium } from '../crypto/sodium';
+import {
+  deriveDeviceAuthKeypair,
+  generateDeviceSecret,
+  openDeviceTransfer,
+  sealDeviceTransfer,
+  sealLinkedIdentityBlob,
+  type DeviceTransferContext,
+} from '../crypto/deviceTransfer';
 
 type Tab = 'account' | 'security' | 'devices' | 'notifications' | 'media' | 'shortcuts';
 
@@ -850,7 +858,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
     pendingLink ? 'approved' : 'idle',
   );
   const [linkToken, setLinkToken] = useState<string | null>(null);
-  const [approved, setApproved] = useState<{ link_token: string; approval: string } | null>(null);
+  const [approved, setApproved] = useState<{ link_token: string; approval: string | Record<string, unknown> } | null>(null);
   const [completed, setCompleted] = useState<string | null>(null);
   // SAS: her iki taraf aynı ephemeral pub'tan aynı 4 emojiyi üretir — iki
   // ekran karşılaştırma deseni (Element çapraz imza doğrulaması gibi).
@@ -904,7 +912,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
           'Content-Type': 'application/json',
           Authorization: `Bearer ${auth.user ? '' : ''}`, // cookie tabanlı
         },
-        body: JSON.stringify({ name: 'new device', ephemeral_pub: b64(eph.publicKey) }),
+        body: JSON.stringify({ name: 'new device', device_id: b64(newDeviceId), ephemeral_pub: b64(eph.publicKey) }),
         credentials: 'same-origin',
       });
       if (!r.ok) throw new Error(`link start: ${r.status}`);
@@ -923,6 +931,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
           device_id: b64(newDeviceId),
           eph_priv: b64(eph.privateKey),
           eph_pub: b64(eph.publicKey),
+          user_id: auth.user?.id,
         }),
       );
       setPhase('waiting');
@@ -936,7 +945,7 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
   useEffect(() => {
     if (phase !== 'waiting') return;
     const handler = (ev: Event): void => {
-      const detail = (ev as CustomEvent<{ link_token: string; approval: string }>).detail;
+      const detail = (ev as CustomEvent<{ link_token: string; approval: string | Record<string, unknown> }>).detail;
       setApproved(detail);
       setPhase('approved');
     };
@@ -954,21 +963,56 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
         const parsed = JSON.parse(stored) as {
           link_token: string;
           x25519_pub: string;
+          x25519_priv: string;
           ed25519_pub: string;
+          ed25519_priv: string;
           eph_pub: string;
+          eph_priv: string;
+          user_id?: string;
         };
         if (parsed.link_token !== approved.link_token) return;
-        const [sigB64, signPubB64] = approved.approval.split('.');
-        if (!sigB64 || !signPubB64 || !sodium.crypto_sign_verify_detached(
-          unb64(sigB64),
-          new TextEncoder().encode(parsed.eph_pub),
-          unb64(signPubB64),
-        )) throw new Error('invalid primary approval');
-        const j = await finishLink({
+        let finishBody: Record<string, unknown> = {
           link_token: approved.link_token,
           x25519_public_key: parsed.x25519_pub,
           ed25519_public_key: parsed.ed25519_pub,
-        });
+        };
+        if (typeof approved.approval === 'string') {
+          const [sigB64, signPubB64] = approved.approval.split('.');
+          if (!sigB64 || !signPubB64 || !sodium.crypto_sign_verify_detached(unb64(sigB64), new TextEncoder().encode(parsed.eph_pub), unb64(signPubB64))) throw new Error('invalid primary approval');
+        } else {
+          const envelope = approved.approval as Record<string, string | number>;
+          const userId = parsed.user_id ?? auth.user?.id;
+          if (!userId || envelope.version !== 1 || typeof envelope.envelope_aad !== 'string') throw new Error('invalid transfer approval');
+          const aad = unb64(envelope.envelope_aad);
+          const prefix = new TextEncoder().encode(userId + approved.link_token + envelope.primary_device_id + envelope.device_id);
+          const primaryPub = aad.slice(prefix.length + 32, prefix.length + 64);
+          const context: DeviceTransferContext = {
+            userId,
+            linkToken: approved.link_token,
+            primaryDeviceId: String(envelope.primary_device_id),
+            deviceId: String(envelope.device_id),
+            joineeEphemeralPublicKey: unb64(parsed.eph_pub),
+            primaryX25519PublicKey: primaryPub,
+            blobVersion: 1,
+          };
+          const secret = openDeviceTransfer(envelope as never, unb64(parsed.eph_priv), context);
+          const blob = sealLinkedIdentityBlob(secret, userId, context.deviceId, unb64(parsed.x25519_priv), unb64(parsed.ed25519_priv));
+          const authKey = deriveDeviceAuthKeypair(secret, userId, context.deviceId);
+          finishBody = {
+            ...finishBody,
+            device_id: context.deviceId,
+            identity_blob: blob,
+            identity_blob_version: 1,
+            device_auth_public_key: b64(authKey.publicKey),
+          };
+          await finishLink(finishBody);
+          await useAuthStore.getState().loginLinked(auth.user?.nick ?? '', userId, unb64(context.deviceId), secret);
+          setCompleted(context.deviceId);
+          setPhase('completed');
+          await loadBootstrap();
+          return;
+        }
+        const j = await finishLink(finishBody);
         setCompleted(j.device_id);
         setPhase('completed');
         await loadBootstrap();
@@ -990,15 +1034,32 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
       if (!mySign) throw new Error('imza anahtarı yok');
       const { sodium } = await import('../crypto/sodium');
       await sodium;
-      // Approval signs the exact ephemeral public value. Server verifies it
-      // with the registered primary signing key before forwarding.
-      const enc = new TextEncoder();
-      const msg = enc.encode(pendingLink.ephemeral_pub);
-      const sig = sodium.crypto_sign_detached(msg, mySign);
       // primary'ın kendi public key'ini de ekleyelim ki joinee DH'yi türetebilsin
       const myPub = auth.publicKey;
       if (!myPub) throw new Error('public key yok');
-      const approval = b64(sig) + '.' + b64(myPub);
+      const requestedDeviceId = pendingLink.requested_device_id;
+      let approval: string | Record<string, unknown>;
+      if (requestedDeviceId && auth.privateKey && auth.user) {
+        const primaryDeviceId = pendingLink.primary_device_id ?? `legacy_${auth.user.id}`;
+        const context: DeviceTransferContext = {
+          userId: auth.user.id,
+          linkToken: pendingLink.device_id,
+          primaryDeviceId,
+          deviceId: requestedDeviceId,
+          joineeEphemeralPublicKey: unb64(pendingLink.ephemeral_pub),
+          primaryX25519PublicKey: myPub,
+          blobVersion: 1,
+        };
+        const envelope = sealDeviceTransfer(generateDeviceSecret(), auth.privateKey, context);
+        const transcript = [
+          'postacim/device-link/v1', pendingLink.device_id, primaryDeviceId, requestedDeviceId,
+          pendingLink.ephemeral_pub, envelope.envelope_nonce, envelope.envelope_ciphertext, envelope.envelope_aad,
+        ].join('\x00');
+        approval = { ...envelope, signature: b64(sodium.crypto_sign_detached(new TextEncoder().encode(transcript), mySign)) };
+      } else {
+        const sig = sodium.crypto_sign_detached(new TextEncoder().encode(pendingLink.ephemeral_pub), mySign);
+        approval = b64(sig) + '.' + b64(myPub);
+      }
       await approveLink(pendingLink.device_id, approval);
       onClose();
     } catch (e) {
