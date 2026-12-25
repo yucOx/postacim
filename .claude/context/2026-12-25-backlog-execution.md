@@ -3,7 +3,7 @@
 ## ANCHOR — kayıt noktaları
 - **codex session (postacim):** `codex exec --sandbox workspace-write resume 01a2aa05-968a-74a3-9447-21d8b351cf2d -` (tüm geçmiş bu oturumda)
 - **postacim-cli:** codex FRESH session her seferinde (cd ~/Desktop/postacim-cli && codex exec -) — geçmiş taşınmaz, görev self-contained verilmeli
-- **Ana repo son push:** `c21f437` (PQ-W1) — 759/759 test
+- **Ana repo son push:** `98b3a5e` (PQ-W2) — 762/762 test
 - **Desktop son push:** `7f29214` (0.12.2, desktop-v0.12.2 tag) — 19 test (updateGuard + hardening)
 - **Tag'ler:** v1.7.0 (web, CI release SUCCESS), desktop-v0.12.1
 - **Codex çalışan görev olabilir mi:** kontrol → Bash: `git log --oneline -2` + `git status --short`
@@ -26,7 +26,7 @@
 | 6 | Fingerprint minimizasyon (M) | ✅ 2b434be (kalanı platform sınırı) | — |
 | 7 | Profil değişim coalesce (L) | SIRADA — Wave 4 | — |
 | 8 | CLI onion endpoint/profile (M) | ✅ KAPANDI — normalizeServer zaten .onion kabul ediyordu; startup log eklendi | — |
-| 10 | PQ ratchet (L/XL) | ✅ araştırma KAPANDI (PCS tablosu: PQ epoch-granüler, Signal per-message PQ henüz üretimde yok); PQ-W1 KAPANDI (c21f437 — scheduler+gate+docs, 759 test); W2 compromise-triggered rekey = tek kalan impl maddesi | — |
+| 10 | PQ ratchet (L/XL) | ✅ araştırma KAPANDI (PCS tablosu: PQ epoch-granüler, Signal per-message PQ henüz üretimde yok); PQ-W1 + W2 KAPANDI (c21f437 + 98b3a5e — compromise-trigger + spam rate-limit, 762 test). Kod-tarafı backlog TÜKENDİ; kalanlar: #14 SPQR (kapı), W3-4+ (kapı), tetikleyiciler | — |
 | 11 | MLS | tetikleyici: openmls-wasm 1.0 | — |
 | 12 | SQLCipher | koşullar: benchmark + restore tatbikatı | — |
 | 13 | Witness ağı | tetikleyici: çok instance talebi | — |
