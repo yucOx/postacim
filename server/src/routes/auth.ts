@@ -25,6 +25,7 @@ interface RegisterBody {
   auth_material: string;
   public_key: string;
   sign_public_key?: string;
+  pq_public_key?: string;
   key_blob: string;
   turnstile_token?: string;
   recovery?: {
@@ -214,6 +215,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!(await verifyTurnstile(req, body.turnstile_token))) {
         return reply.code(400).send({ error: 'insan doğrulaması başarısız' });
       }
+      if (body.pq_public_key !== undefined && (!/^[A-Za-z0-9+/]+={0,2}$/.test(body.pq_public_key) || Buffer.from(body.pq_public_key, 'base64').length !== 1184)) {
+        return reply.code(400).send({ error: 'geçersiz PQ public key' });
+      }
       const rec = body.recovery;
       if (
         rec !== undefined &&
@@ -256,8 +260,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           // v1/v2 blob'lu kullanıcılar için cihaz id 'primary' alias olur
           // (authStore'da deviceId null → primary kabul).
           db.prepare(
-            'INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_key, is_primary, linked_at) VALUES (?, ?, ?, ?, ?, 1, ?)',
-          ).run(id + ':primary', id, body.nick, body.public_key, body.sign_public_key ?? null, Date.now());
+            'INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_key, pq_public_key, is_primary, linked_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)',
+          ).run(id + ':primary', id, body.nick, body.public_key, body.sign_public_key ?? null, body.pq_public_key ?? null, Date.now());
         });
         tx();
         const token = issueSession(id);

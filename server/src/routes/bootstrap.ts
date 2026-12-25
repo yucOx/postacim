@@ -6,7 +6,7 @@ import { blockedIds } from '../lib/social.js';
 import { friendsPayload } from './friends.js';
 import { dmsPayload } from './dms.js';
 import { gdmPayload } from './gdms.js';
-import { deviceList } from './devices.js';
+import { deviceList, pqDeviceListForUsers } from './devices.js';
 
 interface BootstrapCommunity {
   id: string;
@@ -48,6 +48,7 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
     const keyByChannel = new Map(myKeys.map((k) => [k.channel_id, k.wrapped_key]));
 
     const publicKeys: Record<string, string> = {};
+    const pqUserIds = new Set<string>([req.user.id]);
     const result: BootstrapCommunity[] = communities.map((c) => {
       const members = communityMembers(c.id);
       const staff = c.role === 'owner' || c.role === 'admin';
@@ -67,6 +68,7 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
         ...c,
         members: members.map((m) => {
           publicKeys[m.id] = m.public_key;
+          pqUserIds.add(m.id);
           return { id: m.id, nick: m.nick, role: m.role };
         }),
         channels: communityChannels(c.id).map((ch) => ({
@@ -82,6 +84,11 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
       };
     });
 
+    const dms = dmsPayload(req.user.id);
+    const gdms = gdmPayload(req.user.id);
+    for (const dm of dms) pqUserIds.add(dm.peer.id);
+    for (const gdm of gdms) for (const member of gdm.members) pqUserIds.add(member.id);
+
     return {
       communities: result,
       public_keys: publicKeys,
@@ -91,9 +98,11 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
         const u = db.prepare('SELECT nick FROM users WHERE id = ?').get(id) as { nick: string };
         return { id, nick: u.nick };
       }),
-      dms: dmsPayload(req.user.id),
-      gdms: gdmPayload(req.user.id),
+      dms,
+      gdms,
       devices: deviceList(req.user.id),
+      // ML-KEM public keys are per-device and omitted for legacy/PQ-less devices.
+      pq_public_keys: pqDeviceListForUsers([...pqUserIds]),
       // ek saklama süresi (gün; 0 = süresiz) — istemci kalan süre göstergesi
       // ve "süresi doldu" görünümü için okur (kota'lar sırlı değil ama gerek yok)
       attachment_retention_days: config.attachmentRetentionDays,

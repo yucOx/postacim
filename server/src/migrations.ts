@@ -512,4 +512,9 @@ CREATE TABLE account_locks(
   pin_locked_until INTEGER
 );
 `,
+  // v29 — per-device ML-KEM-768 public keys for v5-2 epoch hybrid.
+  // NULL keeps legacy devices on the pre-PQ path.
+  `
+ALTER TABLE users_devices ADD COLUMN pq_public_key TEXT;
+`,
 ];

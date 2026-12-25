@@ -28,14 +28,25 @@ export interface DeviceRow {
   identity_blob_version?: number;
   blob_created_at?: number | null;
   device_auth_public_key?: string | null;
+  pq_public_key?: string | null;
 }
 
 export function deviceList(userId: string): DeviceRow[] {
   return db
     .prepare(
-      'SELECT id, user_id, name, x25519_public_key, ed25519_public_key, is_primary, linked_at, last_seen_at, revoked_at FROM users_devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY is_primary DESC, linked_at',
+      'SELECT id, user_id, name, x25519_public_key, ed25519_public_key, pq_public_key, is_primary, linked_at, last_seen_at, revoked_at FROM users_devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY is_primary DESC, linked_at',
     )
     .all(userId) as DeviceRow[];
+}
+
+export function pqDeviceListForUsers(userIds: string[]): Record<string, { device_id: string; pq_public_key: string }[]> {
+  const out: Record<string, { device_id: string; pq_public_key: string }[]> = {};
+  for (const userId of userIds) {
+    out[userId] = db.prepare(
+      'SELECT id AS device_id, pq_public_key FROM users_devices WHERE user_id = ? AND revoked_at IS NULL AND pq_public_key IS NOT NULL ORDER BY is_primary DESC, linked_at',
+    ).all(userId) as { device_id: string; pq_public_key: string }[];
+  }
+  return out;
 }
 
 /** joinee'in göndereceği device_id → henüz yazılmamışken üretilir (client
@@ -114,6 +125,20 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
     { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
     async (req) => ({ devices: deviceList(req.user.id) }),
   );
+
+  app.post('/devices/me/pq-key', {
+    config: { rateLimit: { max: 5, timeWindow: '1 hour' } },
+    schema: { body: { type: 'object', required: ['pq_public_key'], additionalProperties: false, properties: { pq_public_key: { type: 'string', minLength: 1580, maxLength: 1584 } } } },
+  }, async (req, reply) => {
+    const body = req.body as { pq_public_key: string };
+    if (!validB64Bytes(body.pq_public_key, 1184)) return reply.code(400).send({ error: 'geçersiz PQ public key' });
+    const target = req.sessionDeviceId
+      ? db.prepare('SELECT id FROM users_devices WHERE id = ? AND user_id = ? AND revoked_at IS NULL').get(req.sessionDeviceId, req.user.id) as { id: string } | undefined
+      : requirePrimaryDevice(req.user.id);
+    if (!target) return reply.code(403).send({ error: 'cihaz yetkisi yok' });
+    db.prepare('UPDATE users_devices SET pq_public_key = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL').run(body.pq_public_key, target.id, req.user.id);
+    return reply.code(204).send();
+  });
 
   app.post('/devices/link/qr/start', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
     const primary = requirePrimaryDevice(req.user.id);
@@ -308,13 +333,14 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
             identity_blob: { type: 'string', minLength: 48, maxLength: 4096 },
             identity_blob_version: { type: 'integer', minimum: 1, maximum: 1 },
             device_auth_public_key: { type: 'string', minLength: 44, maxLength: 44 },
+            pq_public_key: { type: 'string', minLength: 1580, maxLength: 1584 },
             qr_invite_token: { type: 'string', minLength: 20, maxLength: 128 },
           },
         },
       },
     },
     async (req, reply) => {
-      const { link_token, name, x25519_public_key, ed25519_public_key, device_id, identity_blob, identity_blob_version, device_auth_public_key, qr_invite_token } = req.body as {
+      const { link_token, name, x25519_public_key, ed25519_public_key, device_id, identity_blob, identity_blob_version, device_auth_public_key, pq_public_key, qr_invite_token } = req.body as {
         link_token?: string;
         name: string;
         x25519_public_key: string;
@@ -323,6 +349,7 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
         identity_blob?: string;
         identity_blob_version?: number;
         device_auth_public_key?: string;
+        pq_public_key?: string;
         qr_invite_token?: string;
       };
       const qrInvite = qr_invite_token ? db.prepare('SELECT * FROM qr_link_invites WHERE token_hash = ?').get(qrTokenHash(qr_invite_token)) as any : undefined;
@@ -347,6 +374,7 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
       if (provisioned && device_auth_public_key === ed25519_public_key) {
         return reply.code(400).send({ error: 'cihaz auth anahtarı identity anahtarından ayrı olmalı' });
       }
+      if (pq_public_key !== undefined && !validB64Bytes(pq_public_key, 1184)) return reply.code(400).send({ error: 'geçersiz PQ public key' });
       const deviceId = crypto.randomUUID();
       const storedDeviceId = pendingDeviceId ?? deviceId;
       if (db.prepare('SELECT 1 FROM users_devices WHERE id = ?').get(storedDeviceId)) {
@@ -358,9 +386,9 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
           if (consumed.changes !== 1) throw new Error('QR daveti zaten tüketildi');
         }
         db.prepare(
-          `INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_key, is_primary, linked_at, identity_blob, identity_blob_version, blob_created_at, device_auth_public_key)
-           VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-        ).run(storedDeviceId, req.user.id, name, x25519_public_key, ed25519_public_key, Date.now(),
+          `INSERT INTO users_devices(id, user_id, name, x25519_public_key, ed25519_public_key, pq_public_key, is_primary, linked_at, identity_blob, identity_blob_version, blob_created_at, device_auth_public_key)
+           VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+        ).run(storedDeviceId, req.user.id, name, x25519_public_key, ed25519_public_key, pq_public_key ?? null, Date.now(),
           provisioned ? identity_blob : null, provisioned ? identity_blob_version : 0,
           provisioned ? Date.now() : null, provisioned ? device_auth_public_key : null);
       });

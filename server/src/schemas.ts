@@ -21,6 +21,7 @@ export const registerSchema = {
     // Ed25519 imza anahtarı (gönderen atfı) — bu özellikten önceki istemciler
     // göndermez; sonradan POST /keys/sign ile yayınlanır
     sign_public_key: { type: 'string', minLength: 44, maxLength: 44 },
+    pq_public_key: { type: 'string', minLength: 1580, maxLength: 1584 },
     key_blob: b64Schema(48, 1024),
     // optional: required only when the server has TURNSTILE_SECRET (enforced in
     // the route — schemas can't express "required iff env")
