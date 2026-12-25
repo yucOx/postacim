@@ -247,6 +247,30 @@ düşer, bant spam'lenmez.
 KAT: `dh-ratchet.vectors.json` → `voice` bloğu (çapa türetimi, DM iki
 taraf, epok/alan ayrımı); `dh-ratchet.test.ts` bağımsız yeniden hesaplar.
 
+## Hardening — 25 Aralık
+
+R-1/R-2 hardening'i v4 mesaj formatını değiştirmeden şu korumaları ekler:
+
+- **Skipped-key cache:** alıcıdaki `SkippedKeyCache` yalnız RAM'de yaşar. Her
+  sender/step için en fazla 100 anahtar tutulur, 24 saat TTL uygulanır ve FIFO
+  ile en eskiler atılır. Pencere dışı step mevcut `DH_STEP_MSGS` sınırıyla
+  reddedilir. Cache veya metadata kalıcı depoya yazılmaz.
+- **`dh_update` binding:** version 1 uzantısı `senderId`, `deviceId` ve
+  monotonic `counter` alanlarını taşır. Bu alanlar kanonik imza verisine dahil
+  edilmiştir. Aynı epoch'te farklı public key fork sayılır ve kırmızı güvenlik
+  bandı üretir. Eski/replayed update `stale` olarak reddedilir.
+- **Per-device TOFU pin:** pin slotu `(kanal, gönderen, cihaz)` üçlüsüdür.
+  Alıcıdaki per-device namespace ile hizalıdır. Aynı gönderenin iki cihazdan
+  yaptığı meşru rotasyon fork değildir.
+- **Metadata integrity:** persisted ratchet/dhstep/pin metadata'sı v2
+  `{v, payload, mac}` zarfında tutulur. MAC anahtarı yalnız RAM'de rastgele
+  üretilir. Bozuk veya eski şema temizlenip yeniden senkronize edilir.
+  Dürüst sınır: depoya yazabilen kararlı saldırgan RAM anahtarını da ele
+  geçirirse bu MAC tek başına saldırganı yakalayamaz.
+- **M/T kararı:** `scripts/bench-ratchet.mjs` out-of-order, overflow ve TTL
+  olaylarını ölçtü. Sonuç M=100 ve T=24h değerlerini değiştirecek gerekçe
+  üretmedi, sabitler korundu.
+
 ## 8. Bilinen sınırlar (dürüst)
 
 - **PCS-formel yok.** MLS/TreeKEM Update akışı olmadan compromise-sonrası

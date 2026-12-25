@@ -233,6 +233,11 @@ kapanıyor.
 > anahtarı cihaz ile sunucu arasında oturum kanıtıdır; sunucu identity blob'unu
 > plaintext olarak açamaz.
 
+> Device login challenge'ı tek instance için in-memory tutulur. Çoklu instance
+> deployment'ta challenge üreten istek ile proof login farklı instance'a
+> düşerse login başarısız olabilir; ölçekleme öncesi Redis veya DB tabanlı ortak
+> challenge deposu gerekir.
+
 **Bilinçli olarak tamamlanmayanlar:** formal MLS/OpenMLS, SQLCipher (opsiyonel —
 host-level şifreleme varsayılan; kabul koşulları: `deploy/disk-encryption.md`),
 ve Tor üzerinden WebRTC medya. Trafik metadata'sı için minimum paket uygulandı

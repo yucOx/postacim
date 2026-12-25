@@ -418,10 +418,8 @@ export async function deviceRoutes(app: FastifyInstance): Promise<void> {
       tx();
       revokeDeviceSessions(req.user.id, id);
       hub.closeUserDevice(req.user.id, id, 'cihaz iptal edildi');
-      // iptal edilen cihazın sonraki oturumları da düşer
-      // (her oturum açılışında /auth/me cihaz doğrular — TODO: devreye
-      // alındığında eklenir; Faz 7 MVP'de mevcut oturum canlı kalır ama
-      // yeni oturum açamaz)
+      // iptal edilen cihazın sonraki oturumları da verifySession içindeki
+      // device-bound kontrolle düşer.
       hub.sendToUser(req.user.id, { type: 'device:revoked', device_id: id });
       hub.sendToUser(req.user.id, { type: 'device:rekey_required', device_id: id });
       return reply.code(204).send();

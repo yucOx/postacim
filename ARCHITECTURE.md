@@ -101,6 +101,12 @@ Presence online/offline duyuruları `hub.ts` içinde kullanıcı başına 60 san
 | POST `/devices/link/approve` | primary: link_token + Ed25519 imzalı approval → WS ile joinee'e `device:link_approved` (sunucu approval'ı yorumlamaz, opak taşır) | evet + primary only | 10/sa |
 | POST `/devices/link/finish` | joinee: link_token + public keys + encrypted `identity_blob` + version + `device_auth_public_key` → users_devices INSERT + linked session | evet | 5/sa |
 | POST `/devices/link/qr/start` · POST `/devices/link/qr/claim` | primary daveti üretir; joinee token/device/ephemeral claim eder | evet | 5/sa · 20/dk |
+
+`/auth/device-challenge` challenge deposu in-memory'dir. Tek instance
+deployment'ta çalışır. Çoklu instance veya load balancer arkasında challenge
+üreten istek ile proof login farklı instance'a düşerse login başarısız olabilir.
+Ölçekleme öncesi challenge state'i Redis ya da DB gibi ortak bir depoya
+taşınmalıdır.
 | GET `/devices/link/qr/pending` · POST `/devices/link/qr/approve` | primary claim listesini alır ve versioned envelope approval imzalar | evet + primary only | 30/dk · 10/sa |
 | GET `/devices/link/qr/status` | joinee approved opak envelope'u polling ile alır | evet | 60/dk |
 | POST `/devices/:id/revoke` | primary: blob null + cihaz/session revoke + canlı WS 4003 + `device:revoked`/`device:rekey_required` | evet + primary only | 10/sa |
