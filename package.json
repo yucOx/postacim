@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench:ratchet": "node scripts/bench-ratchet.mjs",
+    "bench:pq": "node scripts/bench-pq.mjs",
     "integrity": "npm run -w web build && scripts/bundle-hashes.sh"
   },
   "devDependencies": {
