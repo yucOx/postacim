@@ -614,6 +614,8 @@ export default {
     keyChangedBubble: '{nick} hat den Schlüssel gewechselt — Fingerabdruck prüfen',
     keyChangedBubbleVerified: 'Das verifizierte Konto {nick} hat seinen Schlüssel gewechselt — möglicherweise MITM; Schreiben bleibt gesperrt, bis erneut verifiziert wird',
     lockedPlaceholder: 'Schlüssel des verifizierten Kontakts gewechselt — gesperrt, bis der Fingerabdruck erneut verifiziert ist',
+    keyRecovery: 'Nachrichten werden wiederhergestellt…',
+    keyRecoveryFailed: 'Nachrichten konnten nicht wiederhergestellt werden — erneut versuchen',
   },
   addMember: {
     title: 'Mitglied hinzufügen',

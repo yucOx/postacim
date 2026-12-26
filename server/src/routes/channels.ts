@@ -10,10 +10,55 @@ interface RotateBody {
   pq_ciphertexts?: Record<string, string>;
 }
 
+interface RewrapBody {
+  wrapped_keys: { user_id: string; wrapped_key: string }[];
+}
+
 const validWrapped = (w: unknown): w is string =>
   typeof w === 'string' && w.length >= 48 && w.length <= 1024 && /^[A-Za-z0-9+/]+={0,2}$/.test(w);
 
 export async function channelRoutes(app: FastifyInstance): Promise<void> {
+  // DM recovery after a verified identity-key change. Ciphertext remains
+  // unchanged. Only existing sealed rows for current DM epoch are replaced.
+  app.post(
+    '/channels/:id/wrapped-keys',
+    { config: { rateLimit: { max: 10, timeWindow: '1 hour' } } },
+    async (req, reply) => {
+      const { id } = req.params as { id: string };
+      const dm = db.prepare('SELECT user_a, user_b, key_version FROM dm_channels WHERE id = ?').get(id) as
+        | { user_a: string; user_b: string; key_version: number }
+        | undefined;
+      if (!dm) return reply.code(404).send({ error: 'DM bulunamadı' });
+      const members = new Set([dm.user_a, dm.user_b]);
+      if (!members.has(req.user.id)) return reply.code(403).send({ error: 'DM üyesi değilsin' });
+      const body = req.body as RewrapBody;
+      const wrapped = body?.wrapped_keys;
+      if (
+        !Array.isArray(wrapped) ||
+        wrapped.length === 0 ||
+        !wrapped.every((w) => members.has(w?.user_id) && validWrapped(w?.wrapped_key))
+      ) {
+        return reply.code(400).send({ error: 'geçersiz DM sarılı anahtarları' });
+      }
+      const tx = db.transaction(() => {
+        for (const w of wrapped) {
+          const result = db
+            .prepare(
+              'UPDATE dm_keys SET wrapped_key = ? WHERE channel_id = ? AND user_id = ? AND key_version = ?',
+            )
+            .run(w.wrapped_key, id, w.user_id, dm.key_version);
+          if (result.changes !== 1) throw new Error('DM anahtar satırı bulunamadı');
+        }
+      });
+      try {
+        tx();
+      } catch {
+        return reply.code(400).send({ error: 'DM anahtar satırı bulunamadı' });
+      }
+      return reply.code(204).send();
+    },
+  );
+
   app.get('/channels/:id/my-key', async (req, reply) => {
     const { id } = req.params as { id: string };
     const channel = getChannel(id);

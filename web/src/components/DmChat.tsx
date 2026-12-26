@@ -25,6 +25,7 @@ import { ShieldCheck } from 'lucide-react';
 import { ensurePinned, isVerified, setVerified, verifiedKeyChanged } from '../lib/keypins';
 import KeyFingerprintModal from './KeyFingerprintModal';
 import { useT } from '../i18n/I18nProvider';
+import { useSecurityStore } from '../state/securityStore';
 import Avatar from './Avatar';
 import UserCard from './UserCard';
 import MessageContextMenu, { type MenuAnchor } from './MessageContextMenu';
@@ -137,9 +138,11 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
   // bilgi balonu basılır. Durum mesaj akışına YAZILMAZ — her açılışta türetilir.
   const [peerKeyB64, setPeerKeyB64] = useState<string | null>(null);
   const [keyFlagged, setKeyFlagged] = useState(false);
+  const [keyRecovering, setKeyRecovering] = useState(false);
   const [fpOpen, setFpOpen] = useState(false);
   const friends = useAppStore((s) => s.friends);
   const publicKeys = useAppStore((s) => s.publicKeys);
+  const rewrapDmKeyFor = useAppStore((s) => s.rewrapDmKeyFor);
   // @ tamamlama bağlamı: 1:1'de peer, grup DM'de üyeler (kendisi hariç)
   const myId = useAuthStore((s) => s.user?.id);
 
@@ -456,6 +459,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
                 {keyLocked
                   ? t('dm.keyChangedBubbleVerified', { nick: dm.peer.nick })
                   : t('dm.keyChangedBubble', { nick: dm.peer.nick })}
+                {keyRecovering && <span className="ml-1">· {t('dm.keyRecovery')}</span>}
               </span>
             </button>
           </div>
@@ -533,10 +537,20 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
           peerPublicKeyB64={peerKeyB64 ?? undefined}
           verified={isVerified(dm.peer.id)}
           onVerified={() => setVerified(dm.peer.id, true)}
-          onTrust={() => {
-            // yeniden doğrulama: kalıcı işaret + bayrak temizliği → kilit kalkar
-            setVerified(dm.peer.id, true);
-            setKeyFlagged(false);
+          onTrust={async () => {
+            if (!peerKeyB64 || keyRecovering) return;
+            setKeyRecovering(true);
+            try {
+              await rewrapDmKeyFor(dm.id, dm.peer.id, peerKeyB64);
+              useSecurityStore.getState().reverifyIdentity(dm.peer.id);
+              setVerified(dm.peer.id, true);
+              setKeyFlagged(false);
+              setFpOpen(false);
+            } catch {
+              toast.error(t('dm.keyRecoveryFailed'));
+            } finally {
+              setKeyRecovering(false);
+            }
           }}
           onClose={() => setFpOpen(false)}
         />

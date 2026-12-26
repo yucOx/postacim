@@ -614,6 +614,8 @@ export default {
     keyChangedBubble: "{nick} a changé sa clé — vérifiez l'empreinte",
     keyChangedBubbleVerified: "le compte {nick} que vous avez vérifié a changé de clé — risque de MITM ; l'écriture reste bloquée jusqu'à une nouvelle vérification",
     lockedPlaceholder: "la clé du contact vérifié a changé — verrouillé jusqu'à la vérification de l'empreinte",
+    keyRecovery: 'récupération des messages…',
+    keyRecoveryFailed: 'récupération impossible — réessaie',
   },
   addMember: {
     title: 'Ajouter un membre',

@@ -614,6 +614,8 @@ export default {
     keyChangedBubble: '{nick} cambió su clave — verifica la huella',
     keyChangedBubbleVerified: 'la cuenta {nick} que verificaste cambió su clave — podría ser un MITM; no se puede escribir hasta volver a verificar',
     lockedPlaceholder: 'la clave del contacto verificado cambió — bloqueado hasta verificar la huella',
+    keyRecovery: 'recuperando mensajes…',
+    keyRecoveryFailed: 'no se pudieron recuperar los mensajes — inténtalo de nuevo',
   },
   addMember: {
     title: 'Añadir miembro',

@@ -619,6 +619,8 @@ export default {
     keyChangedBubble: '{nick} changed their key — verify the fingerprint',
     keyChangedBubbleVerified: 'the {nick} account you verified changed its key — this could be a MITM; messaging stays blocked until you re-verify',
     lockedPlaceholder: "verified contact's key changed — locked until the fingerprint is re-verified",
+    keyRecovery: 'recovering messages…',
+    keyRecoveryFailed: 'could not recover messages — try again',
   },
   addMember: {
     title: 'Add member',

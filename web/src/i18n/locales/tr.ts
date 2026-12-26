@@ -640,6 +640,8 @@ export default {
     keyChangedBubble: '{nick} anahtarını değiştirdi — parmak izini doğrula',
     keyChangedBubbleVerified: 'doğruladığın {nick} hesabının anahtarı değişti — MITM olabilir, doğrulamadan yazışma sürmez',
     lockedPlaceholder: 'doğrulanmış bağlantının anahtarı değişti — parmak izi doğrulanana dek kilitli',
+    keyRecovery: 'mesajlar kurtarılıyor…',
+    keyRecoveryFailed: 'mesajlar kurtarılamadı — tekrar dene',
   },
   // AddMemberModal (grup DM)
   addMember: {

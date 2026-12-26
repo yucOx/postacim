@@ -82,6 +82,13 @@ export interface GdmInfo {
   last_message_at: number | null;
 }
 
+export function highestKeyEpoch(epochs: Record<number, Uint8Array> | undefined): { version: number; key: Uint8Array } | null {
+  const versions = epochs ? Object.keys(epochs).map(Number).filter(Number.isInteger) : [];
+  const version = Math.max(...versions);
+  const key = Number.isFinite(version) ? epochs?.[version] : undefined;
+  return key ? { version, key } : null;
+}
+
 // channelId -> key_version -> raw channel key; epochs kept so rotated history stays readable
 type KeyEpochs = Record<string, Record<number, Uint8Array>>;
 type PqWindowState = { establishedAt: number; messageCount: number; epochVersion?: number };
@@ -132,6 +139,8 @@ interface AppState {
   currentKey: (channelId: string) => Uint8Array | null;
   ensureChannelKey: (channelId: string) => Promise<Uint8Array>;
   rekeyAffected: (communityId: string, channelIds: string[]) => Promise<void>;
+  rewrapDmKeyFor: (dmId: string, peerId: string, peerNewPublicKeyB64: string) => Promise<void>;
+  rewrapSelfKey: (dmId: string) => Promise<void>;
   recordPqMessage: (channelId: string) => Promise<void>;
   forcePqRekey: (channelId?: string, userId?: string) => Promise<void>;
   createCommunity: (name: string) => Promise<void>;
@@ -340,6 +349,29 @@ export const useAppStore = create<AppState>((set, get) => {
   pendingInvite: null,
   setPendingInvite: (v) => set({ pendingInvite: v }),
 
+  rewrapDmKeyFor: async (dmId, peerId, peerNewPublicKeyB64) => {
+    const dm = get().dms.find((item) => item.id === dmId);
+    if (!dm || dm.peer.id !== peerId) throw new Error(serverMsg('DM bulunamadı'));
+    const current = highestKeyEpoch(get().dmChannelKeys[dmId]);
+    if (!current) throw new Error(serverMsg('DM anahtarı yok'));
+    await api(`/channels/${dmId}/wrapped-keys`, {
+      method: 'POST',
+      body: { wrapped_keys: [{ user_id: peerId, wrapped_key: wrapKeyFor(current.key, peerNewPublicKeyB64) }] },
+    });
+  },
+
+  rewrapSelfKey: async (dmId) => {
+    const dm = get().dms.find((item) => item.id === dmId);
+    const auth = useAuthStore.getState();
+    if (!dm || !auth.user || !auth.publicKey) throw new Error(serverMsg('DM anahtarı yok'));
+    const current = highestKeyEpoch(get().dmChannelKeys[dmId]);
+    if (!current) throw new Error(serverMsg('DM anahtarı yok'));
+    await api(`/channels/${dmId}/wrapped-keys`, {
+      method: 'POST',
+      body: { wrapped_keys: [{ user_id: auth.user.id, wrapped_key: wrapKeyFor(current.key, b64(auth.publicKey)) }] },
+    });
+  },
+
   recordPqMessage: async (channelId) => {
     const now = Date.now();
     const channelVersion = get().communities.flatMap((c) => c.channels).find((c) => c.id === channelId)?.key_version
@@ -393,8 +425,10 @@ export const useAppStore = create<AppState>((set, get) => {
     const { publicKey, privateKey } = useAuthStore.getState();
     if (!publicKey || !privateKey) throw new Error(serverMsg('kimlik yok'));
     const dmKeys: KeyEpochs = { ...get().dmChannelKeys };
+    const recoveredDmIds: string[] = [];
     const dms: DmInfo[] = (data.dms ?? []).map((d) => {
       if (d.my_wrapped_key) {
+        if (!dmKeys[d.id]?.[d.key_version]) recoveredDmIds.push(d.id);
         dmKeys[d.id] = {
           ...(dmKeys[d.id] ?? {}),
           [d.key_version]: unwrapMyKey(d.my_wrapped_key, publicKey, privateKey),
@@ -478,6 +512,7 @@ export const useAppStore = create<AppState>((set, get) => {
       attachmentRetentionDays: data.attachment_retention_days ?? 0,
       pqWindowStates: nextWindows,
     });
+    for (const dmId of recoveredDmIds) void get().rewrapSelfKey(dmId).catch(() => undefined);
     void get().ensurePqKey();
     // keep selection if still valid, otherwise pick first text channel of first
     // community — yalnız kullanıcı DAHA ÖNCE bir kanal seçtiyse: DM-öncelikli
