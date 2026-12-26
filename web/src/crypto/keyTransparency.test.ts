@@ -74,3 +74,36 @@ describe('client key transparency Merkle proofs', () => {
     expect(await verifyCheckpointSignature({ ...checkpoint, root: 'f'.repeat(64) }, b64(pair.publicKey))).toBe(false);
   });
 });
+
+describe('checkpoint zemini — günlük koşumlar arası sağlıklı büyüme', () => {
+  it('checkpoint boyutundan ileri head + geçerli consistency kanıtı → ok (79→80 vakası)', async () => {
+    await sodiumReady;
+    clearKtState();
+    const pair = sodium.crypto_sign_keypair();
+    const signOk = async (cp: MerkleCheckpoint): Promise<boolean> => verifyCheckpointSignature(cp, b64(pair.publicKey));
+    const cpBase: MerkleCheckpoint = { tree_size: 3, root: roots[3]!, timestamp: Date.now(), server: 'https://example.test/keys/log/head', ci_signature: '' };
+    const cp = { ...cpBase, ci_signature: b64(sodium.crypto_sign_detached(new TextEncoder().encode(canonicalCheckpoint(cpBase)), pair.privateKey)) };
+    // TOFU baseline (checkpoint'siz)
+    expect((await verifyHead({ tree_size: 3, root: roots[3]! })).ok).toBe(true);
+    // büyüme 3→5: consistency endpoint stub'ı GEÇERLİ kanıt döner
+    const proof = [
+      'cba8c596120bdb69debbd923d92cba948bde7c7d06a465a1bb7d98d3116038fa',
+      'acaa04663a8547a2f70c60cc18f9378796b13c4f9a08f70d6adae662365b30c6',
+      '28fb81e496897e0ce886f08602392e9239b65c659041e5202163e58ad898f444',
+      '1da033bf8927ed69376d91533748494f7f5e88c20603dede2afc9bfd43d46f17',
+    ];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('/keys/log/proof/consistency')) return new Response(JSON.stringify({ old_size: 3, new_size: 5, old_root: roots[3], new_root: await merkleRoot(leaves), proof }), { status: 200 });
+      return new Response('', { status: 404 });
+    }));
+    const grown = { tree_size: 5, root: await merkleRoot(leaves) };
+    expect((await verifyHead(grown, cp, signOk)).ok).toBe(true);
+    // kök uyuşmayan büyüme → alarm KALIR
+    expect((await verifyHead({ tree_size: 5, root: 'f'.repeat(64) }, cp, signOk)).ok).toBe(false);
+    // GERİ SARMA (head checkpoint'in altında) → alarm
+    expect((await verifyHead({ tree_size: 2, root: roots[2]! }, cp, signOk)).ok).toBe(false);
+    // aynı boy + farklı kök → alarm
+    expect((await verifyHead({ tree_size: 3, root: 'f'.repeat(64) }, cp, signOk)).ok).toBe(false);
+    vi.unstubAllGlobals();
+  });
+});

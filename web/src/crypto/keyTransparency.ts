@@ -139,11 +139,33 @@ export async function fetchCheckpoint(): Promise<MerkleCheckpoint | null> {
 export async function verifyHead(
   head: MerkleHead,
   checkpoint?: MerkleCheckpoint | null,
+  verifySig: (cp: MerkleCheckpoint) => Promise<boolean> | boolean = verifyCheckpointSignature,
 ): Promise<{ ok: true } | { ok: false; warning: string }> {
   if (!Number.isInteger(head.tree_size) || head.tree_size < 0 || !/^[0-9a-f]{64}$/.test(head.root)) return { ok: false, warning: 'anahtar defteri Merkle head biçimi geçersiz' };
   if (checkpoint) {
     const checkpointFresh = Number.isInteger(checkpoint.timestamp) && checkpoint.timestamp <= Date.now() && Date.now() - checkpoint.timestamp <= 7 * 24 * 60 * 60 * 1000;
-    if (!checkpointFresh || !await verifyCheckpointSignature(checkpoint) || checkpoint.tree_size !== head.tree_size || checkpoint.root !== head.root) {
+    if (!checkpointFresh || !await verifySig(checkpoint)) {
+      return { ok: false, warning: 'anahtar defteri imzalı checkpoint ile uyuşmuyor' };
+    }
+    // checkpoint ZEMİN: günlük CI koşumları arasında defter sağlıklı biçimde
+    // büyür — katı eşitlik şart değil (2026-12-27 bulgusu: ilk gerçek
+    // kullanıcı re-login'i log'u 79→80 büyütünce herkese bandı bastı).
+    // geride = geri sarma (alarm), aynı boy + farklı root = fork (alarm),
+    // ileride = checkpoint konumundan head'e Merkle consistency kanıtı;
+    // eski kök checkpoint köküne eşit olmalı.
+    if (checkpoint.tree_size === head.tree_size) {
+      if (checkpoint.root !== head.root) return { ok: false, warning: 'anahtar defteri imzalı checkpoint ile uyuşmuyor' };
+    } else if (checkpoint.tree_size < head.tree_size) {
+      let proof: { old_size: number; new_size: number; old_root: string; new_root: string; proof: string[] };
+      try {
+        proof = await api(`/keys/log/proof/consistency?old=${checkpoint.tree_size}&new=${head.tree_size}`);
+      } catch {
+        return { ok: false, warning: 'anahtar defteri consistency proof alınamadı' };
+      }
+      if (proof.old_size !== checkpoint.tree_size || proof.new_size !== head.tree_size || proof.old_root !== checkpoint.root || proof.new_root !== head.root || !await verifyConsistency(checkpoint.root, head.root, checkpoint.tree_size, head.tree_size, proof.proof)) {
+        return { ok: false, warning: 'anahtar defteri imzalı checkpoint ile uyuşmuyor' };
+      }
+    } else {
       return { ok: false, warning: 'anahtar defteri imzalı checkpoint ile uyuşmuyor' };
     }
   }
