@@ -631,7 +631,7 @@ export default {
     userCardTitle: '{name} — Mitgliedskarte',
     userCardAria: '{name} Mitgliedskarte',
     sealTitle: 'versiegelt und von diesem waggon gesendet',
-    undecryptable: 'dieser umschlag konnte nicht geöffnet werden — der schlüssel für diese epoche ist nicht auf deinem gerät',
+    undecryptable: 'dieser umschlag wurde in einer älteren Schlüsselperiode verschlüsselt und kann nicht geöffnet werden',
     deletedSnippet: ' — gelöschte nachricht',
     replySnippet: ' — {body}',
     reactUndo: 'reaktion rückgängig',

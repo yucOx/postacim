@@ -660,7 +660,7 @@ export default {
     userCardTitle: '{name} — üye kartı',
     userCardAria: '{name} üye kartı',
     sealTitle: 'bu vagondan mühürlenip gönderildi',
-    undecryptable: 'bu zarf açılamadı — anahtar bu epoch için sende değil',
+    undecryptable: 'bu zarf eski bir anahtar döneminde şifrelendi — açılamaz',
     deletedSnippet: ' — silinmiş mesaj',
     replySnippet: ' — {body}',
     reactUndo: 'tepkini geri al',

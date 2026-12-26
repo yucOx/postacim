@@ -631,7 +631,7 @@ export default {
     userCardTitle: '{name} — carte de membre',
     userCardAria: 'carte de membre {name}',
     sealTitle: 'scellé et envoyé depuis ce wagon',
-    undecryptable: 'cette enveloppe n a pas pu être ouverte — la clé pour cette époque n est pas sur ton appareil',
+    undecryptable: 'cette enveloppe a été chiffrée avec une ancienne époque de clés et ne peut pas être ouverte',
     deletedSnippet: ' — message supprimé',
     replySnippet: ' — {body}',
     reactUndo: 'annuler la réaction',

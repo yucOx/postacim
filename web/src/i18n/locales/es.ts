@@ -631,7 +631,7 @@ export default {
     userCardTitle: '{name} — tarjeta de miembro',
     userCardAria: 'tarjeta de miembro {name}',
     sealTitle: 'sellado y enviado desde este vagón',
-    undecryptable: 'este sobre no se pudo abrir — la clave para esta época no está en tu dispositivo',
+    undecryptable: 'este sobre se cifró en una época de claves anterior y no se puede abrir',
     deletedSnippet: ' — mensaje eliminado',
     replySnippet: ' — {body}',
     reactUndo: 'deshacer reacción',

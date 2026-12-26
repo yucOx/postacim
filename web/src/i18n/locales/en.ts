@@ -636,7 +636,7 @@ export default {
     userCardTitle: '{name} — member card',
     userCardAria: '{name} member card',
     sealTitle: 'sealed and sent from this wagon',
-    undecryptable: 'this envelope could not be opened — the key for this epoch is not on your device',
+    undecryptable: 'this envelope was encrypted in an older key epoch and cannot be opened',
     deletedSnippet: ' — deleted message',
     replySnippet: ' — {body}',
     reactUndo: 'undo reaction',
