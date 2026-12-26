@@ -83,6 +83,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
   const showDmHome = useAppStore((s) => s.showDmHome);
   const leaveGdm = useAppStore((s) => s.leaveGdm);
   const messages = useDmChatStore((s) => s.messages[dmId] ?? NO_MESSAGES);
+  const decrypting = useDmChatStore((s) => s.decrypting[dmId] === true);
   const hasMore = useDmChatStore((s) => s.hasMore[dmId] ?? false);
   const loadHistory = useDmChatStore((s) => s.loadHistory);
   const loadOlder = useDmChatStore((s) => s.loadOlder);
@@ -355,6 +356,17 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
         </div>
       )}
       <div data-conversation ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto py-2">
+        {decrypting ? (
+          <div className="flex h-full flex-col items-center justify-center gap-3 px-5 text-center text-sm text-paper-500" role="status" aria-live="polite">
+            <div className="flex w-full max-w-sm flex-col gap-2" aria-hidden>
+              <div className="h-4 w-3/4 animate-pulse rounded bg-night-700/70" />
+              <div className="h-4 w-1/2 animate-pulse rounded bg-night-700/70" />
+              <div className="h-4 w-2/3 animate-pulse rounded bg-night-700/70" />
+            </div>
+            <span>{t('dm.decrypting')}</span>
+          </div>
+        ) : (
+        <>
         {hasMore && (
           <div className="flex justify-center py-2">
             <button
@@ -463,6 +475,8 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
               </span>
             </button>
           </div>
+        )}
+        </>
         )}
       </div>
       {library.panel({

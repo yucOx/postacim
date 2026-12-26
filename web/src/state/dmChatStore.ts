@@ -83,6 +83,7 @@ export interface DmDisplayMessage {
 interface DmChatState {
   messages: Record<string, DmDisplayMessage[]>;
   hasMore: Record<string, boolean>;
+  decrypting: Record<string, boolean>;
   sending: boolean;
   loadHistory: (dmId: string) => Promise<void>;
   loadOlder: (dmId: string) => Promise<void>;
@@ -99,6 +100,23 @@ interface DmChatState {
   /** optimistic own reaction toggle; server errors revert it */
   toggleReaction: (dmId: string, messageId: number, emoji: string, mine: boolean) => Promise<void>;
   wire: () => () => void;
+}
+
+/** Keeps hydration indicator true for entire synchronous ratchet/decrypt pass.
+ *  Yields one frame BEFORE the sync pass so the browser can actually paint the
+ *  skeleton — a purely synchronous pass would block the main thread before any
+ *  paint, leaving the indicator unseen. */
+export async function runDecryptHydration<T>(
+  setDecrypting: (value: boolean) => void,
+  hydrate: () => Promise<T>,
+): Promise<T> {
+  setDecrypting(true);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    return await hydrate();
+  } finally {
+    setDecrypting(false);
+  }
 }
 
 // reply/reactions metadata shared by every display shape
@@ -273,22 +291,28 @@ const markEdited = (list: DmDisplayMessage[], id: number, body: string, editedAt
 export const useDmChatStore = create<DmChatState>((set, get) => ({
   messages: {},
   hasMore: {},
+  decrypting: {},
   sending: false,
 
   loadHistory: async (dmId) => {
-    const res = await api<{ messages: ChatMessage[]; has_more: boolean }>(`${baseOf(dmId)}/${dmId}/messages?limit=50`);
-    // full reload replaces the list — rebuild the replay set so re-served
-    // history is not flagged as injected duplicates
-    replays.reset(dmId);
-    const filtered = res.messages.filter((m) => !(m.client_id && replays.check(dmId, m.client_id)));
-    const display = await mapBatched(filtered, toDisplay);
-    set((s) => ({
-      messages: {
-        ...s.messages,
-        [dmId]: display,
+    await runDecryptHydration(
+      (value) => set((s) => ({ decrypting: { ...s.decrypting, [dmId]: value } })),
+      async () => {
+        const res = await api<{ messages: ChatMessage[]; has_more: boolean }>(`${baseOf(dmId)}/${dmId}/messages?limit=50`);
+        // full reload replaces the list — rebuild the replay set so re-served
+        // history is not flagged as injected duplicates
+        replays.reset(dmId);
+        const filtered = res.messages.filter((m) => !(m.client_id && replays.check(dmId, m.client_id)));
+        const display = await mapBatched(filtered, toDisplay);
+        set((s) => ({
+          messages: {
+            ...s.messages,
+            [dmId]: display,
+          },
+          hasMore: { ...s.hasMore, [dmId]: res.has_more },
+        }));
       },
-      hasMore: { ...s.hasMore, [dmId]: res.has_more },
-    }));
+    );
   },
 
   loadOlder: async (dmId) => {
