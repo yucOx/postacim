@@ -15,7 +15,7 @@ export interface MerkleCheckpoint extends MerkleHead {
 }
 
 const STATE_KEY = 'pgv.keytransparency.state';
-const CHECKPOINT_PUBLIC_KEY_B64 = 'Vavn3jng8tMC3LTcWJlRs0UY/BhW/v7b+aaQ6zieG54=';
+export const CHECKPOINT_PUBLIC_KEY_B64 = '6IlM454rTpNWmELw6GGSjxpsT+/WOhm14xfp8rGfOrE=';
 export const CHECKPOINT_RAW_URL = 'https://raw.githubusercontent.com/yucOx/postacim/checkpoints/keylog-checkpoint.json';
 const enc = new TextEncoder();
 

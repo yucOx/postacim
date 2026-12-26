@@ -39,3 +39,18 @@ checkpoint is therefore written to the unprotected `checkpoints` branch:
   there on change
 - `main` keeps the public-key placeholder and full protection (pull request
   rule, no force pushes, admin bypass only)
+
+
+## Rotasyon kontrol listesi (2026-12-27 güncellemesi)
+
+Keypair rotasyonu ÜÇ kopyayı birlikte döndürür — eksik dönerse istemci
+doğrulaması sessizce kör kalır (25-26 Aralık bulgusu):
+
+1. GitHub secret `CHECKPOINT_SIGNING_KEY` (özel anahtar)
+2. `scripts/checkpoint-public-key.pem` (repo doğrulayıcı)
+3. `web/src/crypto/keyTransparency.ts` içindeki
+   `CHECKPOINT_PUBLIC_KEY_B64` (istemciye gömülü sabit — export'lu;
+   `web/src/crypto/checkpointKey.test.ts` sürüklenmeyi CI'da yakalar)
+
+Ayrıca: kişisel repoda GITHUB_TOKEN main'e bypass alamaz; imzalı
+checkpoint korumasız `checkpoints` branch'ine yazılır (yukarıda).
