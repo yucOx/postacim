@@ -40,10 +40,12 @@ export function classifyKeylogHead(
     return { kind: 'fork' };
   }
   if (myHead.id < remote.id) return { kind: 'sync', remote };
-  // myHead.id > remote.id: biz öndeyiz ama başka istemci geride ve farklı
-  // bir head gözlemliyor — bu da fork kanıtıdır (gözlemci eski head'de
-  // kalmış, sunucu ona farklı defter veriyor olabilir)
-  return { kind: 'fork' };
+  // myHead.id > remote.id: karşı taraf geride — açık kalmış eski sekme,
+  // cache'lenmiş eski bundle, senkron olmamış cihaz. Bu normal sapmadır,
+  // fork kanıti DEĞİL: gerçek view-splitting yalnız aynı id + farklı
+  // hash'tir (yukarıda yakalanıyor). Geri alınmış defter, bizim kendi
+  // verifyHead zincirimizde (consistency proof / epok kontrolü) yakalanır.
+  return { kind: 'silence' };
 }
 
 // --- Periyodik yayın: periyot + JIT tetikleyici ---

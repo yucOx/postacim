@@ -84,10 +84,15 @@ describe('verifyChain', () => {
     expect(r.ok).toBe(true);
   });
 
-  it('aynı id’de farklı head hash → yeniden yazım, reddedilir', async () => {
+  it('aynı id’de farklı head hash → reddedilir ve staleStored işaretlenir (checkpoint-öncesi dönem sinyali)', async () => {
     const chain = await makeChain(3);
     const r = await verifyChain(chain, { id: 2, entry_hash: 'f'.repeat(64) });
     expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.staleStored).toBe(true);
+    // rewind (id ileride) staleStored DEĞİL — checkpoint ile bile hizalanmaz
+    const rew = await verifyChain(chain, { id: 9, entry_hash: '0'.repeat(64) });
+    expect(rew.ok).toBe(false);
+    if (!rew.ok) expect(rew.staleStored).toBeFalsy();
   });
 
   it('bilinen head defterin önündeyse → geri alınmış, reddedilir', async () => {

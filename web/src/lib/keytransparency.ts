@@ -86,7 +86,7 @@ export async function fetchFullLog(): Promise<{ entries: KeyLogEntry[]; head: Ke
 
 export type VerifyResult =
   | { ok: true; head: KeyLogHead | null }
-  | { ok: false; error: string };
+  | { ok: false; error: string; staleStored?: boolean };
 
 /**
  * Zincir doğrulaması: her entry'ın hash'i yeniden hesaplanır, prev_hash
@@ -116,7 +116,11 @@ export async function verifyChain(
     }
     const at = entries.find((e) => e.id === lastKnown.id);
     if (at && at.entry_hash !== lastKnown.entry_hash) {
-      return { ok: false, error: 'anahtar defteri bilinen head ile çelişiyor — yeniden yazılmış olabilir' };
+      // zincir kendi içinde tutarlı (hash'ler + prev_hash doğrulandı); stored
+      // durum checkpoint-öncesi dönemden kalma olabilir. syncKeyLog bunu CI
+      // imzalı checkpoint ile çözer — checkpoint geçerliyse yeniden
+      // hizalanır, değilse uyarı KALIR.
+      return { ok: false, error: 'anahtar defteri bilinen head ile çelişiyor — yeniden yazılmış olabilir', staleStored: true };
     }
   }
   return { ok: true, head };
@@ -228,7 +232,18 @@ export async function syncKeyLog(opts: {
   if (merkleHead.tree_size !== entries.length || await merkleRoot(entries.map((entry) => entry.entry_hash)) !== merkleHead.root) {
     return { ok: false, warning: 'anahtar defteri Merkle root zincirle uyuşmuyor' };
   }
-  const v = await verifyChain(entries, stored);
+  let v = await verifyChain(entries, stored);
+  if (v.ok === false && v.staleStored) {
+    // stored lastKnown güncel zincirle uyuşmuyor; zincir yapıs olarak sağlam.
+    // Bant dışı CI checkpoint'i bu zinciri doğruluyorsa stored durum eski
+    // dönemdendir (checkpoint sisteminin öncesi) → yeniden hizala; uyarıyı
+    // yalnız checkpoint kanıtı yokken bas.
+    const era = await verifyAgainstCheckpoint(entries);
+    if (era && era.ok) {
+      console.info('[kt] stored head checkpoint-öncesi dönemden — imzalı checkpoint ile yeniden hizalandı');
+      v = await verifyChain(entries, null);
+    }
+  }
   if (!v.ok) return { ok: false, warning: v.error };
   // bant dışı checkpoint (repo'ya CI'nin yazdığı defter ucu) — view-splitting
   // kanıtı: kanal yoksa (offline) sessiz atlanır

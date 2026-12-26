@@ -41,10 +41,14 @@ describe('classifyKeylogHead', () => {
     if (r.kind === 'sync') expect(r.remote).toEqual(remote);
   });
 
-  it('biz öndeyiz (remote geride) → fork (gözlemci farklı defterde)', () => {
+  it('biz öndeyiz (remote geride) → silence — açık eski sekme/cache bundle normal sapmadır, fork kanıtı değildir', () => {
     const h = head(7, 'beef');
-    const r = classifyKeylogHead(h, incoming(3, 'd'.repeat(64)));
-    expect(r.kind).toBe('fork');
+    expect(classifyKeylogHead(h, incoming(3, 'd'.repeat(64))).kind).toBe('silence');
+  });
+
+  it('gerideki peer başına farklı hash yayınsa bile silence — fork yalnız aynı id+farklı hash', () => {
+    const h = head(79, 'beef');
+    expect(classifyKeylogHead(h, incoming(72, 'e'.repeat(64))).kind).toBe('silence');
   });
 });
 
