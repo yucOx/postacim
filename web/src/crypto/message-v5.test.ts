@@ -28,6 +28,7 @@ describe('v5 grup ortak MAC', () => {
     vi.useRealTimers();
   });
   it('roundtrip ve sender/device binding', () => {
+    vi.setSystemTime(new Date('2026-12-25T00:00:00Z')); // v5 dönemi: cutover öncesi
     const epoch = randomBytes(32);
     const dh = newDhEphemeral();
     const anchor = dhAnchor('ch', epoch);
@@ -38,6 +39,7 @@ describe('v5 grup ortak MAC', () => {
     expect(out.body).toBe('v5');
     expect(out.device_id).toBe('dev1');
     expect(() => decryptText('v5-ch', 1, epoch, enc.nonce, enc.ciphertext, 'ch', { clientId: 'c', clientSentAt: 1 }, 'u2', { signPublicKey: null, sentAt: V5_CUTOVER_MS }, { myPriv: anchor.privateKey })).toThrow();
+    vi.useRealTimers();
   });
 
   it('tampered MAC input is rejected', () => {
@@ -57,6 +59,7 @@ describe('v5 grup ortak MAC', () => {
   });
 
   it('aynı client binding kriptografik olarak açılır; replay kararı üst ReplayFilter katmanındadır', () => {
+    vi.setSystemTime(new Date('2026-12-25T00:00:00Z')); // v5 dönemi: cutover öncesi
     const epoch = randomBytes(32);
     const dh = newDhEphemeral();
     const anchor = dhAnchor('ch', epoch);
