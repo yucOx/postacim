@@ -235,7 +235,13 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
         kind,
         bind,
         raw.sender_id ?? undefined,
-        { signPublicKey: resolveSignKeys(raw.sender_id ?? '', useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at },
+        // Sealed satırda (sender yok) imza YOKTUR: sigCtx'i {signPublicKey:null,
+        // sentAt} objesiyle geçmek DH branch'in imza-alt-döngüsünde "imza
+        // zorunlu ama anahtar yok" THROW'una düşer ve sealed v6 DM'leri kalıcı
+        // okunamaz yapar (2026-12-27 masaüstü/web bulgusu). İmzasız = undefined.
+        ...(raw.sender_id
+          ? [{ signPublicKey: resolveSignKeys(raw.sender_id, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at }]
+          : [undefined]),
         ...(myPriv ? [{ myPriv }] : []),
         senderCandidates(app),
       );

@@ -18,6 +18,10 @@ describe('sealed v6 + DH ratchet', () => {
       dhPriv: dh.privateKey, dhPub: dh.publicKey, dhStep: 0, stepBase: 0, peerStaticPub: anchor.publicKey,
     }, undefined);
     // server satırı: sender_id NULL (sealed) — istemci senderCandidates ile tarar
+    // store sözleşmesi: sealed satırda (sender yok) sigCtx UNDEFINED geçilir —
+    // {signPublicKey:null, sentAt} objesi geçmek DH branch'in imza-alt-döngüsünde
+    // "imzasız v4 cutover sonrası" THROW'una düşer ve zarf kalıcı okunamaz olur
+    // (2026-12-27 bulgusu; düzeltme dmChatStore çağrı noktasında).
     const opened = decryptText('ch', 1, epoch, enc.nonce, enc.ciphertext, 'ch', { clientId: 'c', clientSentAt: 1 }, undefined, undefined, { myPriv: anchor.privateKey }, ['u-alice', 'u-bob']);
     expect(opened.body).toBe('sealed v6 govde');
   });
