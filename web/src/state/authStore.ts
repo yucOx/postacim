@@ -269,6 +269,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!matchesIdentity(res.user, patch.privateKey)) throw new ApiError(401, 'kimlik anahtarı uyuşmuyor');
     set(patch);
     await get().ensureSignIdentity();
+    window.dispatchEvent(new CustomEvent('postacim:fresh-login', { detail: { userId: res.user.id, nick: res.user.nick } }));
   },
 
   loginLinked: async (nick, userId, deviceId, deviceSecret) => {

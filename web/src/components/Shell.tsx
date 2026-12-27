@@ -7,6 +7,8 @@ import type { TrackReference } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import { Bell, Home, Lock, LogOut, Menu, MessageCircle, Search, Users, X, Settings as SettingsIcon } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
+import { api } from '../api/client';
+import { consumeFirstLogin, revokeReviewSession, type ReviewSession } from './sessionReview';
 import { useAuthStore } from '../state/authStore';
 import { wsConnect, wsDisconnect, onWsStatus, lastCloseInfo, type WsStatus } from '../ws/socket';
 import ServerRail from './ServerRail';
@@ -148,6 +150,7 @@ export default function Shell() {
   const [profileModal, setProfileModal] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
   const [deviceOffer, setDeviceOffer] = useState(false);
+  const [sessionReview, setSessionReview] = useState<{ userId: string; nick: string; sessions: ReviewSession[]; first: boolean } | null>(null);
   const pendingInvite = useAppStore(s => s.pendingInvite);
   const [switching, setSwitching] = useState(false);
   const switchLabel = quickSwitchCopy[useI18nStore((s) => s.locale)].title;
@@ -156,6 +159,18 @@ export default function Shell() {
   const closeNav = () => setDrawer(null);
   const selectCommunity = useAppStore((s) => s.selectCommunity);
   const showDmHome = useAppStore((s) => s.showDmHome);
+  useEffect(() => {
+    const onFreshLogin = (event: Event): void => {
+      const detail = (event as CustomEvent<{ userId: string; nick: string }>).detail;
+      void api<{ sessions: { id: string; label: string; created_at: number; last_active: number; current: boolean }[] }>('/sessions/active').then((result) => {
+        const key = `pgv.session-review:${detail.userId}:seen`;
+        const first = consumeFirstLogin(detail.userId);
+        setSessionReview({ ...detail, sessions: result.sessions, first });
+      }).catch(() => undefined);
+    };
+    window.addEventListener('postacim:fresh-login', onFreshLogin);
+    return () => window.removeEventListener('postacim:fresh-login', onFreshLogin);
+  }, []);
   const openSwitcher = () => {
     setDrawer(null);
     setSwitching(true);
@@ -605,6 +620,7 @@ export default function Shell() {
         </div>
       )}
 
+      {sessionReview && <div className="mx-3 my-2 rounded-xl border border-lamp-500/50 bg-lamp-100/30 px-3 py-2 text-sm"><div className="flex items-start gap-2"><div className="min-w-0 flex-1"><div className="font-semibold text-paper-50">{t('shell.sessionReview0', { nick: sessionReview.nick })}</div><div className="text-xs text-paper-300">{t('shell.sessionReview1', { n: sessionReview.sessions.length })}</div>{sessionReview.first && <div className="mt-1 text-xs text-lamp-300">{t('shell.sessionReview3')}</div>}<div className="mt-2 space-y-1">{sessionReview.sessions.map((session) => <div key={session.id} className="flex items-center gap-2 text-xs"><span className={`min-w-0 flex-1 truncate ${session.current ? 'font-semibold text-lamp-300' : 'text-paper-300'}`}>{session.current ? t('shell.sessionReview2') : `${session.label} · ${new Date(session.created_at).toLocaleString()} · ${new Date(session.last_active).toLocaleString()}`}</span>{!session.current && <button type="button" className="btn-ghost !min-h-7 !px-2 !py-1 !text-[11px]" onClick={() => { void revokeReviewSession(session, (path) => api(path, { method: 'DELETE' }), (id) => setSessionReview((old) => old ? { ...old, sessions: old.sessions.filter((item) => item.id !== id) } : old)); }}>{t('shell.sessionReview5')}</button>}</div>)}</div></div><button type="button" className="btn-ghost !min-h-7 !px-2 !py-1 !text-xs" onClick={() => { setSessionReview(null); setSettingsModal(true); }}>{t('shell.sessionReview4')}</button><button type="button" className="ui-tool" aria-label={t('call.close')} onClick={() => setSessionReview(null)}>×</button></div></div>}
       {user && <WhatsNew key={user.id} account={user.id}
         paused={!!(room || callState || joinedVoiceChannel || pendingInvite || deviceOffer || switching || profileModal || settingsModal || confirmLogout || drawer)} />}
       {switching && <QuickSwitcher onClose={() => setSwitching(false)} />}
