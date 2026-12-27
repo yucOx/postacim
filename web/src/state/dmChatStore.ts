@@ -30,6 +30,7 @@ const loadingOlder = new Set<string>();
 // (çapa öncesi v4 DM satırları her açılışta 20k'lık taramayı yeniden
 // koşturmamalı). Anahtar satır bazlı: içerik değişmez, sonuç değişmez.
 const deadRows = new Set<string>();
+const pendingRaw = new Map<string, ChatMessage>();
 const rowKey = (raw: ChatMessage): string => `${raw.channel_id}:${raw.key_version}:${raw.id}`;
 
 // partiler arası event-loop yield'i — bkz. chatStore'daki aynı yardımcı
@@ -169,6 +170,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
   }
   // tombstone row: the server kept the placeholder and wiped the content
   if (raw.deleted) {
+    pendingRaw.delete(rowKey(raw));
     return {
       id: raw.id,
       channelId: raw.channel_id,
@@ -194,6 +196,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       ? { clientId: raw.client_id, clientSentAt: raw.sent_at_client }
       : undefined;
   if (!key) {
+    pendingRaw.set(rowKey(raw), raw);
     return {
       id: raw.id,
       channelId: raw.channel_id,
@@ -236,6 +239,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
         ...(myPriv ? [{ myPriv }] : []),
         senderCandidates(app),
       );
+    pendingRaw.delete(rowKey(raw));
     const resolvedSender = opened.sender_id ?? raw.sender_id ?? '';
     return {
       id: raw.id,
@@ -253,7 +257,12 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       ...(raw.reply_to ? { replyTo: { id: raw.reply_to, nick: opened.reply_sender_id ? senderNick(app, opened.reply_sender_id) : raw.reply_nick ?? '' } } : {}),
     };
   } catch (err) {
-    if (err instanceof DecryptError && err.permanent) deadRows.add(rowKey(raw));
+    if (err instanceof DecryptError && err.permanent) {
+      deadRows.add(rowKey(raw));
+      pendingRaw.delete(rowKey(raw));
+    } else if (err instanceof DecryptError) {
+      pendingRaw.set(rowKey(raw), raw);
+    }
     return {
       id: raw.id,
       channelId: raw.channel_id,
@@ -268,6 +277,42 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       ...meta,
     };
   }
+}
+
+// Yalnız hâlâ ekranda bekleyen satırları aç; WS bildirimi ve replay filtresi tekrar çalışmaz.
+export function redecryptPending(channelId?: string): void {
+  if (!pendingRaw.size) return;
+  const { messages, decrypting } = useDmChatStore.getState();
+  const { dmChannelKeys } = useAppStore.getState();
+  const indexes = new Map<string, Map<number, number>>();
+  const updates: typeof messages = {};
+  for (const [key, raw] of pendingRaw) {
+    const id = raw.channel_id;
+    if (channelId && id !== channelId) continue;
+    const list = messages[id] ?? [];
+    let positions = indexes.get(id);
+    if (!positions) {
+      positions = new Map(list.map((m, i) => [m.id, i]));
+      indexes.set(id, positions);
+    }
+    const index = positions.get(raw.id);
+    if (index === undefined) {
+      // mapBatched henüz satırı store'a yazmamış olabilir.
+      if (!decrypting[id] && !loadingOlder.has(id)) pendingRaw.delete(key);
+      continue;
+    }
+    const current = list[index]!;
+    if (current.deleted || current.body !== null || current.clientId !== (raw.client_id ?? undefined)) {
+      pendingRaw.delete(key);
+      continue;
+    }
+    if (!dmChannelKeys[id]?.[raw.key_version]) continue;
+    const opened = toDisplay(raw);
+    if (opened.body === null) continue;
+    const next = (updates[id] ??= [...list]);
+    next[index] = { ...opened, reactions: current.reactions };
+  }
+  if (Object.keys(updates).length) useDmChatStore.setState({ messages: { ...messages, ...updates } });
 }
 
 const insertSorted = (list: DmDisplayMessage[], m: DmDisplayMessage): DmDisplayMessage[] => {
@@ -303,6 +348,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
         // history is not flagged as injected duplicates
         replays.reset(dmId);
         const filtered = res.messages.filter((m) => !(m.client_id && replays.check(dmId, m.client_id)));
+        const keys = useAppStore.getState().dmChannelKeys;
         const display = await mapBatched(filtered, toDisplay);
         set((s) => ({
           messages: {
@@ -311,6 +357,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
           },
           hasMore: { ...s.hasMore, [dmId]: res.has_more },
         }));
+        if (keys !== useAppStore.getState().dmChannelKeys) redecryptPending(dmId);
       },
     );
   },
@@ -326,6 +373,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
         `${baseOf(dmId)}/${dmId}/messages?before=${oldest}&limit=50`,
       );
       const filtered = res.messages.filter((m) => !(m.client_id && replays.check(dmId, m.client_id)));
+      const keys = useAppStore.getState().dmChannelKeys;
       const older = await mapBatched(filtered, toDisplay);
       set((s) => ({
         messages: {
@@ -334,6 +382,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
         },
         hasMore: { ...s.hasMore, [dmId]: res.has_more },
       }));
+      if (keys !== useAppStore.getState().dmChannelKeys) redecryptPending(dmId);
     } finally {
       loadingOlder.delete(dmId);
     }

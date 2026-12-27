@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { api } from '../api/client';
 import { invalidateCommunityAvatar } from '../lib/avatar';
 import type { BootstrapCommunity } from '../api/types';
+import { redecryptPending } from './dmChatStore';
 import { useAuthStore } from './authStore';
 import { b64, randomBytes } from '../crypto/bytes';
 import { deriveKeys, newKdfSaltHex } from '../crypto/argon2';
@@ -358,6 +359,7 @@ export const useAppStore = create<AppState>((set, get) => {
       method: 'POST',
       body: { wrapped_keys: [{ user_id: peerId, wrapped_key: wrapKeyFor(current.key, peerNewPublicKeyB64) }] },
     });
+    redecryptPending(dmId);
   },
 
   rewrapSelfKey: async (dmId) => {
@@ -512,6 +514,7 @@ export const useAppStore = create<AppState>((set, get) => {
       attachmentRetentionDays: data.attachment_retention_days ?? 0,
       pqWindowStates: nextWindows,
     });
+    redecryptPending();
     for (const dmId of recoveredDmIds) void get().rewrapSelfKey(dmId).catch(() => undefined);
     void get().ensurePqKey();
     // keep selection if still valid, otherwise pick first text channel of first
