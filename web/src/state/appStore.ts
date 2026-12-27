@@ -6,7 +6,7 @@ import { redecryptPending } from './dmChatStore';
 import { useAuthStore } from './authStore';
 import { b64, randomBytes } from '../crypto/bytes';
 import { deriveKeys, newKdfSaltHex } from '../crypto/argon2';
-import { generateIdentity, unwrapMyKey, wrapKeyFor } from '../crypto/identity';
+import { generateIdentity, unwrapMyKey, wrapKeyFor, type VerifiedPublicKey } from '../crypto/identity';
 import { sealJoinKey } from '../crypto/joinpw';
 import { buildInviteLink } from '../crypto/invite';
 import { onServerEvent } from '../ws/socket';
@@ -99,6 +99,7 @@ interface AppState {
   view: 'community' | 'dm';
   communities: Community[];
   publicKeys: Record<string, string>;
+  verifiedKeyFor: (userId: string, candidate?: string) => Promise<VerifiedPublicKey | null>;
   pqPublicKeys: Record<string, { device_id: string; pq_public_key: string }[]>;
   pqKeyPair: PqKeyPair | null;
   friends: FriendInfo[];
@@ -328,6 +329,16 @@ export const useAppStore = create<AppState>((set, get) => {
   view: 'dm',
   communities: [],
   publicKeys: {},
+  verifiedKeyFor: async (userId, candidate) => {
+    const known = get().publicKeys[userId];
+    if (known) return known;
+    const fallback = candidate ?? get().friends.find((f) => f.id === userId)?.public_key ?? get().gdms.flatMap((g) => g.members).find((m) => m.id === userId)?.public_key;
+    if (!fallback) return null;
+    const result = await verifyBootstrapPublicKeysDetailed({ [userId]: fallback });
+    if (!result.verifiedPublicKeys[userId]) return null;
+    set((state) => ({ publicKeys: { ...state.publicKeys, [userId]: fallback } }));
+    return fallback;
+  },
   pqPublicKeys: {},
   pqKeyPair: null,
   friends: [],
@@ -449,6 +460,11 @@ export const useAppStore = create<AppState>((set, get) => {
       for (const m of g.members) pubKeys[m.id] ??= m.public_key;
       return { ...g, my_wrapped_key: null };
     });
+    for (const friend of data.friends.friends) pubKeys[friend.id] ??= friend.public_key;
+    for (const community of communities) for (const member of community.members) {
+      const candidate = (member as Member & { public_key?: string }).public_key;
+      if (candidate) pubKeys[member.id] ??= candidate;
+    }
     const prevActiveChannel = get().activeChannelId;
     const keyVerification = await verifyBootstrapPublicKeysDetailed(pubKeys);
     const inclusionOk = keyVerification.ok;
@@ -714,10 +730,12 @@ export const useAppStore = create<AppState>((set, get) => {
     );
     const com = get().communities.find((c) => c.id === communityId);
     if (!com) throw new Error(serverMsg('topluluk bulunamadı'));
+    const verifiedTargetKey = await get().verifiedKeyFor(target.id, target.public_key);
+    if (!verifiedTargetKey) throw new Error('üye anahtarı doğrulanamadı');
     const wrapped = [];
     for (const ch of com.channels) {
       const key = await get().ensureChannelKey(ch.id);
-      wrapped.push({ channel_id: ch.id, wrapped_key: wrapKeyFor(key, target.public_key) });
+      wrapped.push({ channel_id: ch.id, wrapped_key: wrapKeyFor(key, verifiedTargetKey) });
     }
     // server turns this into a targeted invite + WS prompt for the target —
     // membership lands only when THEY accept (consent)
@@ -779,6 +797,9 @@ export const useAppStore = create<AppState>((set, get) => {
       target = await api<{ id: string; public_key: string }>(
         `/users/lookup?nick=${encodeURIComponent(opts.targetNick)}`,
       );
+      const verifiedTargetKey = await get().verifiedKeyFor(target.id, target.public_key);
+      if (!verifiedTargetKey) throw new Error('davet anahtarı doğrulanamadı');
+      target.public_key = verifiedTargetKey;
     }
     const eph = opts.targetNick ? null : generateIdentity();
     const wrappedKeys = [];
@@ -894,13 +915,15 @@ export const useAppStore = create<AppState>((set, get) => {
     const { publicKey } = useAuthStore.getState();
     const friend = get().friends.find((f) => f.id === userId);
     if (!publicKey || !friend) throw new Error(serverMsg('arkadaş bulunamadı'));
+    const verifiedFriendKey = await get().verifiedKeyFor(friend.id, friend.public_key);
+    if (!verifiedFriendKey) throw new Error('arkadaş anahtarı doğrulanamadı');
     const key = randomBytes(32);
     const res = await api<{ channel: { id: string; existing: boolean } }>('/dms', {
       method: 'POST',
       body: {
         user_id: userId,
         wrapped_keys: [
-          { user_id: userId, wrapped_key: wrapKeyFor(key, friend.public_key) },
+          { user_id: userId, wrapped_key: wrapKeyFor(key, verifiedFriendKey) },
           { user_id: useAuthStore.getState().user!.id, wrapped_key: wrapKeyFor(key, b64(publicKey)) },
         ],
       },
@@ -919,7 +942,9 @@ export const useAppStore = create<AppState>((set, get) => {
     const friends = get().friends.filter((f) => memberIds.includes(f.id));
     if (!publicKey || !me || friends.length !== memberIds.length) throw new Error(serverMsg('arkadaşlar bulunamadı'));
     const key = randomBytes(32);
-    const wrappedKeys = friends.map((f) => ({ user_id: f.id, wrapped_key: wrapKeyFor(key, f.public_key) }));
+    const verifiedFriends = await Promise.all(friends.map(async (f) => ({ f, key: await get().verifiedKeyFor(f.id, f.public_key) })));
+    if (verifiedFriends.some((x) => !x.key)) throw new Error('arkadaş anahtarı doğrulanamadı');
+    const wrappedKeys = verifiedFriends.map(({ f, key: verifiedKey }) => ({ user_id: f.id, wrapped_key: wrapKeyFor(key, verifiedKey!) }));
     wrappedKeys.push({ user_id: me, wrapped_key: wrapKeyFor(key, b64(publicKey)) });
     const res = await api<{ channel: { id: string } }>('/gdms', {
       method: 'POST',
@@ -940,7 +965,9 @@ export const useAppStore = create<AppState>((set, get) => {
     const newKey = randomBytes(32);
     const nextVersion = gdm.key_version + 1;
     const all = [...gdm.members.map((m) => ({ id: m.id, pub: m.public_key })), { id: friend.id, pub: friend.public_key }];
-    const wrappedKeys = all.map((m) => ({ user_id: m.id, wrapped_key: wrapKeyFor(newKey, m.pub) }));
+    const verifiedAll = await Promise.all(all.map(async (m) => ({ ...m, verified: await get().verifiedKeyFor(m.id, m.pub) })));
+    if (verifiedAll.some((m) => !m.verified)) throw new Error('grup üyesi anahtarı doğrulanamadı');
+    const wrappedKeys = verifiedAll.map((m) => ({ user_id: m.id, wrapped_key: wrapKeyFor(newKey, m.verified!) }));
     await get().ensurePqKey();
     const pqKeys = Object.fromEntries(
       all.flatMap((m) => (get().pqPublicKeys[m.id] ?? []).map((d) => [d.device_id, d.pq_public_key] as const)),
@@ -964,8 +991,10 @@ export const useAppStore = create<AppState>((set, get) => {
     const body: { key_version?: number; wrapped_keys?: { user_id: string; wrapped_key: string }[] } = {};
     if (oldKey && remaining.length > 0) {
       const newKey = randomBytes(32);
+      const verifiedRemaining = await Promise.all(remaining.map(async (m) => ({ m, key: await get().verifiedKeyFor(m.id, m.public_key) })));
+      if (verifiedRemaining.some((x) => !x.key)) throw new Error('grup üyesi anahtarı doğrulanamadı');
       body.key_version = gdm.key_version + 1;
-      body.wrapped_keys = remaining.map((m) => ({ user_id: m.id, wrapped_key: wrapKeyFor(newKey, m.public_key) }));
+      body.wrapped_keys = verifiedRemaining.map(({ m, key: verifiedKey }) => ({ user_id: m.id, wrapped_key: wrapKeyFor(newKey, verifiedKey!) }));
     }
     await api(`/gdms/${gdmId}/leave`, { method: 'POST', body });
     if (get().activeDmId === gdmId) set({ activeDmId: null });
@@ -1083,7 +1112,7 @@ export const useAppStore = create<AppState>((set, get) => {
           // bant temizlenir, eşleşmezse syncKeyLog zaten kendi bandını kurar
           const auth = useAuthStore.getState();
           if (auth.user && auth.publicKey) {
-            void sec.runKeyLogCheck(auth.user.id, auth.publicKey);
+            void sec.runKeyLogCheck(auth.user.id, auth.publicKey, auth.signPublicKey);
           }
         }
       } else if (e.type === 'session:new') {

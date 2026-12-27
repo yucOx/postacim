@@ -2,6 +2,7 @@ import { api } from '../api/client';
 import { concat, fromHex, toHex, unb64 } from './bytes';
 import { openMetadata, sealMetadata } from './metadataIntegrity';
 import { sodium, sodiumReady } from './sodium';
+import { keyLogEntryHash } from './keyLogHash';
 
 export interface MerkleHead {
   tree_size: number;
@@ -37,6 +38,12 @@ export async function merkleRoot(entryHashes: string[]): Promise<string> {
     return nodeHash(await root(items.slice(0, split)), await root(items.slice(split)));
   };
   return toHex(await root(leaves));
+}
+
+/** Recompute checkpoint root from the exact ledger prefix it claims to cover. */
+export async function verifyMerklePrefixConsistency(entryHashes: string[], oldSize: number, oldRoot: string): Promise<boolean> {
+  if (!Number.isInteger(oldSize) || oldSize < 0 || oldSize > entryHashes.length || !/^[0-9a-f]{64}$/.test(oldRoot)) return false;
+  return (await merkleRoot(entryHashes.slice(0, oldSize))) === oldRoot;
 }
 
 async function localInclusionPath(entryHashes: string[], index: number): Promise<string[]> {
@@ -231,7 +238,7 @@ export async function verifyBootstrapPublicKeysDetailed(publicKeys: Record<strin
     }
     const verified = await verifyHead({ tree_size: head.tree_size as number, root: head.root }, await fetchCheckpoint());
     if (!verified.ok) return { ok: false, verifiedPublicKeys: {}, unverifiedUserIds: [], warning: verified.warning };
-    const entries: { id: number; user_id: string; public_key: string; entry_hash: string }[] = [];
+    const entries: { id: number; user_id: string; public_key: string; sign_public_key?: string | null; prev_hash?: string; entry_hash: string }[] = [];
     let after = 0;
     for (;;) {
       const page = await api<{ entries: typeof entries }>(`/keys/log?after=${after}&limit=500`);
@@ -240,12 +247,21 @@ export async function verifyBootstrapPublicKeysDetailed(publicKeys: Record<strin
       after = page.entries[page.entries.length - 1]!.id;
       if (page.entries.length < 500) break;
     }
+    if (entries.length !== head.tree_size || entries.some((entry, index) => entry.id !== index + 1 || typeof entry.prev_hash !== 'string')) {
+      return { ok: false, verifiedPublicKeys: {}, unverifiedUserIds: [], warning: 'anahtar defteri kayıtları eksik veya kopuk' };
+    }
+    for (const entry of entries) {
+      if (await keyLogEntryHash(entry.prev_hash!, entry.user_id, entry.public_key, entry.sign_public_key) !== entry.entry_hash) {
+        return { ok: false, verifiedPublicKeys: {}, unverifiedUserIds: [], warning: 'anahtar defteri kaydının hash\'i doğrulanamıyor' };
+      }
+    }
     const merkleHead: MerkleHead = { tree_size: head.tree_size as number, root: head.root };
     const verifiedPublicKeys: Record<string, string> = {};
     const unverifiedUserIds: string[] = [];
     for (const [userId, publicKey] of Object.entries(publicKeys)) {
-      const entry = [...entries].reverse().find((candidate) => candidate.user_id === userId && candidate.public_key === publicKey);
-      if (!entry) {
+      const userRows = entries.filter((candidate) => candidate.user_id === userId);
+      const entry = userRows[userRows.length - 1];
+      if (!entry || entry.public_key !== publicKey) {
         unverifiedUserIds.push(userId);
         continue;
       }

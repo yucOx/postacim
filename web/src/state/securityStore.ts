@@ -29,7 +29,7 @@ interface SecurityState {
   isIdentityChanged: (userId: string) => boolean;
   clearIdentityChange: (userId: string) => void;
   reverifyIdentity: (userId: string) => void;
-  runKeyLogCheck: (userId: string, publicKey: Uint8Array) => Promise<void>;
+  runKeyLogCheck: (userId: string, publicKey: Uint8Array, signPublicKey?: Uint8Array | null) => Promise<void>;
   flagDhUpdateRejected: (code: 'bad-signature', channelId?: string) => void;
   flagKeylogFork: (code: string) => void;
   flagKeylogWarning: (code: string) => void;
@@ -90,9 +90,9 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
 
   clearKeylogFork: () => set({ keylogForkWarning: null }),
 
-  runKeyLogCheck: async (userId, publicKey) => {
+  runKeyLogCheck: async (userId, publicKey, signPublicKey) => {
     try {
-      const r = await syncKeyLog({ myUserId: userId, myPublicKeyB64: b64(publicKey) });
+      const r = await syncKeyLog({ myUserId: userId, myPublicKeyB64: b64(publicKey), mySignPublicKeyB64: signPublicKey ? b64(signPublicKey) : undefined });
       if (r.ok) {
         set({ keylogHead: r.head, keylogStamp: headFingerprint(r.head), keylogWarning: null, keylogForkWarning: null });
         // JIT tetikleyici: doğrulanmış yeni head var — hemen bir gossip
@@ -103,7 +103,8 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
         requestPqForceRekey();
       }
     } catch {
-      // ağ hatası — uyarı üretme, sonraki boot yine dener
+      set({ keylogWarning: 'checkpoint doğrulanamadı' });
+      requestPqForceRekey();
     }
   },
 }));

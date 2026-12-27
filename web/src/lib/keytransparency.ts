@@ -9,9 +9,10 @@
 // gossip gerektirir — bu bir 'denetim kanalı'dır: zincir bütünlüğü + head
 // parmak izinin bant dışı karşılaştırması + kendi kaydı kontrolü.
 import { api } from '../api/client';
-import { toHex, unb64 } from '../crypto/bytes';
+import { unb64 } from '../crypto/bytes';
 import { ingestSignKeys } from './signkeys';
 import { fetchCheckpoint, merkleRoot, verifyCheckpointSignature, verifyHead } from '../crypto/keyTransparency';
+import { keyLogEntryHash } from '../crypto/keyLogHash';
 
 export interface KeyLogEntry {
   id: number;
@@ -42,12 +43,7 @@ export async function entryHash(
   publicKey: string,
   signPublicKey?: string | null,
 ): Promise<string> {
-  let data = `${prevHash}\x00${userId}\x00${publicKey}`;
-  if (signPublicKey) data += `\x00${signPublicKey}`;
-  const digest = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data)),
-  );
-  return toHex(digest);
+  return keyLogEntryHash(prevHash, userId, publicKey, signPublicKey);
 }
 
 export async function fetchKeyLogPage(
@@ -134,11 +130,12 @@ export function checkOwnEntry(
   entries: KeyLogEntry[],
   userId: string,
   publicKeyB64: string,
+  signPublicKeyB64?: string | null,
 ): OwnEntryStatus {
-  let own: KeyLogEntry | undefined;
-  for (const e of entries) if (e.user_id === userId) own = e;
-  if (!own) return 'missing';
-  return own.public_key === publicKeyB64 ? 'match' : 'mismatch';
+  const own = entries.filter((e) => e.user_id === userId);
+  if (!own.length) return 'missing';
+  if (own.some((e) => e.public_key !== publicKeyB64 || (signPublicKeyB64 !== undefined && e.sign_public_key !== signPublicKeyB64))) return 'mismatch';
+  return 'match';
 }
 
 /** damga — head entry_hash'inin ilk 16 hex'i, 4'lü gruplu (bant dışı karşılaştırma için) */
@@ -162,21 +159,18 @@ export interface CheckpointFile {
   ci_signature?: string;
 }
 
-export type CheckpointResult = { ok: true } | { ok: false; warning: string } | null;
+export type CheckpointResult = { ok: true } | { ok: false; warning: string };
 
 export async function verifyAgainstCheckpoint(entries: KeyLogEntry[]): Promise<CheckpointResult> {
   let cp: CheckpointFile;
   try {
     const r = await fetch(`${CHECKPOINT_URL}?t=${Date.now()}`, { cache: 'no-store' });
-    if (!r.ok) return null;
+    if (!r.ok) return { ok: false, warning: 'checkpoint doğrulanamadı' };
     cp = (await r.json()) as CheckpointFile;
   } catch {
-    return null;
+    return { ok: false, warning: 'checkpoint doğrulanamadı' };
   }
-  if (cp.tree_size !== undefined || cp.root !== undefined || cp.ci_signature !== undefined) {
-    if (!cp.tree_size || !cp.root || !cp.timestamp || !cp.server || !cp.ci_signature || !await verifyCheckpointSignature(cp as Required<Pick<CheckpointFile, 'tree_size' | 'root' | 'timestamp' | 'server' | 'ci_signature'>>) ) return { ok: false, warning: 'imzalı anahtar defteri checkpoint doğrulanamadı' };
-  }
-  if (!cp || !cp.head || typeof cp.count !== 'number' || cp.count <= 0) return null;
+  if (!cp || !cp.head || typeof cp.count !== 'number' || cp.count <= 0 || !Number.isInteger(cp.tree_size) || typeof cp.root !== 'string' || typeof cp.timestamp !== 'number' || typeof cp.server !== 'string' || typeof cp.ci_signature !== 'string' || !await verifyCheckpointSignature(cp as Required<Pick<CheckpointFile, 'tree_size' | 'root' | 'timestamp' | 'server' | 'ci_signature'>>) ) return { ok: false, warning: 'imzalı anahtar defteri checkpoint doğrulanamadı' };
   // istemci checkpoint'ten az satır görüyorsa sunucu satır gizliyor olabilir;
   // (fetchFullLog sona kadar çeker — meşru 'geride kalma' durumu yok)
   if (entries.length < cp.count) {
@@ -224,6 +218,7 @@ export type SyncResult =
 export async function syncKeyLog(opts: {
   myUserId: string;
   myPublicKeyB64: string;
+  mySignPublicKeyB64?: string | null;
 }): Promise<SyncResult> {
   const stored = loadHead();
   const { entries, head: serverHead } = await fetchFullLog();
@@ -247,7 +242,7 @@ export async function syncKeyLog(opts: {
   // bant dışı checkpoint (repo'ya CI'nin yazdığı defter ucu) — view-splitting
   // kanıtı: kanal yoksa (offline) sessiz atlanır
   const cp = await verifyAgainstCheckpoint(entries);
-  if (cp && !cp.ok) return { ok: false, warning: cp.warning };
+  if (!cp.ok) return { ok: false, warning: cp.warning };
   // doğrulanmış zincirdeki imza anahtarları gönderen doğrulamasına beslenir —
   // yalnız zincir bütünlüğü kanıtlanmış kayıtlar güven kaynağıdır
   ingestSignKeys(entries);
@@ -267,7 +262,7 @@ export async function syncKeyLog(opts: {
   // kalan daraltma TypeScript için
   if (!serverHead) return { ok: false, warning: 'anahtar defteri boş görünüyor' };
   saveHead(serverHead);
-  const own = checkOwnEntry(entries, opts.myUserId, opts.myPublicKeyB64);
+  const own = checkOwnEntry(entries, opts.myUserId, opts.myPublicKeyB64, opts.mySignPublicKeyB64);
   if (own === 'mismatch') {
     return { ok: false, warning: 'sunucu kimliğinizi başka bir anahtarla yayınlıyor' };
   }

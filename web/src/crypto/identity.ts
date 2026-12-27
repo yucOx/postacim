@@ -23,6 +23,9 @@ export interface SignIdentity {
   signPrivateKey: Uint8Array;
 }
 
+/** Public key that has passed key-transparency verification. */
+export type VerifiedPublicKey = string;
+
 /** açılmış kimlik blob'u — imza anahtarı yalnız v2+ blob'larda var,
  *  device_id yalnız v3'te (v1/v2 blob'lu hesaplar primary sayılır) */
 export interface OpenedIdentity {
@@ -110,7 +113,7 @@ export function openIdentityBlob(blobB64: string, kek: Uint8Array): OpenedIdenti
 }
 
 /** Channel key sealed to a member's X25519 public key — server cannot open it. */
-export const wrapKeyFor = (key: Uint8Array, peerPublicKeyB64: string): string =>
+export const wrapKeyFor = (key: Uint8Array, peerPublicKeyB64: VerifiedPublicKey): string =>
   b64(sodium.crypto_box_seal(key, unb64(peerPublicKeyB64)));
 
 export const unwrapMyKey = (

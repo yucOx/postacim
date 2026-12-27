@@ -376,10 +376,12 @@ function RequestsTab({ communityId }: { communityId: string }) {
     try {
       const com = useAppStore.getState().communities.find((c) => c.id === communityId);
       if (!com) throw new Error(t('community.communityNotFound'));
+      const verifiedKey = await useAppStore.getState().verifiedKeyFor(r.user_id, r.public_key);
+      if (!verifiedKey) throw new Error('üye anahtarı doğrulanamadı');
       const wrappedKeys = [];
       for (const ch of com.channels) {
         const key = await useAppStore.getState().ensureChannelKey(ch.id);
-        wrappedKeys.push({ channel_id: ch.id, key_version: ch.key_version, wrapped_key: wrapKeyFor(key, r.public_key) });
+        wrappedKeys.push({ channel_id: ch.id, key_version: ch.key_version, wrapped_key: wrapKeyFor(key, verifiedKey) });
       }
       await api(`/communities/${communityId}/join-requests/${r.user_id}/approve`, {
         method: 'POST',

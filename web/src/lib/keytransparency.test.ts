@@ -1,11 +1,13 @@
 // Anahtar defteri zincir doğrulaması — saf fonksiyonlar: geçerli zincir kabul,
 // kopuk prev_hash / yanlış entry_hash / id atlama / head çelişkisi reddedilir.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { merkleRoot, verifyMerklePrefixConsistency } from '../crypto/keyTransparency';
 import {
   GENESIS_HASH,
   checkOwnEntry,
   entryHash,
   headFingerprint,
+  verifyAgainstCheckpoint,
   verifyChain,
   type KeyLogEntry,
 } from './keytransparency';
@@ -45,6 +47,15 @@ async function makeChain(
 }
 
 describe('verifyChain', () => {
+  it('matches server entry_hash byte recipe', async () => {
+    const prev = 'ab'.repeat(32);
+    const expected = await new Promise<string>((resolve) => {
+      crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${prev}\x00alice\x00key\x00sign`)).then((d) => {
+        resolve(Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join(''));
+      });
+    });
+    expect(await entryHash(prev, 'alice', 'key', 'sign')).toBe(expected);
+  });
   it('geçerli zincir kabul edilir, head son kayıttır', async () => {
     const chain = await makeChain(3);
     const r = await verifyChain(chain, null);
@@ -135,8 +146,17 @@ describe('checkOwnEntry', () => {
     const oldKey = keyOf(10);
     const newKey = keyOf(11);
     const chain = await makeChain(3, { userIds: ['me', 'b', 'me'], keys: [oldKey, keyOf(2), newKey] });
-    expect(checkOwnEntry(chain, 'me', newKey)).toBe('match');
+    expect(checkOwnEntry(chain, 'me', newKey)).toBe('mismatch');
     expect(checkOwnEntry(chain, 'me', oldKey)).toBe('mismatch');
+  });
+  it('fake sign row and fake X25519 then restore both mismatch', async () => {
+    const real = keyOf(20);
+    const sign = keyOf(21);
+    const fakeSign = keyOf(22);
+    const appended = await makeChain(2, { userIds: ['me', 'me'], keys: [real, real], signs: [sign, fakeSign] });
+    expect(checkOwnEntry(appended, 'me', real, sign)).toBe('mismatch');
+    const restored = await makeChain(3, { userIds: ['me', 'me', 'me'], keys: [real, keyOf(23), real], signs: [sign, sign, sign] });
+    expect(checkOwnEntry(restored, 'me', real, sign)).toBe('mismatch');
   });
 });
 
@@ -144,5 +164,21 @@ describe('headFingerprint', () => {
   it('entry_hash’in ilk 16 hex’i 4’lü gruplanır', () => {
     const fp = headFingerprint({ id: 7, entry_hash: '0123456789abcdef' + 'f'.repeat(48) });
     expect(fp).toBe('0123 4567 89ab cdef');
+  });
+});
+
+describe('checkpoint failure states', () => {
+  it('network, 404 and unsigned checkpoints all degrade', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    expect((await verifyAgainstCheckpoint([])).ok).toBe(false);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
+    expect((await verifyAgainstCheckpoint([])).ok).toBe(false);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ tree_size: 1, root: '0'.repeat(64), timestamp: Date.now(), server: 'x' }), { status: 200 })));
+    expect((await verifyAgainstCheckpoint([])).ok).toBe(false);
+  });
+  it('prefix root detects tampering', async () => {
+    const chain = await makeChain(3);
+    expect(await verifyMerklePrefixConsistency(chain.map((e) => e.entry_hash), 2, await merkleRoot(chain.slice(0, 2).map((e) => e.entry_hash)))).toBe(true);
+    expect(await verifyMerklePrefixConsistency(chain.map((e) => e.entry_hash).map((h, i) => i === 1 ? 'f'.repeat(64) : h), 2, await merkleRoot(chain.slice(0, 2).map((e) => e.entry_hash)))).toBe(false);
   });
 });

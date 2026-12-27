@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { localInclusionProof, merkleRoot, verifyBootstrapPublicKeysDetailed, verifyInclusion } from './keyTransparency';
+import { entryHash, GENESIS_HASH } from '../lib/keytransparency';
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
 vi.mock('../api/client', () => ({ api: apiMock }));
@@ -16,6 +17,21 @@ beforeEach(() => {
 });
 
 describe('bootstrap key inclusion diagnostics', () => {
+  it('rejects swapped-key hash and a non-latest attacker row', async () => {
+    const first = await entryHash(GENESIS_HASH, 'victim', 'victim-key');
+    const swapped = { id: 1, user_id: 'victim', public_key: 'attacker-key', prev_hash: GENESIS_HASH, entry_hash: first };
+    const second = await entryHash(first, 'victim', 'attacker-key');
+    const restore = await entryHash(second, 'victim', 'victim-key');
+    const rows = [swapped, { id: 2, user_id: 'victim', public_key: 'attacker-key', prev_hash: first, entry_hash: second }, { id: 3, user_id: 'victim', public_key: 'victim-key', prev_hash: second, entry_hash: restore }];
+    const root = await merkleRoot(rows.map((r) => r.entry_hash));
+    apiMock.mockImplementation(async (url: string) => {
+      if (url === '/keys/log/head') return { tree_size: 3, root };
+      if (url.startsWith('/keys/log?')) return { entries: rows };
+      throw new Error(`unexpected ${url}`);
+    });
+    expect((await verifyBootstrapPublicKeysDetailed({ victim: 'victim-key' })).ok).toBe(false);
+    expect((await verifyBootstrapPublicKeysDetailed({ victim: 'attacker-key' })).ok).toBe(false);
+  });
   it('builds local audit paths identical to server roots without proof requests', async () => {
     const leaves = Array.from({ length: 5 }, (_, i) => i.toString(16).padStart(2, '0').repeat(32));
     const root = await merkleRoot(leaves);
@@ -26,9 +42,16 @@ describe('bootstrap key inclusion diagnostics', () => {
   });
 
   it('verifies 40 bootstrap keys locally and never calls inclusion endpoint', async () => {
-    const leaves = Array.from({ length: 40 }, (_, i) => i.toString(16).padStart(2, '0').repeat(32));
+    const entries: { id: number; user_id: string; public_key: string; prev_hash: string; entry_hash: string }[] = [];
+    let prev_hash = GENESIS_HASH;
+    for (let i = 0; i < 40; i++) {
+      const public_key = `k${i}`;
+      const entry_hash = await entryHash(prev_hash, `u${i}`, public_key);
+      entries.push({ id: i + 1, user_id: `u${i}`, public_key, prev_hash, entry_hash });
+      prev_hash = entry_hash;
+    }
+    const leaves = entries.map((e) => e.entry_hash);
     const root = await merkleRoot(leaves);
-    const entries = leaves.map((entry_hash, i) => ({ id: i + 1, user_id: `u${i}`, public_key: `k${i}`, entry_hash }));
     apiMock.mockImplementation(async (url: string) => {
       if (url === '/keys/log/head') return { tree_size: 40, root };
       if (url.startsWith('/keys/log?')) return { entries: url.includes('after=0') ? entries : [] };
@@ -40,11 +63,11 @@ describe('bootstrap key inclusion diagnostics', () => {
     expect(apiMock.mock.calls.some(([url]) => String(url).includes('/proof/inclusion'))).toBe(false);
   });
   it('keeps valid key and reports only legacy/unverifiable user', async () => {
-    const leaf = '01'.repeat(32);
+    const leaf = await entryHash(GENESIS_HASH, 'fresh', 'fresh-key');
     const root = await merkleRoot([leaf]);
     apiMock.mockImplementation(async (url: string) => {
       if (url === '/keys/log/head') return { tree_size: 1, root };
-      if (url.startsWith('/keys/log?')) return { entries: [{ id: 1, user_id: 'fresh', public_key: 'fresh-key', entry_hash: leaf }] };
+      if (url.startsWith('/keys/log?')) return { entries: [{ id: 1, user_id: 'fresh', public_key: 'fresh-key', prev_hash: GENESIS_HASH, entry_hash: leaf }] };
       if (url.startsWith('/keys/log/proof/inclusion')) return { index: 0, tree_size: 1, leaf, root, proof: [] };
       throw new Error(`unexpected ${url}`);
     });
@@ -55,13 +78,15 @@ describe('bootstrap key inclusion diagnostics', () => {
   });
 
   it('marks only bootstrap key with corrupted or absent entry as unverified', async () => {
-    const leaves = ['01'.repeat(32), '02'.repeat(32)];
+    const first = await entryHash(GENESIS_HASH, 'good', 'good-key');
+    const second = await entryHash(first, 'bad', 'different-key');
+    const leaves = [first, second];
     const root = await merkleRoot(leaves);
     apiMock.mockImplementation(async (url: string) => {
       if (url === '/keys/log/head') return { tree_size: 2, root };
       if (url.startsWith('/keys/log?')) return { entries: [
-        { id: 1, user_id: 'good', public_key: 'good-key', entry_hash: leaves[0] },
-        { id: 2, user_id: 'bad', public_key: 'different-key', entry_hash: leaves[1] },
+        { id: 1, user_id: 'good', public_key: 'good-key', prev_hash: GENESIS_HASH, entry_hash: leaves[0] },
+        { id: 2, user_id: 'bad', public_key: 'different-key', prev_hash: leaves[0], entry_hash: leaves[1] },
       ] };
       throw new Error(`unexpected proof request ${url}`);
     });

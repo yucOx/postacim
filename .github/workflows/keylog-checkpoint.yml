@@ -50,6 +50,23 @@ jobs:
           OLD_HASH=$(jq -r '.head.entry_hash // empty' /tmp/cp-remote.json 2>/dev/null || echo '')
           OLD_COUNT=$(jq -r '.tree_size // .count // 0' /tmp/cp-remote.json 2>/dev/null || echo 0)
           OLD_ROOT=$(jq -r '.root // empty' /tmp/cp-remote.json 2>/dev/null || echo '')
+          if [ "$OLD_COUNT" -gt 0 ] && [ "$OLD_COUNT" -le "$NEW_COUNT" ] && [ -n "$OLD_ROOT" ]; then
+            : > /tmp/keylog-entries.jsonl
+            AFTER=0
+            while [ "$AFTER" -lt "$OLD_COUNT" ]; do
+              PAGE=$(curl -fsS --max-time 20 "https://postacim.dev/api/keys/log?after=$AFTER&limit=500") || { echo "eski checkpoint için defter alınamadı"; exit 1; }
+              COUNT=$(printf '%s' "$PAGE" | jq '.entries | length')
+              [ "$COUNT" -gt 0 ] || { echo "eski checkpoint prefix eksik"; exit 1; }
+              printf '%s' "$PAGE" | jq -c '.entries[]' >> /tmp/keylog-entries.jsonl
+              AFTER=$(printf '%s' "$PAGE" | jq -r '.entries[-1].id')
+            done
+            PREFIX_COUNT=$(head -n "$OLD_COUNT" /tmp/keylog-entries.jsonl | wc -l)
+            [ "$PREFIX_COUNT" -eq "$OLD_COUNT" ] || { echo "eski checkpoint prefix eksik"; exit 1; }
+            RECOMPUTED_OLD_ROOT=$(node -e "const fs=require('fs'),c=require('crypto');const a=fs.readFileSync('/tmp/keylog-entries.jsonl','utf8').trim().split(/\\n/).slice(0,$OLD_COUNT).map(JSON.parse).map(x=>Buffer.from(x.entry_hash,'hex'));const h=(p,x)=>c.createHash('sha256').update(Buffer.concat([Buffer.from([p]),x])).digest();const r=x=>x.length===1?x[0]:h(1,Buffer.concat([r(x.slice(0,2**Math.floor(Math.log2(x.length-1)))),r(x.slice(2**Math.floor(Math.log2(x.length-1))))]));process.stdout.write(r(a.map(x=>h(0,x))).toString('hex'))")
+            [ "$RECOMPUTED_OLD_ROOT" = "$OLD_ROOT" ] || { echo "eski checkpoint kökü canlı defter prefix'iyle uyuşmuyor"; exit 1; }
+          elif [ "$OLD_COUNT" -gt "$NEW_COUNT" ]; then
+            echo "canlı defter eski checkpoint'ten kısa"; exit 1
+          fi
           if [ "$NEW_HASH" != "$OLD_HASH" ] || [ "$NEW_COUNT" != "$OLD_COUNT" ] || [ "$NEW_ROOT" != "$OLD_ROOT" ]; then
             if [ -z "${CHECKPOINT_SIGNING_KEY:-}" ]; then
               echo "CHECKPOINT_SIGNING_KEY eksik — imzasız checkpoint yazılmadı"
