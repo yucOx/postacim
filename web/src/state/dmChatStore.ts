@@ -249,6 +249,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
           : [undefined]),
         ...(myPriv ? [{ myPriv }] : []),
         senderCandidates(app),
+        (candidateId: string) => resolveSignKeys(candidateId, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey),
       );
       console.info('[dm-dec] CALL OK ch=' + raw.channel_id.slice(0, 10));
     } catch (e) {

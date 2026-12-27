@@ -338,6 +338,7 @@ export function decryptText(
   // v4 okuma yolu: alıcının kimlik private'ı — verilmezse v4 denenmez
   dhCtx?: DhDecryptContext,
   senderCandidates?: string[],
+  candidateSignKeys?: (candidateId: string) => Uint8Array[] | null,
 ): PlainMessage {
   const nonce = unb64(nonceB64);
   const ct = unb64(ciphertextB64);
@@ -482,8 +483,16 @@ export function decryptText(
             const pt = tryOpen(msgKey, aadStr, body);
             if (!pt) continue;
             if (sig) {
-              if (sigCtx && sigCtx.sentAt >= V5_CUTOVER_MS) throw new DecryptError();
-              const candidates = sigCtx?.signPublicKey;
+              // bilinen gönderen + v4 çerçeve + V5 dönemi damgası = geçersiz
+              // (v5 cutover politikası — sealed aday yolu için uygulanmaz:
+              //  masaüstü DM transport'u meşru olarak v4-framed imzalıdır)
+              if (senderId && sigCtx && sigCtx.sentAt >= V5_CUTOVER_MS) throw new DecryptError();
+              // sealed (senderId yok): imza anahtarı ADAYIN sign pub'ı — DI callback
+              const candidates = senderId
+                ? sigCtx?.signPublicKey
+                : candidateSignKeys
+                  ? candidateSignKeys(cand)
+                  : null;
               if (!candidates || candidates.length === 0) throw new DecryptError();
               const signed = cat(ct.slice(0, DH_HEADER_LEN), body, enc.encode(aadStr));
               const ok = candidates.some((pk) => {
@@ -494,7 +503,7 @@ export function decryptText(
                 }
               });
               if (!ok) throw new DecryptError();
-            } else if (sigCtx && sigCtx.sentAt >= SIGN_CUTOVER_MS) {
+            } else if (senderId && sigCtx && sigCtx.sentAt >= SIGN_CUTOVER_MS) {
               throw new DecryptError(); // imzasız v4 — cutover sonrası kabul edilmez
             }
             // Preserve keys for earlier out-of-order messages in RAM only.
@@ -503,7 +512,11 @@ export function decryptText(
                 skippedKeyCache.put(cand, stepId, skipped, dhMsgKey(stepRoot, skipped));
               }
             }
-            return parseBody(pt, idx);
+            const parsedSealed = parseBody(pt, idx);
+            // sealed v4: gönderen payload'da YOK — imzayı doğrulayan aday GERÇEK
+            // gönderendir; çözülen kimliği döndür (2026-12-27 masaüstü bulgusu)
+            if (!senderId && cand) parsedSealed.sender_id = cand;
+            return parsedSealed;
           }
         }
       }
