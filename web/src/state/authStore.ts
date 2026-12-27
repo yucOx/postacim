@@ -46,7 +46,7 @@ const lockedKeys = {
   authMaterial: null,
 };
 
-function matchesIdentity(user: AuthedUser, privateKey: Uint8Array): boolean {
+export function matchesIdentity(user: AuthedUser, privateKey: Uint8Array): boolean {
   return b64(sodium.crypto_scalarmult_base(privateKey)) === user.public_key;
 }
 
@@ -60,7 +60,8 @@ function authedPatch(user: AuthedUser, kek: Uint8Array, am: Uint8Array | null) {
   try {
     const opened = openIdentityBlob(user.key_blob, kek);
     privateKey = opened.privateKey;
-    if (!opened.deviceId && !matchesIdentity(user, privateKey)) throw new Error('identity mismatch');
+    // Linked-device blobs may intentionally use per-device X25519 keys. Primary
+    // password login and re-authentication apply account matching below.
     signPrivateKey = opened.signPrivateKey;
     deviceId = opened.deviceId;
   } catch {
@@ -256,7 +257,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
       },
     });
-    set(authedPatch(res.user, kek, authMaterial));
+    const patch = authedPatch(res.user, kek, authMaterial);
+    // Password login is primary-account recovery. A device-bound blob must
+    // still contain the account identity used to seal DM keys. Linked-device
+    // login has its separate loginLinked path and is not changed here.
+    if (!matchesIdentity(res.user, patch.privateKey)) throw new ApiError(401, 'kimlik anahtarı uyuşmuyor');
+    set(patch);
     await get().ensureSignIdentity();
   },
 
@@ -354,7 +360,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     );
     const { kek, authMaterial } = await deriveKeys(password, params.kdf_salt);
     const me = await api<{ user: AuthedUser }>('/auth/me');
-    set(authedPatch(me.user, kek, authMaterial));
+    const patch = authedPatch(me.user, kek, authMaterial);
+    if (!matchesIdentity(me.user, patch.privateKey)) throw new ApiError(401, 'kimlik anahtarı uyuşmuyor');
+    set(patch);
     await get().ensureSignIdentity();
   },
 
