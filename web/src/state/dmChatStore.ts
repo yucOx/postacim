@@ -52,8 +52,9 @@ function keyFor(channelId: string): { version: number; key: Uint8Array } | null 
   const info =
     app.dms.find((d) => d.id === channelId) ??
     app.gdms.find((g) => g.id === channelId);
-  if (!info) return null;
+  if (!info) { console.info('[dm-send] NO INFO', channelId.slice(0, 10)); return null; }
   const key = app.dmChannelKeys[channelId]?.[info.key_version];
+  if (!key) console.info('[dm-send] NO KEY', channelId.slice(0, 10), 'kv=' + info.key_version, 'epochs=' + Object.keys(app.dmChannelKeys[channelId] || {}).join(','));
   return key ? { version: info.key_version, key } : null;
 }
 
@@ -154,6 +155,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
   const edited = { editedAt: raw.edited_at ?? undefined };
   // önbellekte kalıcı-failure olarak bilinen satır: taramayı hiç başlatma
   if (deadRows.has(rowKey(raw))) {
+    console.info('[dm-dec] DEADROW', raw.channel_id.slice(0, 10), 'kv=' + raw.key_version);
     return {
       id: raw.id,
       channelId: raw.channel_id,
