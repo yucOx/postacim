@@ -273,6 +273,11 @@ export default function MessageRow({ libraryActions, m, prev, replyBody, onToggl
             >
               {m.nick}
             </button>
+            {m.senderUnverified && (
+              <span className="text-[10px] text-paper-500" title={t('message.senderUnverified')}>
+                {t('message.senderUnverified')}
+              </span>
+            )}
             {/* client clock wins: the server-forged sent_at stays cosmetic-only */}
             <span className="shrink-0 font-mono text-[11px] text-paper-500">{formatTime(m.clientSentAt ?? m.sentAt)}</span>
             {m.editedAt != null && (

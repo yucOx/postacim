@@ -384,6 +384,9 @@ function PasskeyBlock(): React.ReactNode {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [active, setActive] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [pin, setPin] = useState('');
+  const [pinConfigured, setPinConfigured] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -692,6 +695,8 @@ function BlockedBlock(): React.ReactNode {
 function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
   const { t } = useT();
   const setupRecovery = useAuthStore((s) => s.setupRecovery);
+  const reauthenticate = useAuthStore((s) => s.reauthenticate);
+  const getAccountLockStatus = useAuthStore((s) => s.getAccountLockStatus);
   const [phase, setPhase] = useState<'show' | 'quiz' | 'done'>('show');
   const [words, setWords] = useState<string[] | null>(null);
   useEffect(() => {
@@ -701,6 +706,10 @@ function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [pin, setPin] = useState('');
+  const [pinConfigured, setPinConfigured] = useState(false);
+  useEffect(() => { void getAccountLockStatus().then((s) => setPinConfigured(s.configured)).catch(() => setPinConfigured(false)); }, [getAccountLockStatus]);
   const quizOk =
     !!words && quiz.every((i) => (answers[i] ?? '').trim().toLowerCase() === words[i]?.toLowerCase());
 
@@ -723,7 +732,9 @@ function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
     setBusy(true);
     setError(null);
     try {
-      await setupRecovery(words);
+      if (!currentPassword) throw new Error(t('recovery.currentPasswordRequired'));
+      await reauthenticate(currentPassword);
+      await setupRecovery(words, pinConfigured ? pin : undefined);
       setPhase('done');
     } catch (err) {
       setError(err instanceof Error ? err.message : t('recovery.fail'));
@@ -778,7 +789,17 @@ function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
               />
             </label>
           ))}
-          <button onClick={() => void finish()} disabled={!quizOk || busy} className="btn-lamp">
+          <label className="flex flex-col gap-1 text-sm">
+            <span>{t('recovery.currentPassword')}</span>
+            <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="input" autoComplete="current-password" />
+          </label>
+          {pinConfigured && (
+            <label className="flex flex-col gap-1 text-sm">
+              <span>{t('recovery.pin')}</span>
+              <input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} className="input" />
+            </label>
+          )}
+          <button onClick={() => void finish()} disabled={!quizOk || !currentPassword || (pinConfigured && !pin) || busy} className="btn-lamp">
             {busy ? t('recovery.saving') : t('recovery.save')}
           </button>
           <button onClick={() => setPhase('show')} className="text-xs text-paper-500 transition-colors hover:text-paper-300">

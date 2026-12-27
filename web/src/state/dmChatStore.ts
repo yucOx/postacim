@@ -6,7 +6,7 @@ import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
 import { useSecurityStore } from './securityStore';
 import { shouldHoldOfflineMessage } from '../lib/keyChange';
-import { decryptText, encryptText, nextSendIndex, DecryptError, V5_CUTOVER_MS, V5_V6_CUTOVER_MS, type MsgScope } from '../crypto/message';
+import { decryptText, encryptText, nextSendIndex, DecryptError, type MsgScope } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
 import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
 import { dhParamsFor, dmAnchorIds } from './dhstep';
@@ -79,6 +79,7 @@ export interface DmDisplayMessage {
   /** grouped reaction chips as served by history / kept live by reaction:update */
   reactions: Reaction[];
   sealedSender?: boolean;
+  senderUnverified?: boolean;
 }
 
 interface DmChatState {
@@ -258,6 +259,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       clientSentAt: raw.sent_at_client ?? undefined,
       body: opened.body,
       sealedSender: opened.sender_id != null,
+      senderUnverified: opened.sender_unverified,
       ...expiry,
       ...edited,
       ...meta,
@@ -430,7 +432,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
       index,
-    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId } : undefined);
+    }, { signPrivateKey }, dh, { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId });
     set({ sending: true });
     try {
       await api(`${baseOf(dmId)}/${dmId}/messages`, {
@@ -440,7 +442,6 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
           ...enc,
           client_id: clientId,
           sent_at_client: clientSentAt,
-          sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
           capability,
           // kaybolan mesajlar: seçili TTL varsa expires_at body'ye eklenir
           // (AAD dışı sunucu metadata'sı)
@@ -494,7 +495,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
       index,
-    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId } : undefined);
+    }, { signPrivateKey }, dh, { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId });
     set({ sending: true });
     try {
       await apiMultipart(`${baseOf(dmId)}/${dmId}/messages`, {
@@ -542,7 +543,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
       index,
-    }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
+    }, { signPrivateKey }, dh, { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' });
     set({ sending: true });
     try {
       const res = await api<{ edited_at: number }>(`/messages/${kindOf(dmId)}/${dmId}/${messageId}`, {
@@ -552,7 +553,6 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
           ...enc,
           client_id: clientId,
           sent_at_client: clientSentAt,
-          sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
           capability,
         },
       });

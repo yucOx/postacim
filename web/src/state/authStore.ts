@@ -159,7 +159,7 @@ interface AuthState {
   setupAccountLock: (pin: string, password: string) => Promise<void>;
   changeAccountPin: (oldPin: string, newPin: string) => Promise<void>;
   removeAccountLock: (pin: string) => Promise<void>;
-  setupRecovery: (recoveryWords: string[]) => Promise<void>;
+  setupRecovery: (recoveryWords: string[], pin?: string) => Promise<void>;
   recoverLogin: (nick: string, recoveryWords: string[], newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   /** oturum sunucuda öldü (401 / WS 4003) — api çağrısı yapmadan giriş ekranına dön */
@@ -423,10 +423,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   // attach a recovery phrase to a logged-in account (old accounts)
-  setupRecovery: async (recoveryWords) => {
+  setupRecovery: async (recoveryWords, pin) => {
     await sodiumReady;
-    const { privateKey, signPrivateKey, deviceId } = get();
-    if (!privateKey) throw new Error(serverMsg('giriş yapılmamış'));
+    const { privateKey, signPrivateKey, deviceId, authMaterial } = get();
+    if (!privateKey || !authMaterial) throw new Error(serverMsg('giriş yapılmamış'));
     if (recoveryWords.length !== 12) throw new Error(serverMsg('ifade 12 kelime olmalı'));
     const recSalt = newKdfSaltHex();
     const rec = await deriveRecoveryKeys(recoveryWords, recSalt);
@@ -435,6 +435,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       body: {
         kdf_salt: recSalt,
         auth_material: b64(rec.authMaterial),
+        current_auth_material: b64(authMaterial),
+        ...(pin ? { pin } : {}),
         blob: sealIdentityBlob(
           privateKey,
           rec.kek,

@@ -26,6 +26,8 @@ export interface PlainMessage {
   sender_id?: string;
   /** v6 reply target identity, encrypted instead of server-resolved nick */
   reply_sender_id?: string;
+  /** true when opened through legacy sender-candidate scan */
+  sender_unverified?: boolean;
 }
 
 // AAD binds ciphertext to scope + channel + key epoch: the server cannot
@@ -73,7 +75,6 @@ const PAD_MAGIC_V4 = 0x04;
 // v5: DH ratchet payload plus participant MAC (MAC sits outside AEAD)
 export const PAD_MAGIC_V5 = 0x05;
 export const PAD_MAGIC_V6 = 0x06;
-export const V5_V6_CUTOVER_MS = Date.parse('2026-12-26T00:00:00Z');
 const HEADER_LEN = 5; // magic (1) + gövde uzunluğu LE (4)
 
 // header dahil toplam boyutu ait olduğu bucket'a yuvarlar
@@ -167,7 +168,6 @@ const MAX_RATCHET_SCAN = 10_000;
 // eski sunucu zaman damgalı imzasız mesajlar kabul edilir, sonrakiler reddedilir.
 // (Sabit istemcide yaşar: dağıtım + 2 hafta hoşgörü.)
 export const SIGN_CUTOVER_MS = Date.parse('2026-10-01T00:00:00Z');
-export const V5_CUTOVER_MS = Date.parse('2027-01-01T00:00:00Z');
 const SIG_LEN = 64; // crypto_sign_BYTES
 const MAC_LEN = 32;
 
@@ -235,7 +235,7 @@ export function encryptText(
 ): { nonce: string; ciphertext: string } {
   if (mac && noPad) throw new Error('v5: padding gerekli');
   const nonce = sodium.randombytes_buf(sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
-  const useV6 = !!mac && Date.now() >= V5_V6_CUTOVER_MS;
+  const useV6 = !!mac && !!ratchet;
   const msg: PlainMessage = {
     t: 'msg', body, sent: Date.now(),
     ...(mac ? { device_id: mac.deviceId } : {}),
@@ -408,6 +408,7 @@ export function decryptText(
           const pt = tryOpen(skippedKeyCache.peek(candidate, stepId, l) ?? dhMsgKey(stepRoot, l), aadStr, body);
           if (!pt || pt[0] !== PAD_MAGIC_V6) continue;
           const parsed = verifyV5(pt, body, tag, idx, ct.slice(0, DH_HEADER_LEN), aadStr, candidate);
+          if (!senderId) parsed.sender_unverified = true;
           return parsed;
         }
       }
@@ -461,7 +462,7 @@ export function decryptText(
             return parsed;
           }
         }
-        for (const sigLen of [SIG_LEN, 0]) {
+        for (const sigLen of (senderId ? [SIG_LEN] : [SIG_LEN, 0])) {
           if (ct.length < DH_HEADER_LEN + sigLen + 16) continue;
           const body = ct.slice(DH_HEADER_LEN, ct.length - sigLen);
           const sig = sigLen ? ct.slice(ct.length - sigLen) : null;
@@ -473,10 +474,6 @@ export function decryptText(
             const pt = tryOpen(msgKey, aadStr, body);
             if (!pt) continue;
             if (sig) {
-              // bilinen gönderen + v4 çerçeve + V5 dönemi damgası = geçersiz
-              // (v5 cutover politikası — sealed aday yolu için uygulanmaz:
-              //  masaüstü DM transport'u meşru olarak v4-framed imzalıdır)
-              if (senderId && sigCtx && sigCtx.sentAt >= V5_CUTOVER_MS) throw new DecryptError();
               // sealed (senderId yok): imza anahtarı ADAYIN sign pub'ı — DI callback
               const candidates = senderId
                 ? sigCtx?.signPublicKey
@@ -493,8 +490,8 @@ export function decryptText(
                 }
               });
               if (!ok) throw new DecryptError();
-            } else if (senderId && sigCtx && sigCtx.sentAt >= SIGN_CUTOVER_MS) {
-              throw new DecryptError(); // imzasız v4 — cutover sonrası kabul edilmez
+            } else if (senderId) {
+              throw new DecryptError(); // known-sender v4 frames must be signed
             }
             // Preserve keys for earlier out-of-order messages in RAM only.
             for (let skipped = 0; skipped < l; skipped++) {
@@ -505,7 +502,7 @@ export function decryptText(
             const parsedSealed = parseBody(pt, idx);
             // sealed v4: gönderen payload'da YOK — imzayı doğrulayan aday GERÇEK
             // gönderendir; çözülen kimliği döndür (2026-12-27 masaüstü bulgusu)
-            if (!senderId && cand) parsedSealed.sender_id = cand;
+            if (!senderId && cand) { parsedSealed.sender_id = cand; parsedSealed.sender_unverified = true; }
             return parsedSealed;
           }
         }
@@ -521,7 +518,7 @@ export function decryptText(
         const aadStr = aad(scope, channelId, version, binding, i);
         const pt = tryOpen(ratchetMsgKey(key, candidate, i), aadStr, body);
         if (!pt || pt[0] !== PAD_MAGIC_V6) continue;
-        return verifyV5(pt, body, tag, i, null, aadStr, candidate);
+        const parsed = verifyV5(pt, body, tag, i, null, aadStr, candidate); parsed.sender_unverified = true; return parsed;
       }
     }
   }
@@ -539,9 +536,10 @@ export function decryptText(
   // 2) imzasız yol: tam ciphertext (v1/v2). Cutover'dan sonra imzasız kabul edilmez.
   const legacy = openAll(ct);
   if (legacy) {
-    if (sigCtx && sigCtx.sentAt >= V5_CUTOVER_MS) throw new DecryptError();
-    if (sigCtx && sigCtx.sentAt >= SIGN_CUTOVER_MS) throw new DecryptError();
-    return parseBody(legacy.pt, legacy.scanIdx);
+    if (senderId && sigCtx && sigCtx.sentAt >= SIGN_CUTOVER_MS) throw new DecryptError();
+    const parsed = parseBody(legacy.pt, legacy.scanIdx);
+    if (!senderId) parsed.sender_unverified = true;
+    return parsed;
   }
   // 3) v3: ciphertext ‖ signature — son 64B imza; gövde v1/v2 yollarından
   //    biriyle açılır, imza göndericinin published anahtarıyla doğrulanır.
@@ -553,7 +551,7 @@ export function decryptText(
     if (opened) {
       const candidates = sigCtx?.signPublicKey;
       if (!candidates || candidates.length === 0) throw new DecryptError();
-      if (sigCtx && sigCtx.sentAt >= V5_CUTOVER_MS) throw new DecryptError();
+      if (senderId && sigCtx && sigCtx.sentAt >= SIGN_CUTOVER_MS) throw new DecryptError();
       const signed = cat(body, enc.encode(opened.aadUsed));
       const ok = candidates.some((pk) => {
         try {
@@ -563,7 +561,9 @@ export function decryptText(
         }
       });
       if (!ok) throw new DecryptError();
-      return parseBody(opened.pt, opened.scanIdx);
+      const parsed = parseBody(opened.pt, opened.scanIdx);
+      if (!senderId) parsed.sender_unverified = true;
+      return parsed;
     }
   }
   // hiçbir yol açamadı: kalıcılık, bağlamın eksik olup olmamasına bağlı —

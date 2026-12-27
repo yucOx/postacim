@@ -3,7 +3,7 @@ import { api } from '../api/client';
 import { b64, randomBytes } from '../crypto/bytes';
 import { dhAnchor, newDhEphemeral } from '../crypto/dhratchet';
 import { generateIdentity, wrapKeyFor } from '../crypto/identity';
-import { decryptText, DecryptError, encryptText, V5_V6_CUTOVER_MS } from '../crypto/message';
+import { decryptText, DecryptError, encryptText } from '../crypto/message';
 import { sodiumReady } from '../crypto/sodium';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
@@ -39,7 +39,6 @@ function incoming(id: number) {
 }
 
 beforeEach(() => {
-  vi.spyOn(Date, 'now').mockReturnValue(V5_V6_CUTOVER_MS + 1);
   vi.mocked(decryptText).mockClear();
   vi.mocked(api).mockResolvedValue(undefined);
   useAuthStore.setState({ ...bob, user: { id: 'bob', nick: 'Bob', avatar_updated_at: null } });

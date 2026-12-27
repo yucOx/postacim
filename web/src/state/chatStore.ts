@@ -4,7 +4,7 @@ import { api, apiMultipart, ApiError } from '../api/client';
 import type { ChatMessage } from '../api/types';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
-import { decryptText, encryptText, nextSendIndex, DecryptError, V5_CUTOVER_MS, V5_V6_CUTOVER_MS } from '../crypto/message';
+import { decryptText, encryptText, nextSendIndex, DecryptError } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
 import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
 import { dhParamsFor } from './dhstep';
@@ -65,6 +65,7 @@ export interface DisplayMessage {
   /** grouped reaction chips as served by history / kept live by reaction:update */
   reactions: Reaction[];
   sealedSender?: boolean;
+  senderUnverified?: boolean;
 }
 
 interface ChatState {
@@ -204,6 +205,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
       clientSentAt: raw.sent_at_client ?? undefined,
       body: opened.body,
       sealedSender: opened.sender_id != null,
+      senderUnverified: opened.sender_unverified,
       ...expiry,
       ...edited,
       ...meta,
@@ -334,7 +336,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
           senderId,
           index,
-        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId } : undefined);
+        }, { signPrivateKey }, dh, { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId });
         try {
           await api(`/channels/${channelId}/messages`, {
             method: 'POST',
@@ -343,7 +345,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
               ...enc,
               client_id: clientId,
               sent_at_client: clientSentAt,
-          sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
           capability,
               // kaybolan mesajlar: seçili TTL varsa expires_at body'ye eklenir
               // (AAD dışı sunucu metadata'sı)
@@ -417,7 +418,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
           senderId,
           index,
-        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId } : undefined);
+        }, { signPrivateKey }, dh, { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary', replySenderId });
         try {
           await apiMultipart(`/channels/${channelId}/messages`, {
             key_version: version,
@@ -425,7 +426,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
             ciphertext: enc.ciphertext,
             client_id: clientId,
             sent_at_client: clientSentAt,
-          sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
           capability,
             ...(ttl > 0 ? { expires_at: Date.now() + ttl * 1000 } : {}),
             ...(replyTo ? { reply_to: replyTo } : {}),
@@ -489,7 +489,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const enc = encryptText(channelId, version, key, body, 'ch', { clientId, clientSentAt }, false, {
           senderId,
           index,
-        }, { signPrivateKey }, dh, clientSentAt >= V5_CUTOVER_MS ? { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' } : undefined);
+        }, { signPrivateKey }, dh, { deviceId: useAuthStore.getState().deviceId ? b64(useAuthStore.getState().deviceId!) : 'primary' });
         try {
           const res = await api<{ edited_at: number }>(`/messages/ch/${channelId}/${messageId}`, {
             method: 'PATCH',
@@ -498,7 +498,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
               ...enc,
               client_id: clientId,
               sent_at_client: clientSentAt,
-          sealed_sender: clientSentAt >= V5_V6_CUTOVER_MS ? 'true' : 'false',
           capability,
             },
           });

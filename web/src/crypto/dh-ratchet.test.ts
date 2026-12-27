@@ -333,7 +333,7 @@ describe('negatifler — AAD / imza / başlık (v3 disiplini)', () => {
   it('imza düşürme: v4 imzasızlaştırma cutover öncesi kabul, sonrası red', () => {
     const enc = enc4('dm_cut', newDhEphemeral(), 0, 0, 0, 'x');
     const stripped = b64(unb64(enc.ciphertext).slice(0, -64));
-    expect(dec('dm_cut', { nonce: enc.nonce, ciphertext: stripped }).body).toBe('x');
+    expect(() => dec('dm_cut', { nonce: enc.nonce, ciphertext: stripped })).toThrow(DecryptError);
     expect(() =>
       decryptText('dm_cut', 1, key, enc.nonce, stripped, 'dm', undefined, SENDER, { signPublicKey: [senderSign.signPublicKey], sentAt: POST_CUTOVER }, dhCtx()),
     ).toThrow(DecryptError);
