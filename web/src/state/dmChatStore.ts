@@ -198,6 +198,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
     raw.client_id != null && raw.sent_at_client != null
       ? { clientId: raw.client_id, clientSentAt: raw.sent_at_client }
       : undefined;
+  console.info('[dm-dec] bind=' + (bind ? bind.clientId.slice(0, 8) + ':' + bind.clientSentAt : 'undefined'), 'clientId=' + String(raw.client_id).slice(0, 8), 'csa=' + String(raw.sent_at_client));
   if (!key) {
     pendingRaw.set(rowKey(raw), raw);
     return {
