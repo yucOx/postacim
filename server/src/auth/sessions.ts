@@ -59,13 +59,17 @@ export function verifySession(token: string): SessionUser | null {
 }
 
 export function revokeSession(token: string): void {
-  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+  const hash = sha256(token);
+  const row = db.prepare('SELECT user_id FROM sessions WHERE token_hash = ?').get(hash) as { user_id: string } | undefined;
+  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
+  if (row) hub.closeUserSession(row.user_id, hash, 'session revoked');
 }
 
 /** kill every session of a user — used after a password change so a stolen
  *  token cannot outlive the credential rotation */
 export function revokeAllSessions(userId: string): void {
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  hub.closeUserSessions(userId, 'session revoked');
 }
 
 export function revokeDeviceSessions(userId: string, deviceId: string): void {
@@ -89,5 +93,7 @@ export function touchSession(tokenHash: string, expiresAt: number): void {
 /** janitor: expired rows are only deleted on use otherwise — without this the
  *  table grows forever for abandoned tokens */
 export function pruneSessions(): void {
+  const rows = db.prepare('SELECT user_id, token_hash FROM sessions WHERE expires_at < ?').all(Date.now()) as { user_id: string; token_hash: string }[];
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+  for (const row of rows) hub.closeUserSession(row.user_id, row.token_hash, 'session expired');
 }

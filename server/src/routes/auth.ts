@@ -7,6 +7,7 @@ import { issueSession, revokeAllSessions, revokeSession, SESSION_COOKIE } from '
 import { config, clientIp } from '../config.js';
 import { appendKeyLog } from './keys.js';
 import { clearAccountPin, getLock, PIN_REGEX, setAccountPin, verifyAccountPin } from '../auth/accountLock.js';
+import { hub } from '../ws/hub.js';
 
 // Browser credentials leave the server only via Set-Cookie.
 function sessionCookie(reply: FastifyReply, req: FastifyRequest, token: string): void {
@@ -103,6 +104,14 @@ async function burnVerify(): Promise<void> {
 const LOGIN_FAIL_WINDOW = 15 * 60_000;
 const loginFails = new Map<string, number[]>();
 const loginBlock = new Map<string, number>();
+const accountRate = new Map<string, number[]>();
+function accountLimited(key: string, max = 5): boolean {
+  const now = Date.now();
+  const hits = (accountRate.get(key) ?? []).filter((t) => now - t < 60_000);
+  hits.push(now);
+  accountRate.set(key, hits);
+  return hits.length > max;
+}
 
 function loginBlocked(ip: string): boolean {
   const until = loginBlock.get(ip) ?? 0;
@@ -321,6 +330,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     { config: { rateLimit: { max: 5, timeWindow: '1 minute' } }, schema: { body: loginSchema } },
     async (req, reply) => {
       const body = req.body as LoginBody;
+      if (accountLimited(`acct:${body.nick.toLowerCase()}`)) return reply.code(429).send({ error: 'çok fazla deneme' });
       const ip = clientIp(req);
       // kademeli blok, arama maliyeti ödemeden önce reddedilir
       if (loginBlocked(ip)) {
@@ -592,7 +602,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     '/auth/recovery',
     { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } },
     async (req, reply) => {
-      const body = req.body as { kdf_salt?: string; auth_material?: string; blob?: string };
+    const body = req.body as { kdf_salt?: string; auth_material?: string; blob?: string; current_auth_material?: string; current_password?: string; pin?: string; current_pin?: string };
+      if (accountLimited(`acct:${req.user.id}`)) return reply.code(429).send({ error: 'çok fazla deneme' });
       if (
         !/^[0-9a-f]{32}$/.test(body?.kdf_salt ?? '') ||
         typeof body?.auth_material !== 'string' ||
@@ -603,10 +614,22 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       ) {
         return reply.code(400).send({ error: 'geçersiz kurtarma verisi' });
       }
+      if (req.sessionDeviceId) return reply.code(403).send({ error: 'cihaz oturumundan kurtarma ayarlanamaz' });
+      const account = db.prepare('SELECT verifier FROM users WHERE id = ?').get(req.user.id) as { verifier: string } | undefined;
+      const currentAuth = body.current_auth_material ?? body.current_password;
+      if (!account || typeof currentAuth !== 'string' || !await argon2.verify(account.verifier, currentAuth).catch(() => false)) {
+        return reply.code(401).send({ error: 'mevcut şifre hatalı' });
+      }
+      const lock = getLock(req.user.id);
+      if (lock) {
+        const checked = await verifyAccountPin(req.user.id, body.pin ?? body.current_pin);
+        if (!checked.ok) return reply.code(checked.locked ? 429 : 401).send({ error: checked.locked ? 'PIN geçici olarak kilitli' : 'PIN hatalı' });
+      }
       const verifier = await argon2.hash(body.auth_material);
       db.prepare(
         'UPDATE users SET recovery_salt = ?, recovery_blob = ?, recovery_verifier = ? WHERE id = ?',
       ).run(body.kdf_salt, body.blob, verifier, req.user.id);
+      hub.sendToOtherSessions(req.user.id, req.sessionToken ? crypto.createHash('sha256').update(req.sessionToken).digest('hex') : '', { type: 'auth:recovery_updated' });
       return reply.code(204).send();
     },
   );

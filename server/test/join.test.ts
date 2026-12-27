@@ -161,16 +161,37 @@ describe('join password', () => {
       auth_material: 'V'.repeat(44),
     });
     expect(good.status).toBe(200);
-    const gj = (await good.json()) as { wrapped_keys: unknown[] };
+    const gj = (await good.json()) as { wrapped_keys: unknown[]; join_proof: string };
     expect(gj.wrapped_keys).toHaveLength(2);
+
+    const missing = await newcomer.call('POST', `/invites/${code}/complete`, {
+      wrapped_keys: [
+        { channel_id: textChannel, key_version: 1, wrapped_key: W('M') },
+        { channel_id: voiceChannel, key_version: 1, wrapped_key: W('N') },
+      ],
+    });
+    expect(missing.status).toBe(403);
+    const beforeJoin = (await (await newcomer.call('GET', '/bootstrap')).json()) as { communities: { id: string }[] };
+    expect(beforeJoin.communities.some((c) => c.id === communityId)).toBe(false);
 
     const complete = await newcomer.call('POST', `/invites/${code}/complete`, {
       wrapped_keys: [
         { channel_id: textChannel, key_version: 1, wrapped_key: W('M') },
         { channel_id: voiceChannel, key_version: 1, wrapped_key: W('N') },
       ],
+      join_proof: gj.join_proof,
     });
     expect(complete.status).toBe(204);
+
+    const replayUser = await makeUser(srv.baseUrl, 'jpr');
+    const replay = await replayUser.call('POST', `/invites/${code}/complete`, {
+      wrapped_keys: [
+        { channel_id: textChannel, key_version: 1, wrapped_key: W('M') },
+        { channel_id: voiceChannel, key_version: 1, wrapped_key: W('N') },
+      ],
+      join_proof: gj.join_proof,
+    });
+    expect(replay.status).toBe(403);
 
     // owner removes the password → invites go open again
     const del = await owner.call('DELETE', `/communities/${communityId}/join-password`);

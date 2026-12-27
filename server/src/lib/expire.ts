@@ -27,15 +27,11 @@ export function expireExpiredMessages(): number {
     const t = TABLES[i]!;
     // tombstone zarfı yok eder — önce bağlı ek blob'larını düşür ki
     // çözülemez ölü ağırlık kalmasın (dosya anahtarı zarfın içindeydi)
-    const ids = db
-      .prepare(`SELECT id FROM ${t} WHERE expires_at IS NOT NULL AND expires_at < ? AND deleted = 0`)
-      .all(now) as { id: number }[];
-    if (ids.length > 0) {
-      const ph = ids.map(() => '?').join(',');
-      db.prepare(`DELETE FROM attachments WHERE scope = ? AND message_id IN (${ph})`).run(
-        SCOPES[t],
-        ...ids.map((r) => r.id),
-      );
+    const ids = db.prepare(`SELECT id FROM ${t} WHERE expires_at IS NOT NULL AND expires_at < ? AND deleted = 0`).all(now) as { id: number }[];
+    for (let start = 0; start < ids.length; start += 500) {
+      const batch = ids.slice(start, start + 500);
+      const ph = batch.map(() => '?').join(',');
+      db.prepare(`DELETE FROM attachments WHERE scope = ? AND message_id IN (${ph})`).run(SCOPES[t], ...batch.map((r) => r.id));
     }
     changed += expireStmts[i]!.run(now, now).changes;
   }

@@ -13,6 +13,8 @@ interface CreateInviteBody {
 }
 interface CompleteBody {
   wrapped_keys: { channel_id: string; key_version: number; wrapped_key: string }[];
+  join_proof?: string;
+  proof?: string;
 }
 
 // base58-style, no confusables
@@ -57,6 +59,13 @@ function inviteUsable(invite: InviteRow, userId: string): RedeemError | null {
 }
 
 export async function inviteRoutes(app: FastifyInstance): Promise<void> {
+  db.exec(`CREATE TABLE IF NOT EXISTS invite_join_proofs (
+    invite_id TEXT NOT NULL REFERENCES invites(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    proof_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL,
+    PRIMARY KEY (invite_id, user_id)
+  )`);
   // --- create (owner/admin) ---
   app.post(
     '/communities/:id/invites',
@@ -235,7 +244,11 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       if (keys.length !== channels.length) {
         return reply.code(409).send({ error: 'şifre anahtarları yenilenmelidir — sahibine haber ver' });
       }
-      return { community: { id: community.id, name: community.name }, wrapped_keys: keys };
+      const proof = crypto.randomBytes(32).toString('base64url');
+      db.prepare('INSERT INTO invite_join_proofs(invite_id, user_id, proof_hash, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT(invite_id, user_id) DO UPDATE SET proof_hash = excluded.proof_hash, expires_at = excluded.expires_at').run(
+        invite.id, req.user.id, crypto.createHash('sha256').update(proof).digest('hex'), Date.now() + 10 * 60_000,
+      );
+      return { community: { id: community.id, name: community.name }, wrapped_keys: keys, join_proof: proof };
     },
   );
 
@@ -265,10 +278,22 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       ) {
         return reply.code(400).send({ error: 'sarılı anahtar seti eksik veya sürümü eski' });
       }
+      const joinVerifier = (db.prepare('SELECT join_verifier FROM communities WHERE id = ?').get(invite.community_id) as { join_verifier: string | null } | undefined)?.join_verifier;
+      const joinProof = body?.join_proof ?? body?.proof;
+      let proofHash: string | null = null;
+      if (joinVerifier && typeof joinProof !== 'string') return reply.code(403).send({ error: 'katılım şifresi kanıtı gerekli' });
+      if (joinVerifier) {
+        proofHash = crypto.createHash('sha256').update(joinProof!).digest('hex');
+        const proof = db.prepare('SELECT 1 FROM invite_join_proofs WHERE invite_id = ? AND user_id = ? AND proof_hash = ? AND expires_at >= ?').get(invite.id, req.user.id, proofHash, Date.now());
+        if (!proof) return reply.code(403).send({ error: 'katılım şifresi kanıtı geçersiz veya süresi dolmuş' });
+      }
       const user = db
         .prepare('SELECT id, nick, public_key FROM users WHERE id = ?')
         .get(req.user.id) as { id: string; nick: string; public_key: string };
       const tx = db.transaction(() => {
+        if (proofHash && db.prepare('DELETE FROM invite_join_proofs WHERE invite_id = ? AND user_id = ? AND proof_hash = ? AND expires_at >= ?').run(invite.id, req.user.id, proofHash, Date.now()).changes !== 1) {
+          throw new Error('invite proof already consumed');
+        }
         db.prepare(
           'INSERT INTO members(community_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)',
         ).run(invite.community_id, req.user.id, 'member', Date.now());
@@ -279,7 +304,14 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
         }
         db.prepare('UPDATE invites SET uses = uses + 1 WHERE id = ?').run(invite.id);
       });
-      tx();
+      try {
+        tx();
+      } catch (error) {
+        if (error instanceof Error && error.message === 'invite proof already consumed') {
+          return reply.code(403).send({ error: 'katılım şifresi kanıtı geçersiz veya süresi dolmuş' });
+        }
+        throw error;
+      }
       hub.joinCommunity(user.id, invite.community_id);
       hub.broadcast(invite.community_id, {
         type: 'community:member_added',

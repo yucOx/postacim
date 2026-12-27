@@ -174,8 +174,14 @@ class Hub {
 
   sweep(): WebSocket[] {
     const dead: WebSocket[] = [];
-    for (const [ws] of this.clients) {
-      const c = this.clients.get(ws)!;
+    for (const [ws, c] of this.clients) {
+      const session = db.prepare('SELECT 1 FROM sessions WHERE token_hash = ? AND expires_at >= ?').get(c.tokenHash, Date.now());
+      if (!session) {
+        ws.close(4003, 'session revoked');
+        this.unregister(ws);
+        dead.push(ws);
+        continue;
+      }
       if (!c.alive) dead.push(ws);
       else {
         c.alive = false;
@@ -220,6 +226,13 @@ class Hub {
     }
   }
 
+  sendToOtherSessions(userId: string, tokenHash: string, payload: unknown): void {
+    const data = JSON.stringify(payload);
+    for (const [ws, c] of this.clients) {
+      if (c.userId === userId && c.tokenHash !== tokenHash && ws.readyState === ws.OPEN) this.enqueue(ws, data);
+    }
+  }
+
   closeUserDevice(userId: string, deviceId: string, reason: string): void {
     for (const [ws, client] of this.clients) {
       if (client.userId === userId && client.deviceId === deviceId) ws.close(4003, reason);
@@ -229,6 +242,12 @@ class Hub {
   closeUserSession(userId: string, tokenHash: string, reason: string): void {
     for (const [ws, client] of this.clients) {
       if (client.userId === userId && client.tokenHash === tokenHash) ws.close(4003, reason);
+    }
+  }
+
+  closeUserSessions(userId: string, reason: string): void {
+    for (const [ws, client] of this.clients) {
+      if (client.userId === userId) ws.close(4003, reason);
     }
   }
 

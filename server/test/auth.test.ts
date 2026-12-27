@@ -55,13 +55,15 @@ describe('register + login', () => {
   });
 
   it('login rate limit is per-IP (X-Forwarded-For honored)', async () => {
+    const laneA = await makeUser(srv.baseUrl, 'rla');
+    const laneB = await makeUser(srv.baseUrl, 'rlb');
     const ip = '10.30.9.9';
     const codes: number[] = [];
     for (let i = 0; i < 6; i++) {
       const r = await fetch(`${srv.baseUrl}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip },
-        body: JSON.stringify({ nick: 'yokboyle', auth_material: 'A'.repeat(44) }),
+        body: JSON.stringify({ nick: laneA.nick, auth_material: 'A'.repeat(44) }),
       });
       codes.push(r.status);
     }
@@ -70,9 +72,27 @@ describe('register + login', () => {
     const otherIp = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.30.8.8' },
-      body: JSON.stringify({ nick: 'yokboyle', auth_material: 'A'.repeat(44) }),
+      body: JSON.stringify({ nick: laneB.nick, auth_material: 'A'.repeat(44) }),
     });
     expect(otherIp.status).toBe(401); // own bucket, not the global one
+  });
+
+  it('login account rate limit is shared across IPs', async () => {
+    const target = await makeUser(srv.baseUrl, 'rla' + Math.floor(Math.random() * 1e6));
+    for (let i = 0; i < 5; i++) {
+      const r = await fetch(`${srv.baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': `10.31.0.${i + 1}` },
+        body: JSON.stringify({ nick: target.nick, auth_material: 'A'.repeat(44) }),
+      });
+      expect(r.status).toBe(401);
+    }
+    const sixth = await fetch(`${srv.baseUrl}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.31.0.99' },
+      body: JSON.stringify({ nick: target.nick, auth_material: 'A'.repeat(44) }),
+    });
+    expect(sixth.status).toBe(429);
   });
 });
 
@@ -348,8 +368,16 @@ describe('BIP-39 recovery', () => {
       kdf_salt: recSalt,
       auth_material: b64(rec.authMaterial),
       blob: sealIdentityBlob(alice.id.privateKey, rec.kek),
+      current_auth_material: b64((await deriveKeys(alice.password, alice.salt)).authMaterial),
     });
     expect(setup.status).toBe(204);
+    const wrong = await alice.call('POST', '/auth/recovery', {
+      kdf_salt: recSalt,
+      auth_material: b64(rec.authMaterial),
+      blob: sealIdentityBlob(alice.id.privateKey, rec.kek),
+      current_auth_material: b64((await deriveKeys('wrong-password', alice.salt)).authMaterial),
+    });
+    expect(wrong.status).toBe(401);
     const p = await fetch(`${srv.baseUrl}/auth/recovery-params?nick=${alice.nick}`, {
       headers: { 'x-forwarded-for': '10.30.5.1' },
     });

@@ -7,6 +7,7 @@ import { deriveKeys } from '../../web/src/crypto/argon2';
 
 let srv: TestServer;
 let bob: TestUser;
+let charlie: TestUser;
 const logs: string[] = [];
 
 beforeAll(async () => {
@@ -17,6 +18,7 @@ beforeAll(async () => {
     onLog: (chunk) => logs.push(chunk),
   });
   bob = await makeUser(srv.baseUrl, 'hd');
+  charlie = await makeUser(srv.baseUrl, 'hdx');
 });
 afterAll(() => srv.stop());
 
@@ -70,10 +72,11 @@ describe('login brute-force geri çekilmesi', () => {
       body: JSON.stringify({ nick: bob.nick, auth_material: b64(authMaterial) }),
     });
     expect(good.status).toBe(429); // blok, doğru parolayı da reddeder
+    const otherAuth = await deriveKeys(charlie.password, charlie.salt);
     const elsewhere = await fetch(`${srv.baseUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.60.1.2' },
-      body: JSON.stringify({ nick: bob.nick, auth_material: b64(authMaterial) }),
+      body: JSON.stringify({ nick: charlie.nick, auth_material: b64(otherAuth.authMaterial) }),
     });
     expect(elsewhere.status).toBe(200); // başka IP'nin kovası temiz
   });

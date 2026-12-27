@@ -81,8 +81,13 @@ await app.register(rateLimit, {
   // Authenticated requests are bucketed per session (≈ per user) so one heavy
   // user cannot exhaust everyone's quota; anonymous ones fall back to client IP.
   keyGenerator: (req) => {
-    const auth = req.headers.authorization ?? req.cookies?.[SESSION_COOKIE];
-    if (auth) return 'u:' + crypto.createHash('sha256').update(auth).digest('hex').slice(0, 32);
+    const raw = req.headers.authorization?.startsWith('Bearer ')
+      ? req.headers.authorization.slice(7)
+      : req.cookies?.[SESSION_COOKIE];
+    if (raw) {
+      const user = verifySession(raw);
+      if (user) return 'u:' + user.id;
+    }
     return clientIp(req);
   },
 });
@@ -154,18 +159,21 @@ backfillKeyLog();
 attachWs(app);
 
 const start = async (): Promise<void> => {
-  pruneSessions();
-  pruneQrInvites();
-  expireExpiredMessages();
+  const safeCleanup = (name: string, job: () => unknown): void => {
+    try { job(); } catch (err) { app.log.error({ err }, `${name} cleanup failed`); }
+  };
+  safeCleanup('sessions', pruneSessions);
+  safeCleanup('QR invites', pruneQrInvites);
+  safeCleanup('messages', expireExpiredMessages);
   // ek retention süpürmesi — retention 0 (süresiz) no-op; zarfa dokunmaz
-  cleanupExpiredAttachments();
+  safeCleanup('attachments', cleanupExpiredAttachments);
   setInterval(() => {
-    pruneSessions();
-    pruneQrInvites();
-    expireExpiredMessages();
+    safeCleanup('sessions', pruneSessions);
+    safeCleanup('QR invites', pruneQrInvites);
+    safeCleanup('messages', expireExpiredMessages);
   }, config.messageTtlSweepMs).unref();
   setInterval(() => {
-    cleanupExpiredAttachments();
+    safeCleanup('attachments', cleanupExpiredAttachments);
   }, config.attachmentSweepMs).unref();
   await app.listen({ port: config.port, host: '0.0.0.0' });
   if (config.port === 0 && process.send) {
