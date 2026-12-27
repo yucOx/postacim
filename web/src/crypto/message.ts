@@ -357,14 +357,23 @@ export function decryptText(
   const verifyV5 = (pt: Uint8Array, body: Uint8Array, tag: Uint8Array, step: number, header: Uint8Array | null, aadStr: string, expectedSender = senderId): PlainMessage => {
     const parsed = parseBody(pt, step);
     const v6 = pt[0] === PAD_MAGIC_V6;
-    if ((pt[0] !== PAD_MAGIC_V5 && !v6) || !parsed.device_id || !expectedSender) throw new DecryptError();
-    if (v6 && parsed.sender_id !== expectedSender) throw new DecryptError();
+    if ((pt[0] !== PAD_MAGIC_V5 && !v6) || !parsed.device_id || !expectedSender) {
+      console.info('[v5v] reject1 magic=' + pt[0] + ' device=' + (parsed.device_id ? 'var' : 'YOK') + ' expectedSender=' + (expectedSender || 'yok'));
+      throw new DecryptError();
+    }
+    if (v6 && parsed.sender_id !== expectedSender) {
+      console.info('[v5v] reject2 inner=' + String(parsed.sender_id).slice(0, 8) + ' vs expected=' + String(expectedSender).slice(0, 8));
+      throw new DecryptError();
+    }
     const expected = sodium.crypto_generichash(
       MAC_LEN,
       messageMacInput(channelId, version, scope, expectedSender, parsed.device_id, step, header, aadStr, body),
       messageMacKey(key, expectedSender, parsed.device_id, step),
     );
-    if (!sodium.memcmp(expected, tag)) throw new DecryptError();
+    if (!sodium.memcmp(expected, tag)) {
+      console.info('[v5v] reject3 MAC', 'ch=' + channelId.slice(0, 10), 'kv=' + version, 'step=' + step, 'sender=' + String(expectedSender).slice(0, 8), 'dev=' + b64(parsed.device_id).slice(0, 8), 'header=' + (header ? 'var' : 'null'), 'aad=' + aadStr.slice(0, 24));
+      throw new DecryptError();
+    }
     return parsed;
   };
   // v1 (epoch anahtarı) + v2 (ratchet taraması) yolu: hangi AAD ile açıldığını
