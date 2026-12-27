@@ -26,7 +26,7 @@ import { toast } from '../components/Toast';
 import { translate as t } from '../lib/translate';
 import { serverMsg } from '../lib/serverMsg';
 import { encapsulateForDevices, generatePqKeyPair, pqPublicKeyB64, type PqKeyPair } from '../crypto/pqEpoch';
-import { verifyBootstrapPublicKeys } from '../crypto/keyTransparency';
+import { verifyBootstrapPublicKeysDetailed } from '../crypto/keyTransparency';
 import { fetchFullLog } from '../lib/keytransparency';
 import { observeVerifiedIdentityKeys } from '../lib/keyChange';
 import { isVerified } from '../lib/keypins';
@@ -452,9 +452,15 @@ export const useAppStore = create<AppState>((set, get) => {
       return { ...g, my_wrapped_key: null };
     });
     const prevActiveChannel = get().activeChannelId;
-    const inclusionOk = await verifyBootstrapPublicKeys(pubKeys);
-    if (!inclusionOk) useSecurityStore.getState().flagKeylogWarning('bootstrap public key inclusion proof doğrulanamadı');
-    if (inclusionOk) {
+    const keyVerification = await verifyBootstrapPublicKeysDetailed(pubKeys);
+    const inclusionOk = keyVerification.ok;
+    if (!inclusionOk) {
+      const message = keyVerification.unverifiedUserIds.length
+        ? `${keyVerification.warning ?? 'bazı kullanıcı anahtarları doğrulanamadı'}: ${keyVerification.unverifiedUserIds.join(', ')}`
+        : (keyVerification.warning ?? 'bootstrap public key inclusion proof doğrulanamadı');
+      useSecurityStore.getState().flagKeylogWarning(message);
+    }
+    if (Object.keys(keyVerification.verifiedPublicKeys).length) {
       const peerIds = new Set<string>();
       for (const dm of dms) peerIds.add(dm.peer.id);
       for (const gdm of gdms) for (const member of gdm.members) peerIds.add(member.id);
@@ -501,7 +507,7 @@ export const useAppStore = create<AppState>((set, get) => {
     set({
       loaded: true,
       communities,
-      publicKeys: inclusionOk ? pubKeys : {},
+      publicKeys: keyVerification.verifiedPublicKeys,
       pqPublicKeys: data.pq_public_keys ?? {},
       friends: data.friends.friends,
       friendIncoming: data.friends.incoming,

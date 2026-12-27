@@ -195,13 +195,23 @@ export async function verifyInclusionEntry(
   return proof.index === index && proof.tree_size === head.tree_size && proof.leaf === entryHash && proof.root === head.root && verifyInclusion(entryHash, index, head.tree_size, proof.proof, head.root);
 }
 
-export async function verifyBootstrapPublicKeys(publicKeys: Record<string, string>): Promise<boolean> {
-  if (Object.keys(publicKeys).length === 0) return true;
+export interface BootstrapKeyVerification {
+  ok: boolean;
+  /** Per-user failures do not invalidate keys that have valid inclusion proofs. */
+  verifiedPublicKeys: Record<string, string>;
+  unverifiedUserIds: string[];
+  warning?: string;
+}
+
+export async function verifyBootstrapPublicKeysDetailed(publicKeys: Record<string, string>): Promise<BootstrapKeyVerification> {
+  if (Object.keys(publicKeys).length === 0) return { ok: true, verifiedPublicKeys: {}, unverifiedUserIds: [] };
   try {
     const head = await api<{ tree_size?: number; root?: string }>('/keys/log/head');
-    if (!Number.isInteger(head.tree_size) || typeof head.root !== 'string') return false;
+    if (!Number.isInteger(head.tree_size) || typeof head.root !== 'string') {
+      return { ok: false, verifiedPublicKeys: {}, unverifiedUserIds: [], warning: 'sunucunun Merkle head yanıtı eksik' };
+    }
     const verified = await verifyHead({ tree_size: head.tree_size as number, root: head.root }, await fetchCheckpoint());
-    if (!verified.ok) return false;
+    if (!verified.ok) return { ok: false, verifiedPublicKeys: {}, unverifiedUserIds: [], warning: verified.warning };
     const entries: { id: number; user_id: string; public_key: string; entry_hash: string }[] = [];
     let after = 0;
     for (;;) {
@@ -211,14 +221,34 @@ export async function verifyBootstrapPublicKeys(publicKeys: Record<string, strin
       after = page.entries[page.entries.length - 1]!.id;
       if (page.entries.length < 500) break;
     }
-    const treeSize = head.tree_size;
-    const root = head.root;
-    if (typeof treeSize !== 'number' || !Number.isInteger(treeSize) || typeof root !== 'string') return false;
-    const merkleHead: MerkleHead = { tree_size: treeSize, root };
+    const merkleHead: MerkleHead = { tree_size: head.tree_size as number, root: head.root };
+    const verifiedPublicKeys: Record<string, string> = {};
+    const unverifiedUserIds: string[] = [];
     for (const [userId, publicKey] of Object.entries(publicKeys)) {
       const entry = [...entries].reverse().find((candidate) => candidate.user_id === userId && candidate.public_key === publicKey);
-      if (!entry || !await verifyInclusionEntry(entry.entry_hash, entry.id - 1, merkleHead)) return false;
+      if (!entry) {
+        unverifiedUserIds.push(userId);
+        continue;
+      }
+      try {
+        const included = await verifyInclusionEntry(entry.entry_hash, entry.id - 1, merkleHead);
+        if (included) verifiedPublicKeys[userId] = publicKey;
+        else unverifiedUserIds.push(userId);
+      } catch {
+        unverifiedUserIds.push(userId);
+      }
     }
-    return true;
-  } catch { return false; }
+    return {
+      ok: unverifiedUserIds.length === 0,
+      verifiedPublicKeys,
+      unverifiedUserIds,
+      ...(unverifiedUserIds.length ? { warning: 'bazı kullanıcı anahtarları Merkle inclusion kanıtıyla doğrulanamadı' } : {}),
+    };
+  } catch {
+    return { ok: false, verifiedPublicKeys: {}, unverifiedUserIds: [], warning: 'anahtar defteri doğrulaması başarısız' };
+  }
+}
+
+export async function verifyBootstrapPublicKeys(publicKeys: Record<string, string>): Promise<boolean> {
+  return (await verifyBootstrapPublicKeysDetailed(publicKeys)).ok;
 }

@@ -12,7 +12,7 @@ import { redecryptPending, useDmChatStore } from './dmChatStore';
 vi.mock('../api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/notify', () => ({ notifyIncomingMessage: vi.fn() }));
 vi.mock('../lib/signkeys', () => ({ refreshSignKeys: vi.fn(), resolveSignKeys: () => null }));
-vi.mock('../crypto/keyTransparency', () => ({ verifyBootstrapPublicKeys: async () => true }));
+vi.mock('../crypto/keyTransparency', () => ({ verifyBootstrapPublicKeysDetailed: async () => ({ ok: true, verifiedPublicKeys: {}, unverifiedUserIds: [] }) }));
 vi.mock('../crypto/message', async (original) => {
   const mod = await original<typeof import('../crypto/message')>();
   return { ...mod, decryptText: vi.fn(mod.decryptText) };
