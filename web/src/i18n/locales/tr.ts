@@ -221,6 +221,7 @@ export default {
     recoveryTitle: 'kurtarma ifadesi',
     passwordTitle: 'şifre değiştir',
     logoutConfirm: 'Bu cihazdaki oturumunu kapatmak istiyor musun?',
+lock: 'oturumu kilitle',
     logoutTitle: 'çıkış yap',
     keylogWarning: 'güvenlik uyarısı — {message}. durum düzelene kadar bu sunucudaki hiçbir anahtara güvenmeyin',
     keylogForkWarning: 'güvenlik uyarısı — başka bir istemci farklı anahtar defteri head damgası görüyor (view-splitting olasılığı: sunucu iki kullanıcıya farklı defter gösterebilir). bant dışı damga karşılaştırması ile doğrula',
@@ -246,6 +247,10 @@ export default {
       keylogOk: 'tutarlı — senin yayınladığın anahtarla eşleşiyor',
     },
     security: {
+      keepSessionTitle: 'Bu cihazda oturumu açık tut',
+      keepSessionHint: 'Yenilemeden sonra şifre sormadan şifreli kimlik blob’unu açar. Bu tarayıcı profiline erişen kişi blob’u da açabilir.',
+      keepSessionOn: 'açık — bu cihaz oturumu geri yükleyebilir',
+      keepSessionOff: 'kapalı — yenileme sonrası şifre gerekir',
       passkeyTitle: 'Bu cihazda hatırla (passkey)',
       passkeyHint: 'sayfa yenilendiğinde şifre yerine parmak izi/PIN ile geri dönersin — anahtarın passkey donanımından türetilir, sayfadaki kodlar (biz dahil) okuyamaz',
       passkeyOn: 'aktif — bu cihazda hatırlanıyorsun',

@@ -212,6 +212,7 @@ export default {
     recoveryTitle: 'wiederherstellungssatz',
     passwordTitle: 'passwort ändern',
     logoutConfirm: 'Auf diesem Gerät abmelden?',
+lock: 'Sitzung sperren',
     logoutTitle: 'abmelden',
     keylogWarning: 'sicherheitswarnung — {message}. vertraue keinem schlüssel auf diesem server, bis das problem behoben ist',
     keylogForkWarning: 'sicherheitswarnung — ein anderer client hat einen anderen schlüsselbuch-stempel gesehen (mögliches view-splitting: der server zeigt möglicherweise verschiedenen nutzern verschiedene bücher). verifiziere durch einen band-externen stempelvergleich',
@@ -230,6 +231,10 @@ export default {
       keylogOk: 'konsistent — passt zum veröffentlichten Schlüssel',
     },
     security: {
+      keepSessionTitle: "Dieses Gerät angemeldet lassen",
+      keepSessionHint: "Nach dem Neuladen wird der verschlüsselte Identitätsblob ohne Passwort geöffnet. Jeder mit Zugriff auf dieses Browserprofil kann ihn ebenfalls öffnen.",
+      keepSessionOn: "aktiv — diese Sitzung kann auf diesem Gerät wiederhergestellt werden",
+      keepSessionOff: "aus — nach dem Neuladen ist ein Passwort erforderlich",
       passkeyTitle: 'Dieses Gerät merken (Passkey)',
       passkeyHint: 'beim Neuladen der Seite kommst du mit Fingerabdruck/PIN statt Passwort zurück — der Schlüssel wird von der Passkey-Hardware abgeleitet, kein Code auf der Seite (wir eingeschlossen) kann ihn lesen',
       passkeyOn: 'aktiv — dieses Gerät ist gemerkt',

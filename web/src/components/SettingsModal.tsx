@@ -100,7 +100,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }): Rea
   };
   return (
     <Modal title={t('settings.title')} onClose={onClose} wide>
-      <div className="flex flex-col gap-4 md:min-h-[min(460px,60dvh)] md:flex-row">
+      <div className="flex h-[min(680px,78dvh)] min-h-0 flex-col gap-4 overflow-hidden md:flex-row">
         <div
           role="tablist"
           aria-label={t('settings.title')}
@@ -133,7 +133,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }): Rea
             id={`${baseId}-panel-${id}`}
             aria-labelledby={`${baseId}-tab-${id}`}
             hidden={tab !== id}
-            className="min-w-0 flex-1 rounded-xl [overflow-wrap:anywhere]"
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-xl [overflow-wrap:anywhere]"
           >
             {tab === id && content}
           </div>
@@ -148,6 +148,10 @@ export default function SettingsModal({ onClose }: { onClose: () => void }): Rea
 function AccountTab(): React.ReactNode {
   const { t } = useT();
   const user = useAuthStore((s) => s.user);
+  const persistentSession = useAuthStore((s) => s.persistentSession);
+  const setPersistentSession = useAuthStore((s) => s.setPersistentSession);
+  const [persistentBusy, setPersistentBusy] = useState(false);
+  const [persistentError, setPersistentError] = useState(false);
   const keylogStamp = useSecurityStore((s) => s.keylogStamp);
   const keylogWarning = useSecurityStore((s) => s.keylogWarning);
   const locale = useI18nStore((s) => s.locale);
@@ -169,6 +173,15 @@ function AccountTab(): React.ReactNode {
         </button>
       </div>
       <ThemePicker />
+      <div className="rounded-xl border border-night-700 bg-night-850 p-3 text-sm">
+        <div className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">{t('settings.security.keepSessionTitle')}</div>
+        <p className="mt-1 text-xs text-paper-400">{t('settings.security.keepSessionHint')}</p>
+        {persistentError && <p role="alert" className="mt-1 text-xs text-red-300">{t('common.failed')}</p>}
+        <button type="button" className={`btn-ghost mt-2 !text-xs ${persistentSession ? '!border-lamp-500/70 !text-lamp-300' : ''}`} aria-pressed={persistentSession} disabled={persistentBusy}
+          onClick={() => { setPersistentBusy(true); setPersistentError(false); void setPersistentSession(!persistentSession).catch(() => setPersistentError(true)).finally(() => setPersistentBusy(false)); }}>
+          {persistentSession ? t('settings.security.keepSessionOn') : t('settings.security.keepSessionOff')}
+        </button>
+      </div>
       <div className="rounded-xl border border-night-700 bg-night-850 p-3 text-sm">
         <div className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">
           {t('presence.title')}

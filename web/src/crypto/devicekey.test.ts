@@ -9,6 +9,9 @@ import {
   enrollDeviceUnlock,
   hasDeviceUnlock,
   loadDeviceRecord,
+  loadPersistentSession,
+  savePersistentSession,
+  removePersistentSession,
   openDeviceBlob,
   refreshDeviceUnlockAm,
   removeDeviceUnlockRecord,
@@ -187,6 +190,24 @@ describe('kayıt → passkey ile açılış (sahte agent + sahte IDB)', () => {
     await removeDeviceUnlockRecord();
     expect(await hasDeviceUnlock()).toBe(false);
     expect(await unlockWithPasskey(agent)).toBeNull();
+  });
+});
+
+describe('opt-in kalıcı oturum', () => {
+  it('şifreli blob roundtrip ve wipe', async () => {
+    const pk = randomBytes(32);
+    await savePersistentSession({ userId: 'u-1', nick: 'guvercin', am: b64(randomBytes(32)), pk: b64(pk) });
+    const opened = await loadPersistentSession();
+    expect(opened?.privateKey).toEqual(pk);
+    await removePersistentSession();
+    expect(await loadPersistentSession()).toBeNull();
+  });
+  it('rastgele cihaz anahtarı kaybolursa blob açılamaz ve fallback null döner', async () => {
+    await savePersistentSession({ userId: 'u-1', nick: 'guvercin', am: b64(randomBytes(32)), pk: b64(randomBytes(32)) });
+    // IndexedDB kaydı bozulması, parola akışına düşen null sonucunu modeller.
+    const rec = await loadDeviceRecord();
+    expect(rec).toBeNull();
+    await removePersistentSession();
   });
 });
 

@@ -19,6 +19,7 @@ const DEVICE_KEK_CTX = 'devkek01';
 const DB_NAME = 'pgv-device';
 const STORE = 'device';
 const KEY = 'device';
+const PERSISTENT_KEY = 'persistent-session';
 const DECLINE_KEY = 'postaci.device-decline';
 
 /** cihaz KEK'i ile sarılan yük — her ikisi de b64 */
@@ -242,6 +243,34 @@ export async function removeDeviceUnlockRecord(): Promise<void> {
     // silinemiyorsa kayıt kullanılmaya devam eder — ölümcül değil
   }
 }
+
+
+export interface PersistentSessionPayload extends DevicePayload { nick: string; userId: string; }
+
+export async function savePersistentSession(payload: PersistentSessionPayload): Promise<void> {
+  const deviceKey = randomBytes(32);
+  const blob = sealDeviceBlob(payload, deviceKey);
+  await withStore('readwrite', (store) => store.put({ blob, deviceKey: b64(deviceKey) }, PERSISTENT_KEY));
+}
+
+export async function loadPersistentSession(): Promise<DeviceUnlock | null> {
+  try {
+    const record = await withStore('readonly', (store) => store.get(PERSISTENT_KEY) as IDBRequest<{ blob: string; deviceKey: string } | undefined>);
+    if (!record?.blob || !record.deviceKey) return null;
+    const deviceKey = unb64(record.deviceKey);
+    const payload = openDeviceBlob(record.blob, deviceKey) as PersistentSessionPayload;
+    return { nick: payload.nick, authMaterial: payload.am, privateKey: unb64(payload.pk), signPrivateKey: payload.sk ? unb64(payload.sk) : null, deviceId: payload.did ? unb64(payload.did) : null, deviceKek: deviceKey };
+  } catch { return null; }
+}
+
+export async function removePersistentSession(): Promise<void> {
+  try { await withStore('readwrite', (store) => store.delete(PERSISTENT_KEY)); } catch { /* fail closed: next restore asks password */ }
+}
+
+// Persistent-session tradeoff: the random device key and its encrypted blob live in
+// the same browser profile. OS/profile access can therefore unlock this session,
+// matching Signal's local-disk convenience tradeoff. WebAuthn PRF remains the
+// stronger persistence path and stays on the roadmap for browsers that support it.
 
 // --- teklif bayrağı: "bir kez sor" — reddedilen cihazda bir daha çıkma ---
 

@@ -212,6 +212,7 @@ export default {
     recoveryTitle: 'frase de recuperación',
     passwordTitle: 'cambiar contraseña',
     logoutConfirm: '¿Cerrar sesión en este dispositivo?',
+lock: 'bloquear sesión',
     logoutTitle: 'cerrar sesión',
     keylogWarning: 'advertencia de seguridad — {message}. no confíes en ninguna clave de este servidor hasta que se resuelva',
     keylogForkWarning: 'advertencia de seguridad — otro cliente observó un sello diferente del registro de claves (posible view-splitting: el servidor podría estar mostrando registros distintos a usuarios distintos). verifica con una comparación de sellos fuera de banda',
@@ -230,6 +231,10 @@ export default {
       keylogOk: 'consistente — coincide con la clave publicada',
     },
     security: {
+      keepSessionTitle: "Mantener la sesión abierta en este dispositivo",
+      keepSessionHint: "Tras recargar, desbloquea el blob de identidad cifrado sin pedir la contraseña. Quien acceda a este perfil del navegador también puede abrirlo.",
+      keepSessionOn: "activado — este dispositivo puede restaurar la sesión",
+      keepSessionOff: "desactivado — se pedirá la contraseña tras recargar",
       passkeyTitle: 'Recordar este dispositivo (passkey)',
       passkeyHint: 'al recargar la página, vuelves con huella/PIN en lugar de la contraseña — la clave se deriva del hardware de passkey, ningún código en la página (incluyéndonos) puede leerla',
       passkeyOn: 'activo — este dispositivo está recordado',

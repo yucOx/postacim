@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RoomContext, AudioTrack, useTracks } from '@livekit/components-react';
 import type { TrackReference } from '@livekit/components-react';
 import { Track } from 'livekit-client';
-import { Bell, Home, LogOut, Menu, MessageCircle, Search, Users, X, Settings as SettingsIcon } from 'lucide-react';
+import { Bell, Home, Lock, LogOut, Menu, MessageCircle, Search, Users, X, Settings as SettingsIcon } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
 import { wsConnect, wsDisconnect, onWsStatus, lastCloseInfo, type WsStatus } from '../ws/socket';
@@ -143,6 +143,7 @@ export default function Shell() {
   const { t } = useT();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  const lock = useAuthStore((s) => s.lock);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [profileModal, setProfileModal] = useState(false);
   const [settingsModal, setSettingsModal] = useState(false);
@@ -405,6 +406,9 @@ export default function Shell() {
             <SettingsIcon size={18} />
           </button>
           <div className="hidden min-[440px]:block"><LocalePicker variant="icon" /></div>
+          <button onClick={() => void lock()} aria-label={t('shell.lock')} className="ui-tool" title={t('shell.lock')}>
+            <Lock size={17} />
+          </button>
           <button onClick={() => setConfirmLogout(true)} aria-label={t('shell.logoutTitle')} className="ui-tool ui-danger" title={t('shell.logoutTitle')}>
             <LogOut size={18} />
           </button>

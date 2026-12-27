@@ -212,6 +212,7 @@ export default {
     recoveryTitle: 'phrase de récupération',
     passwordTitle: 'changer le mot de passe',
     logoutConfirm: 'Se déconnecter sur cet appareil ?',
+lock: 'verrouiller la session',
     logoutTitle: 'se déconnecter',
     keylogWarning: 'avertissement de sécurité — {message}. ne faites confiance à aucune clé sur ce serveur tant que le problème n est pas résolu',
     keylogForkWarning: 'avertissement de sécurité — un autre client a observé un tampon de registre de clés différent (view-splitting possible : le serveur pourrait montrer des registres différents à des utilisateurs différents). vérifie par une comparaison de tampons hors bande',
@@ -230,6 +231,10 @@ export default {
       keylogOk: 'cohérent — correspond à la clé publiée',
     },
     security: {
+      keepSessionTitle: "Garder la session ouverte sur cet appareil",
+      keepSessionHint: "Après rechargement, le blob d’identité chiffré est ouvert sans demander le mot de passe. Toute personne ayant accès à ce profil du navigateur peut aussi l’ouvrir.",
+      keepSessionOn: "activé — cet appareil peut restaurer la session",
+      keepSessionOff: "désactivé — le mot de passe sera demandé après rechargement",
       passkeyTitle: 'Se souvenir de cet appareil (passkey)',
       passkeyHint: 'au rechargement de la page, tu reviens avec empreinte/PIN au lieu du mot de passe — la clé est dérivée du matériel passkey, aucun code sur la page (nous inclus) ne peut la lire',
       passkeyOn: 'actif — cet appareil est mémorisé',

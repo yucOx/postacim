@@ -211,6 +211,7 @@ export default {
     recoveryTitle: 'recovery phrase',
     passwordTitle: 'change password',
     logoutConfirm: 'Sign out on this device?',
+lock: 'lock session',
     logoutTitle: 'log out',
     keylogWarning: 'security warning — {message}. do not trust any key on this server until the issue is resolved',
     keylogForkWarning: 'security warning — another client observed a different keylog head stamp (possible view-splitting: the server may be showing different ledgers to different users). verify with an out-of-band stamp comparison',
@@ -235,6 +236,10 @@ export default {
       keylogOk: 'consistent — matches the key you published',
     },
     security: {
+      keepSessionTitle: 'Keep this device signed in',
+      keepSessionHint: 'After refresh, unlocks the encrypted identity blob without asking for your password. Anyone with access to this browser profile may unlock it.',
+      keepSessionOn: 'on — this device can restore the session',
+      keepSessionOff: 'off — password is required after refresh',
       passkeyTitle: 'Remember this device (passkey)',
       passkeyHint: 'on page reload, you come back with fingerprint/PIN instead of the password — the key is derived from the passkey hardware, code on the page (us included) cannot read it',
       passkeyOn: 'active — this device is remembered',

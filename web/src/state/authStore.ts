@@ -17,6 +17,7 @@ import {
   declineDeviceOffer,
   enrollDeviceUnlock as enrollDeviceUnlockRecord,
   refreshDeviceUnlockAm,
+  savePersistentSession, loadPersistentSession, removePersistentSession,
   removeDeviceUnlockRecord,
   unlockWithPasskey,
   unwrapLinkedDeviceSecret,
@@ -149,6 +150,9 @@ interface AuthState {
   enrollDeviceUnlock: () => Promise<void>;
   /** profil: cihaz kilidini kaldır — teklif de bir daha çıkmaz */
   removeDeviceUnlock: () => Promise<void>;
+  persistentSession: boolean;
+  setPersistentSession: (enabled: boolean) => Promise<void>;
+  lock: () => Promise<void>;
   reauthenticate: (password: string) => Promise<void>;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
   getAccountLockStatus: () => Promise<{ configured: boolean; locked_until: number | null; attempts: number }>;
@@ -170,6 +174,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'loading',
   user: null,
   ...lockedKeys,
+  persistentSession: false,
 
   register: async (nick, password, recoveryWords, turnstileToken) => {
     await sodiumReady;
@@ -494,7 +499,29 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await refreshDeviceUnlockAm(browserWebAuthn, b64(next.authMaterial));
   },
 
+  setPersistentSession: async (enabled) => {
+    if (!enabled) {
+      localStorage.removeItem('pgv_keep_session');
+      await removePersistentSession();
+      set({ persistentSession: false });
+      return;
+    }
+    const { user, authMaterial, privateKey, signPrivateKey, deviceId } = get();
+    if (!user || !authMaterial || !privateKey) throw new Error('kimlik anahtarı hazır değil');
+    await savePersistentSession({ userId: user.id, nick: user.nick, am: b64(authMaterial), pk: b64(privateKey), ...(signPrivateKey ? { sk: b64(signPrivateKey) } : {}), ...(deviceId ? { did: b64(deviceId) } : {}) });
+    localStorage.setItem('pgv_keep_session', '1');
+    set({ persistentSession: true });
+  },
+
+  lock: async () => {
+    await removePersistentSession();
+    localStorage.removeItem('pgv_keep_session');
+    get().expireSession();
+  },
+
   logout: async () => {
+    await removePersistentSession();
+    localStorage.removeItem('pgv_keep_session');
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     clearDhKeyCaches();
     // cihaz kilidi kaydı bilinçli olarak kalır — login ekranındaki passkey
@@ -526,6 +553,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return;
     }
     const { kek, authMaterial } = get();
+    if (localStorage.getItem('pgv_keep_session') === '1') {
+      const persisted = await loadPersistentSession();
+      if (persisted && persisted.authMaterial && persisted.privateKey && matchesIdentity(me.user, persisted.privateKey)) {
+        const next = deviceAuthedPatch(me.user, persisted);
+        set({ ...next, persistentSession: true });
+        await get().ensureSignIdentity();
+        return;
+      }
+      await removePersistentSession();
+    }
     if (kek && get().user?.id === me.user.id) {
       await sodiumReady;
       try {
