@@ -411,18 +411,26 @@ export function decryptText(
   //    anahtarlarıyla asla açılmaz; openAll taraması (her çağrıda ≤10k deneme,
   //    aşağıda iki kez koşar) önce çalışırsa her mesaj ~20k gereksiz op yer ve
   //    geçmiş açılışı saniyelerce dondurur — v4 deploy'undan beri böyleydi.
-  if (dhCtx && senderId && ct.length >= DH_HEADER_LEN + 16) {
-    const seed = ratchetChainSeed(key, senderId);
-    const head = decodeDhHeader(ct);
-    if (head) {
-      let dhOut: Uint8Array;
+  // Sealed-sender v6: satırda gönderen YOK ('__sealed__' → NULL) — DH zinciri
+  // gönderen başına tohumlanır, alıcı adayları TEK TEK dener; yalnız gerçek
+  // gönderenin tohumu MAC'i açar. Bilinen gönderen → tek deneme (eskisi gibi).
+  if (dhCtx && ct.length >= DH_HEADER_LEN + 16) {
+    const senderTry: string[] = senderId ? [senderId] : (senderCandidates ?? []);
+    const headSealed = decodeDhHeader(ct);
+    const dhOutSealed: Uint8Array | null = headSealed ? (() => {
       try {
-        dhOut = dhShared(dhCtx.myPriv, head.dhPub);
+        const out = dhShared(dhCtx.myPriv, headSealed.dhPub);
+        return out.length === 32 ? out : null;
       } catch {
-        dhOut = new Uint8Array(0); // tüm-sıfır paylaşılan sır → tarama düşürür
+        return null;
       }
-      if (dhOut.length === 32) {
-        const stepRoot = dhStepRoot(seed, dhOut, head.j);
+    })() : null;
+    if (senderTry.length && headSealed && dhOutSealed) {
+      for (const cand of senderTry.slice(0, 512)) {
+        const seed = ratchetChainSeed(key, cand);
+        const head = headSealed;
+        const dhOut = dhOutSealed;
+          const stepRoot = dhStepRoot(seed, dhOut, head.j);
         const stepId = `${b64(head.dhPub)}:${head.j}`;
         if (ct.length >= DH_HEADER_LEN + MAC_LEN + 16) {
           const body = ct.slice(DH_HEADER_LEN, ct.length - MAC_LEN);
@@ -430,15 +438,15 @@ export function decryptText(
           for (let l = 0; l < DH_STEP_MSGS; l++) {
             const idx = head.base + l;
             const aadStr = aad(scope, channelId, version, binding, idx, toHex(head.dhPub));
-            const cached = skippedKeyCache.peek(senderId, stepId, l);
+            const cached = skippedKeyCache.peek(cand, stepId, l);
             const pt = tryOpen(cached ?? dhMsgKey(stepRoot, l), aadStr, body);
             if (!pt || pt[0] !== PAD_MAGIC_V5) continue;
             const parsed = verifyV5(pt, body, tag, idx, ct.slice(0, DH_HEADER_LEN), aadStr);
             // tüketim YALNIZ tam doğrulama (AEAD + MAC) sonrası — erken tüketim
             // MAC başarısızlığında out-of-order teslimatı kalıcı kaybettirir
-            skippedKeyCache.consume(senderId, stepId, l);
+            skippedKeyCache.consume(cand, stepId, l);
             for (let skipped = 0; skipped < l; skipped++) {
-              if (!skippedKeyCache.peek(senderId, stepId, skipped)) skippedKeyCache.put(senderId, stepId, skipped, dhMsgKey(stepRoot, skipped));
+              if (!skippedKeyCache.peek(cand, stepId, skipped)) skippedKeyCache.put(cand, stepId, skipped, dhMsgKey(stepRoot, skipped));
             }
             return parsed;
           }
@@ -450,7 +458,7 @@ export function decryptText(
           for (let l = 0; l < DH_STEP_MSGS; l++) {
             const idx = head.base + l;
             const aadStr = aad(scope, channelId, version, binding, idx, toHex(head.dhPub));
-            const cached = skippedKeyCache.peek(senderId, stepId, l);
+            const cached = skippedKeyCache.peek(cand, stepId, l);
             const msgKey = cached ?? dhMsgKey(stepRoot, l);
             const pt = tryOpen(msgKey, aadStr, body);
             if (!pt) continue;
@@ -472,8 +480,8 @@ export function decryptText(
             }
             // Preserve keys for earlier out-of-order messages in RAM only.
             for (let skipped = 0; skipped < l; skipped++) {
-              if (!skippedKeyCache.peek(senderId, stepId, skipped)) {
-                skippedKeyCache.put(senderId, stepId, skipped, dhMsgKey(stepRoot, skipped));
+              if (!skippedKeyCache.peek(cand, stepId, skipped)) {
+                skippedKeyCache.put(cand, stepId, skipped, dhMsgKey(stepRoot, skipped));
               }
             }
             return parseBody(pt, idx);

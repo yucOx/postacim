@@ -52,9 +52,8 @@ function keyFor(channelId: string): { version: number; key: Uint8Array } | null 
   const info =
     app.dms.find((d) => d.id === channelId) ??
     app.gdms.find((g) => g.id === channelId);
-  if (!info) { console.info('[dm-send] NO INFO', channelId.slice(0, 10)); return null; }
+  if (!info) return null;
   const key = app.dmChannelKeys[channelId]?.[info.key_version];
-  if (!key) console.info('[dm-send] NO KEY', channelId.slice(0, 10), 'kv=' + info.key_version, 'epochs=' + Object.keys(app.dmChannelKeys[channelId] || {}).join(','));
   return key ? { version: info.key_version, key } : null;
 }
 
@@ -155,7 +154,6 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
   const edited = { editedAt: raw.edited_at ?? undefined };
   // önbellekte kalıcı-failure olarak bilinen satır: taramayı hiç başlatma
   if (deadRows.has(rowKey(raw))) {
-    console.info('[dm-dec] DEADROW', raw.channel_id.slice(0, 10), 'kv=' + raw.key_version);
     return {
       id: raw.id,
       channelId: raw.channel_id,
@@ -191,14 +189,12 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
   const kind = kindOf(raw.channel_id);
   const app = useAppStore.getState();
   const key = useAppStore.getState().dmChannelKeys[raw.channel_id]?.[raw.key_version];
-  if (!key) console.info('[dm-dec] keyFor NULL', raw.channel_id.slice(0, 10), 'kv=' + raw.key_version, 'epochKeys=' + Object.keys(useAppStore.getState().dmChannelKeys[raw.channel_id] || {}).join(','));
   // recompute the AAD binding: decrypt only succeeds when the server kept
   // both columns intact — a forged/dropped binding renders the body unreadable
   const bind =
     raw.client_id != null && raw.sent_at_client != null
       ? { clientId: raw.client_id, clientSentAt: raw.sent_at_client }
       : undefined;
-  console.info('[dm-dec] bind=' + (bind ? bind.clientId.slice(0, 8) + ':' + bind.clientSentAt : 'undefined'), 'clientId=' + String(raw.client_id).slice(0, 8), 'csa=' + String(raw.sent_at_client));
   if (!key) {
     pendingRaw.set(rowKey(raw), raw);
     return {
@@ -221,7 +217,6 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
     // anchor'ı belirler (Faz 5b hotfix v2) — taraflar aynı çifti türetir, kendi
     // mesajımız da açılabilir; gdm'de epok çapası (klasik 5c).
     let myPriv: Uint8Array | null = null;
-    console.info('[dm-dec] ctx kind=' + kind, 'keyVar=' + (key ? 'VAR' : 'NULL'), 'ch=' + raw.channel_id.slice(0, 10));
     if (kind === 'dm') {
       // çift [ben, peer] — sender_id DEĞİL: kendi mesajımızda sender=ben,
       // [ben, ben] çifti gönderim çapasından farklı çıkar (5b hotfix v2).
@@ -262,8 +257,6 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       ...(raw.reply_to ? { replyTo: { id: raw.reply_to, nick: opened.reply_sender_id ? senderNick(app, opened.reply_sender_id) : raw.reply_nick ?? '' } } : {}),
     };
   } catch (err) {
-    // GEÇİCİ TELEMETRİ
-    console.info('[dm-dec] FAIL', raw.channel_id.slice(0, 10), 'kv=' + raw.key_version, 'perm=' + (err instanceof DecryptError ? String(err.permanent) : '?'), 'sender=' + String(raw.sender_id).slice(0, 10), String(err).slice(0, 90));
     if (err instanceof DecryptError && err.permanent) {
       deadRows.add(rowKey(raw));
       pendingRaw.delete(rowKey(raw));
@@ -426,7 +419,6 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     // ratchet index'i per (channel, key_version) sayaçtan tüketilir; v4 DH adımı
     // kararı bu index üzerinden verilir (step_base = adımın ilk index'i)
     const index = nextSendIndex(dmId, keyInfo.version);
-    console.info('[dm-enc] send', dmId.slice(0, 10), 'kv=' + keyInfo.version, 'index=' + index);
     const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
@@ -491,7 +483,6 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const replySenderId = replyTo ? get().messages[dmId]?.find((m) => m.id === replyTo)?.senderId : undefined;
     const ttl = ttlSeconds(dmId);
     const index = nextSendIndex(dmId, keyInfo.version);
-    console.info('[dm-enc] send', dmId.slice(0, 10), 'kv=' + keyInfo.version, 'index=' + index);
     const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
@@ -540,7 +531,6 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const capability = original?.sealedSender ? getMessageCapability(original.clientId) : null;
     const clientSentAt = Date.now();
     const index = nextSendIndex(dmId, keyInfo.version);
-    console.info('[dm-enc] send', dmId.slice(0, 10), 'kv=' + keyInfo.version, 'index=' + index);
     const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,

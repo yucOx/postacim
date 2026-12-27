@@ -431,15 +431,10 @@ export const useAppStore = create<AppState>((set, get) => {
     const dms: DmInfo[] = (data.dms ?? []).map((d) => {
       if (d.my_wrapped_key) {
         if (!dmKeys[d.id]?.[d.key_version]) recoveredDmIds.push(d.id);
-        try {
-          dmKeys[d.id] = {
-            ...(dmKeys[d.id] ?? {}),
-            [d.key_version]: unwrapMyKey(d.my_wrapped_key, publicKey, privateKey),
-          };
-          console.info('[dm-key] unwrap OK', d.id.slice(0, 10), 'myPub=' + b64(publicKey).slice(0, 12));
-        } catch (e) {
-          console.info('[dm-key] unwrap FAIL', d.id.slice(0, 10), 'kv=' + d.key_version, 'myPub=' + b64(publicKey).slice(0, 12), String(e).slice(0, 80));
-        }
+        dmKeys[d.id] = {
+          ...(dmKeys[d.id] ?? {}),
+          [d.key_version]: unwrapMyKey(d.my_wrapped_key, publicKey, privateKey),
+        };
       }
       return { ...d, my_wrapped_key: null };
     });
@@ -904,8 +899,6 @@ export const useAppStore = create<AppState>((set, get) => {
         ],
       },
     });
-    // GEÇİCİ TELEMETRİ
-    console.info('[dm-wrap] peer', userId.slice(0, 8), 'friendPub=' + String(friend.public_key).slice(0, 12), 'myPub=' + b64(publicKey).slice(0, 12));
     if (!res.channel.existing) {
       set({ dmChannelKeys: setKeyEpoch(get().dmChannelKeys, res.channel.id, 1, key) });
     }
