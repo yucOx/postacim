@@ -5,6 +5,7 @@ export interface HubClient {
   userId: string;
   nick: string;
   deviceId: string | null;
+  tokenHash: string;
   communities: Set<string>;
   alive: boolean;
 }
@@ -77,7 +78,7 @@ class Hub {
     ),
   );
 
-  register(ws: WebSocket, user: { id: string; nick: string; device_id?: string | null }): void {
+  register(ws: WebSocket, user: { id: string; nick: string; device_id?: string | null }, tokenHash: string): void {
     // grace içinde geri döndüyse presence hiç düşmedi — "online" duyurusu
     // gerekmez (tekrar yayın peers'ta fark yaratmaz ama gereksiz)
     const returning = this.leaveGraces.has(user.id);
@@ -89,7 +90,7 @@ class Hub {
         }[]
       ).map((r) => r.community_id),
     );
-    this.clients.set(ws, { userId: user.id, nick: user.nick, deviceId: user.device_id ?? null, communities, alive: true });
+    this.clients.set(ws, { userId: user.id, nick: user.nick, deviceId: user.device_id ?? null, tokenHash, communities, alive: true });
     // the user reconnected inside the grace window — presence never dropped,
     // cancel the pending real-leave
     const grace = this.leaveGraces.get(user.id);
@@ -225,9 +226,9 @@ class Hub {
     }
   }
 
-  closeUserPrimary(userId: string, reason: string): void {
+  closeUserSession(userId: string, tokenHash: string, reason: string): void {
     for (const [ws, client] of this.clients) {
-      if (client.userId === userId && client.deviceId === null) ws.close(4003, reason);
+      if (client.userId === userId && client.tokenHash === tokenHash) ws.close(4003, reason);
     }
   }
 

@@ -27,14 +27,14 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
     const deviceId = split > 0 && id.slice(0, split) !== 'primary' ? id.slice(0, split) : null;
     const createdAt = Number(id.slice(split + 1));
     if (!Number.isInteger(createdAt)) return reply.code(400).send({ error: 'invalid session' });
-    const row = db.prepare('SELECT device_id FROM sessions WHERE user_id = ? AND created_at = ? AND revoked_at IS NULL').get(req.user.id, createdAt) as { device_id: string | null } | undefined;
+    const row = db.prepare('SELECT token_hash, device_id FROM sessions WHERE user_id = ? AND created_at = ? AND revoked_at IS NULL').get(req.user.id, createdAt) as { token_hash: string; device_id: string | null } | undefined;
     if (!row || row.device_id !== deviceId) return reply.code(404).send({ error: 'session not found' });
     if (deviceId) {
       revokeDeviceSessions(req.user.id, deviceId);
       hub.closeUserDevice(req.user.id, deviceId, 'session revoked');
     } else {
-      db.prepare('DELETE FROM sessions WHERE user_id = ? AND created_at = ?').run(req.user.id, createdAt);
-      hub.closeUserPrimary(req.user.id, 'session revoked');
+      db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND created_at = ?').run(Date.now(), req.user.id, createdAt);
+      hub.closeUserSession(req.user.id, row.token_hash, 'session revoked');
     }
     return reply.code(204).send();
   });

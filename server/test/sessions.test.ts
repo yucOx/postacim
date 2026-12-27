@@ -75,7 +75,9 @@ describe('active sessions privacy contract', () => {
     const token = await loginAgain(alice);
     const second = { ...alice, token } as TestUser;
     const ws = await openSocket(second);
+    const currentWs = await openSocket(alice);
     const closed = new Promise<number>((resolve) => ws.once('close', (code) => resolve(code)));
+    const currentClosed = new Promise<number>((resolve) => currentWs.once('close', (code) => resolve(code)));
     const listed = await alice.call('GET', '/sessions/active');
     const body = await listed.json() as { sessions: { id: string; current: boolean; created_at: number }[] };
     const target = body.sessions.filter((session) => !session.current).sort((a, b) => b.created_at - a.created_at)[0];
@@ -83,6 +85,8 @@ describe('active sessions privacy contract', () => {
     const revoked = await alice.call('DELETE', `/sessions/${encodeURIComponent(target!.id)}`);
     expect(revoked.status).toBe(204);
     expect(await Promise.race([closed, new Promise<number>((resolve) => setTimeout(() => resolve(-1), 1000))])).toBe(4003);
+    expect(await Promise.race([currentClosed, new Promise<number>((resolve) => setTimeout(() => resolve(-1), 1000))])).toBe(-1);
+    currentWs.close();
     const auth = await fetch(`${srv.baseUrl}/auth/me`, { headers: { cookie: `pgv_session=${token}` } });
     expect(auth.status).toBe(401);
   });

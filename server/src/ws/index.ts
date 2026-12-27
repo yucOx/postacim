@@ -1,6 +1,6 @@
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { FastifyInstance } from 'fastify';
-import { verifySession } from '../auth/sessions.js';
+import { sha256, verifySession } from '../auth/sessions.js';
 import { hub } from './hub.js';
 import { db } from '../db.js';
 import { getDm } from '../lib/social.js';
@@ -61,7 +61,7 @@ export function attachWs(app: FastifyInstance): void {
         authed = true;
         userId = user.id;
         clearTimeout(authTimer);
-        hub.register(ws, user);
+        hub.register(ws, user, sha256(token!));
         ws.send(JSON.stringify({ type: 'ready' }));
         return;
       }
