@@ -435,6 +435,8 @@ export const useAppStore = create<AppState>((set, get) => {
           ...(dmKeys[d.id] ?? {}),
           [d.key_version]: unwrapMyKey(d.my_wrapped_key, publicKey, privateKey),
         };
+        // GEÇİCİ TELEMETRİ
+        console.info('[dm-key] OK', d.id.slice(0, 10), 'KEYHASH=' + b64(dmKeys[d.id][d.key_version]).slice(0, 12));
       }
       return { ...d, my_wrapped_key: null };
     });
