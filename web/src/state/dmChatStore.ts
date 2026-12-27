@@ -217,6 +217,8 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
     // anchor'ı belirler (Faz 5b hotfix v2) — taraflar aynı çifti türetir, kendi
     // mesajımız da açılabilir; gdm'de epok çapası (klasik 5c).
     let myPriv: Uint8Array | null = null;
+    const sortedCtx = kind === 'dm' ? dmAnchorIds(raw.channel_id) : null;
+    console.info('[dm-dec] ctx', 'keyVar=' + (key ? 'VAR' : 'NULL'), 'sorted=' + (sortedCtx ? sortedCtx.map((x) => x.slice(0, 8)).join('|') : 'NULL'), 'ch=' + raw.channel_id.slice(0, 10));
     if (kind === 'dm') {
       // çift [ben, peer] — sender_id DEĞİL: kendi mesajımızda sender=ben,
       // [ben, ben] çifti gönderim çapasından farklı çıkar (5b hotfix v2).
