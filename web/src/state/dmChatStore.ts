@@ -228,7 +228,10 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
     } else if (key) {
       myPriv = dhAnchor(kind, key).privateKey;
     }
-    const opened = decryptText(
+    let opened;
+    try {
+      console.info('[dm-dec] PRE-CALL ch=' + raw.channel_id.slice(0, 10), 'ct=' + String(raw.ciphertext).length);
+      opened = decryptText(
         raw.channel_id,
         raw.key_version,
         key,
