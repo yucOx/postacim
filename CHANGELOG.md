@@ -6,7 +6,20 @@ manifest'i üretilir (bkz. README "Doğrulama"); sürüm kesme kararı sahipte.
 
 ## [Unreleased]
 
-(empty)
+- **Düzeltildi:** Sealed-sender v6 DM zarfları tüm istemcilerde okunamazdı. DH decrypt yolu gönderen aday taraması, imza doğrulaması ve v6 çerçeve kabulüyle dört katmanda onarıldı. (2db1b45, 9cc3329, ca78916, 81a55f0)
+- **Fixed:** Sealed-sender v6 DM envelopes were unreadable across clients. The DH decrypt path was repaired across four layers with sender-candidate scanning, signature verification and v6 frame acceptance. (2db1b45, 9cc3329, ca78916, 81a55f0)
+- **Düzeltildi:** Bootstrap tamamlanmadan gelen WS mesajları kalıcı olarak okunamaz kalıyordu. `pendingRaw` ve `redecryptPending` ile anahtarlar geldikten sonra yeniden çözümleme eklendi. (47f56bd)
+- **Fixed:** WS messages arriving before bootstrap could remain permanently unreadable. `pendingRaw` and `redecryptPending` now retry decryption after keys arrive. (47f56bd)
+- **Güvenlik:** Cihaz-bağlı blob yeniden kimlik doğrulamasında kimlik anahtarı eşleşmezse oturum artık sessizce kabul edilmiyor, fail-loud davranıyor. (a940c08)
+- **Security:** Device-bound blob re-authentication now fails loudly when the identity key does not match. (a940c08)
+- **Düzeltildi:** Kullanıcı popout'u React #185 ve kararsız Zustand selector nedeniyle tüm uygulamayı çökertebiliyordu. Siyah ekran yolu kapatıldı. (4f89786)
+- **Fixed:** A user popout could crash the whole application through React #185 and an unstable Zustand selector, producing a black screen. (4f89786)
+- **Düzeltildi / Güvenlik:** KT uyarı zinciri ayrıştırıldı. Inclusion hataları artık fork bandı üretmiyor. Tek bir doğrulanamayan anahtar tüm bootstrap'ı düşürmüyor, kullanıcılar isimli listede gösteriliyor. Inclusion proof'ları istemcide lokal hesaplanıyor ve 30/dk sunucu limitine temas etmiyor. (61b1cc9, b6d48c0, d835581)
+- **Fixed / Security:** The KT warning chain now distinguishes inclusion failures from fork evidence. One unverifiable key no longer invalidates every bootstrap key, affected users are listed by name, and inclusion proofs are computed locally without touching the 30-per-minute server limit. (61b1cc9, b6d48c0, d835581)
+- **Eklendi:** `tools/kt-bootstrap-diagnose.mjs`, head şeması, zincir sürekliliği, Merkle kökü ve kullanıcı bazlı inclusion kanıtlarını oturumla inceleyen teşhis aracı.
+- **Added:** `tools/kt-bootstrap-diagnose.mjs`, an authenticated KT diagnostic tool for head schema, chain continuity, Merkle root and per-user inclusion proofs.
+- **Prod operasyonu:** Kayıt rate limiti test ve büyüme çalışmaları için saatlik 3'ten 20'ye çıkarıldı.
+- **Production operations:** Registration rate limiting was raised from 3 to 20 per hour for testing and growth work.
 
 ## [v1.7.0] — 2026-12-25
 

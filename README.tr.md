@@ -16,6 +16,17 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 | **Güvenliği işlet** | [Güvenlik politikası](docs/SECURITY.md) · [Olay müdahalesi](docs/INCIDENT-RESPONSE.md) · [Operatör OPSEC](docs/OPSEC-CHECKLIST.md) · [Güvenlik yol haritası](SECURITY-ROADMAP.md) |
 | **Denetle** | [Güvenlik incelemesi](docs/SECURITY-REVIEW.md) · [Denetim fonlaması](docs/AUDIT-FUNDING.md) · [Sürüm geçmişi](CHANGELOG.md) |
 
+## Sahadan dersler
+
+- **2026-12-27:** Sealed-sender v6 yeşil unit testlerle canlıya çıktı. Gerçek istemciler saatler içinde kırıldı. Unit testler modelini doğrular, tel sözleşmesini değil. Testler açık gönderen ID'leri kullanırken üretim mühürlü zarflar gönderiyordu.
+- Her masaüstü sürümünden önce gerçek Electron E2E çalışıyor. Kayıt, arkadaşlık, iki yönlü DM şifresini açma, avatar yakınlaştırma ve güvenlik bandı yok akışı **11/11** geçiyor.
+- Her düzeltme önce üretim hatasını birebir yeniden üreten regression testiyle başladı, ardından kırmızıdan yeşile doğrulandı. İstisna yok.
+- Teşhis için commit edilip sonrasında geri alınan geçici konsol ölçümleri, gün boyu tahmin yerine dakikalar içinde kanıt sağladı.
+- Her rate limit bir davranıştır. Dakikada 30 proof sınırı, büyük kişi listelerinin yarısını sessizce doğrulanamaz ilan etti. İstemci tam log'u zaten indirdiği için inclusion yolları artık sıfır proof isteğiyle yerelde türetiliyor.
+- Tek bir kararsız selector tüm uygulamayı siyah ekrana düşürebilir. React `getSnapshot` önbellekleme kuralları üretim güvenilirliğinin parçasıdır.
+- Blanket distrust kolaycılıktır. “Bu sunucudaki hiçbir anahtara güvenme” demek yerine doğrulanamayan anahtarlar isimleriyle gösteriliyor.
+- Bugünün kanıtı somut: **788 test**, baştan sona doğrulanan **184 kayıtlık** anahtar defteri zinciri ve gün içinde kapanan **9 üretim düzeltmesi**.
+
 [postacim’i aç](https://postacim.dev) · [Masaüstü istemcisi](https://github.com/yucOx/postacim-cli) · [Teknik rehber](docs/guide.tr.md) · [Sürüm geçmişi](CHANGELOG.md)
 
 [![Atölye topluluğunda tasarım kanalı, görsel paylaşımı, yanıtlar ve tepkiler](docs/screenshots/desktop-tr.png)](docs/screenshots/desktop-tr.png)

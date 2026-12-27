@@ -16,6 +16,17 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 | **Secure** | [Security policy](docs/SECURITY.md) · [Incident response](docs/INCIDENT-RESPONSE.md) · [Operator OPSEC](docs/OPSEC-CHECKLIST.md) · [Security roadmap](SECURITY-ROADMAP.md) |
 | **Audit** | [Security review](docs/SECURITY-REVIEW.md) · [Audit funding](docs/AUDIT-FUNDING.md) · [Changelog](CHANGELOG.md) |
 
+## Lessons from the field
+
+- **2026-12-27:** Sealed-sender v6 shipped with green unit tests. Real clients broke within hours. Unit tests validate your model, not the wire contract. The tests used explicit sender IDs while production sent sealed frames.
+- Every desktop release now runs real-Electron E2E before release. Registration, friendship, two-way DM decryption, avatar zoom and no security band pass **11/11**.
+- Every fix started with a regression test reproducing the production failure, then red-to-green verification. No exceptions.
+- Temporary console measurements, committed for diagnosis and reverted afterwards, replaced day-long guesses with evidence in minutes.
+- Every rate limit is behavior. The 30 proofs-per-minute limit silently labeled half of large contact lists unverifiable. The client already had the full log, so inclusion paths are now derived locally with zero proof requests.
+- One unstable selector was enough to blank the entire application. React's `getSnapshot` caching rules are production concerns.
+- Blanket distrust is a shortcut. Instead of saying “trust no key on this server,” the client names the keys it could not verify.
+- Today's evidence is concrete: **788 tests**, an **184-entry** key-log chain verified end to end and **9 production fixes** closed through the day.
+
 [Open postacim](https://postacim.dev) · [Desktop client](https://github.com/yucOx/postacim-cli) · [Technical guide](docs/guide.md) · [Changelog](CHANGELOG.md)
 
 [![Design channel with a shared illustration, reactions and replies](docs/screenshots/desktop.png)](docs/screenshots/desktop.png)
