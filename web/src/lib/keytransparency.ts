@@ -240,7 +240,6 @@ export async function syncKeyLog(opts: {
     // yalnız checkpoint kanıtı yokken bas.
     const era = await verifyAgainstCheckpoint(entries);
     if (era && era.ok) {
-      console.info('[kt] stored head checkpoint-öncesi dönemden — imzalı checkpoint ile yeniden hizalandı');
       v = await verifyChain(entries, null);
     }
   }

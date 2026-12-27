@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Room, RoomEvent, Track, ExternalE2EEKeyProvider, VideoPresets, DisconnectReason, AudioPresets, LocalAudioTrack } from 'livekit-client';
+import { Room, RoomEvent, Track, ExternalE2EEKeyProvider, VideoPresets, AudioPresets, LocalAudioTrack } from 'livekit-client';
 import type { LocalParticipant, LocalTrackPublication, TrackPublishOptions, VideoCaptureOptions, AudioCaptureOptions } from 'livekit-client';
 import { shareProjector } from '../lib/projector';
 import { api } from '../api/client';
@@ -261,10 +261,6 @@ function loadNoiseFilter(): boolean {
  *  adaptiveStream + dynacast on the room this is the fast-transfer path: the SFU
  *  forwards each receiver only the layer its bandwidth supports, and unused
  *  layers are not published at all. */
-// son LiveKit disconnect sebebi — teşhis amaçlı (sunucu tarafı SFU loguyla
-// birlikte "3 kez düşme" döngüsünün kökenini adlandırır)
-let lastDisconnectReason: string | null = null;
-
 // join nesil sayacı: daha yeni bir join/leave, in-flight join'i geçersiz kılar.
 // Sidebar'ın explicit join'i ile VoiceRoom'un auto-join effect'i paralel
 // koşarsa iki bağlantı aynı LiveKit identity'si (user.id) için kavga eder —
@@ -506,22 +502,6 @@ async function connectRoom(
   });
   attachStreamSounds(room);
   room.on(RoomEvent.Disconnected, onDisconnected);
-  // mid-call kesilmelerin teşhisi: LiveKit reconnect döngüsünü kendi içinde
-  // yönetir; burada yalnız gözlemliyoruz. "Sunucudaki odaya girince 3 kez
-  // düşüp toparlanma" şikayetinin kökeni — SFU'nun disconnect sebebini ya
-  // bu konsol satırları ya docker logs livekit verecek.
-  room.on(RoomEvent.Reconnecting, () => {
-    console.warn('[livekit] reconnecting —', new Date().toISOString());
-  });
-  room.on(RoomEvent.Reconnected, () => {
-    console.warn('[livekit] reconnected —', new Date().toISOString());
-  });
-  room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
-    if (reason != null) {
-      console.warn('[livekit] disconnected —', DisconnectReason[reason] ?? reason, `(${reason})`, new Date().toISOString());
-      lastDisconnectReason = DisconnectReason[reason] ?? String(reason);
-    }
-  });
   try {
     await keyProvider.setKey(key.slice().buffer as ArrayBuffer);
     await room.setE2EEEnabled(true);
@@ -542,12 +522,6 @@ async function connectRoom(
 // gerekir) — ses istenip track gelmediyse yayıncıya nedenini söyle
 function warnNoShareAudio(room: Room, requested: boolean): void {
   const pub = room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
-  console.debug(
-    '[share-audio] gönderim: istenmiş =', requested,
-    '| track var mı =', !!pub?.track,
-    '| muted =', pub?.isMuted,
-    '| readyState =', pub?.track?.mediaStreamTrack?.readyState,
-  );
   if (requested && !pub?.track) toast.info(t('call.audioNoTrack'));
 }
 
@@ -574,9 +548,7 @@ async function applyNoiseFilter(room: Room, enabled: boolean): Promise<void> {
     } else if (!enabled && track.getProcessor()) {
       await track.stopProcessor();
     }
-  } catch (err) {
-    // filtre kurulamazsa yayın sessiz kalmasın — hatayı yut, konsola yaz
-    console.warn('[noise-filter] uygulanamadı:', err);
+  } catch {
     toast.info(t('call.noiseFilterFail'));
   }
 }
@@ -701,12 +673,6 @@ async function captureSystemAudioFallback(room: Room): Promise<boolean> {
 
 async function ensureShareAudio(room: Room, requested: boolean): Promise<void> {
   const pub = room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
-  console.debug(
-    '[share-audio] gönderim: istenmiş =', requested,
-    '| track var mı =', !!pub?.track,
-    '| muted =', pub?.isMuted,
-    '| readyState =', pub?.track?.mediaStreamTrack?.readyState,
-  );
   if (!requested || pub?.track) return;
   if (IS_LINUX && (await captureSystemAudioFallback(room))) return;
   // Linux'ta tek tarayıcı yolu sekme sesi ("kutuyu işaretle"); ekran/pencere
@@ -967,15 +933,14 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
               await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(true, withMicDevice());
               micOpened = true;
               await applyNoiseFilter(room, get().noiseFilter);
-            } catch (err) {
+            } catch {
               // seçili cihaz bayat olabilir — varsayılan cihazla bir kez daha dene
               try {
                 await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(true, undefined);
                 micOpened = true;
                 await applyNoiseFilter(room, get().noiseFilter);
-              } catch (err2) {
+              } catch {
                 // mic permission denied or no mic
-                console.warn('[mic] odaya girerken açılamadı:', err2 ?? err);
               }
             }
             if (seq !== joinSeq) {
@@ -1045,14 +1010,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
       // seçili cihaz bayat olabilir (reboot / cihaz değişimi → OverconstrainedError):
       // sistem varsayılanıyla bir kez daha dene, açılamazsa haber ver
       if (!next || !useMediaStore.getState().selected.mic) {
-        console.warn('[mic] açılamadı:', new Error('cihaz/izin'));
         toast.error(t('call.toggleFail'));
         return;
       }
       try {
         await (room.localParticipant as LocalParticipant).setMicrophoneEnabled(next, undefined);
-      } catch (err2) {
-        console.warn('[mic] açılamadı (varsayılan cihazla da):', err2);
+      } catch {
         toast.error(t('call.toggleFail'));
         return;
       }

@@ -217,8 +217,6 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
     // anchor'ı belirler (Faz 5b hotfix v2) — taraflar aynı çifti türetir, kendi
     // mesajımız da açılabilir; gdm'de epok çapası (klasik 5c).
     let myPriv: Uint8Array | null = null;
-    const sortedCtx = kind === 'dm' ? dmAnchorIds(raw.channel_id) : null;
-    console.info('[dm-dec] ctx', 'keyVar=' + (key ? 'VAR' : 'NULL'), 'sorted=' + (sortedCtx ? sortedCtx.map((x) => x.slice(0, 8)).join('|') : 'NULL'), 'ch=' + raw.channel_id.slice(0, 10));
     if (kind === 'dm') {
       // çift [ben, peer] — sender_id DEĞİL: kendi mesajımızda sender=ben,
       // [ben, ben] çifti gönderim çapasından farklı çıkar (5b hotfix v2).
@@ -228,34 +226,26 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
     } else if (key) {
       myPriv = dhAnchor(kind, key).privateKey;
     }
-    let opened;
-    try {
-      console.info('[dm-dec] PRE-CALL ch=' + raw.channel_id.slice(0, 10), 'ct=' + String(raw.ciphertext).length);
-      opened = decryptText(
-        raw.channel_id,
-        raw.key_version,
-        key,
-        raw.nonce,
-        raw.ciphertext,
-        kind,
-        bind,
-        raw.sender_id ?? undefined,
-        // Sealed satırda (sender yok) imza YOKTUR: sigCtx'i {signPublicKey:null,
-        // sentAt} objesiyle geçmek DH branch'in imza-alt-döngüsünde "imza
-        // zorunlu ama anahtar yok" THROW'una düşer ve sealed v6 DM'leri kalıcı
-        // okunamaz yapar (2026-12-27 masaüstü/web bulgusu). İmzasız = undefined.
-        ...(raw.sender_id
-          ? [{ signPublicKey: resolveSignKeys(raw.sender_id, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at }]
-          : [undefined]),
-        ...(myPriv ? [{ myPriv }] : []),
-        senderCandidates(app),
-        (candidateId: string) => resolveSignKeys(candidateId, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey),
-      );
-      console.info('[dm-dec] CALL OK ch=' + raw.channel_id.slice(0, 10));
-    } catch (e) {
-      console.info('[dm-dec] CALL THROW:', String(e).slice(0, 90));
-      throw e;
-    }
+    const opened = decryptText(
+      raw.channel_id,
+      raw.key_version,
+      key,
+      raw.nonce,
+      raw.ciphertext,
+      kind,
+      bind,
+      raw.sender_id ?? undefined,
+      // Sealed satırda (sender yok) imza YOKTUR: sigCtx'i {signPublicKey:null,
+      // sentAt} objesiyle geçmek DH branch'in imza-alt-döngüsünde "imza
+      // zorunlu ama anahtar yok" THROW'una düşer ve sealed v6 DM'leri kalıcı
+      // okunamaz yapar (2026-12-27 masaüstü/web bulgusu). İmzasız = undefined.
+      ...(raw.sender_id
+        ? [{ signPublicKey: resolveSignKeys(raw.sender_id, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at }]
+        : [undefined]),
+      ...(myPriv ? [{ myPriv }] : []),
+      senderCandidates(app),
+      (candidateId: string) => resolveSignKeys(candidateId, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey),
+    );
     pendingRaw.delete(rowKey(raw));
     const resolvedSender = opened.sender_id ?? raw.sender_id ?? '';
     return {
@@ -274,7 +264,6 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       ...(raw.reply_to ? { replyTo: { id: raw.reply_to, nick: opened.reply_sender_id ? senderNick(app, opened.reply_sender_id) : raw.reply_nick ?? '' } } : {}),
     };
   } catch (err) {
-    console.info('[dm-dec] FAIL', raw.channel_id.slice(0, 10), 'perm=' + (err instanceof DecryptError ? String(err.permanent) : '?'), String(err).slice(0, 80));
     if (err instanceof DecryptError && err.permanent) {
       deadRows.add(rowKey(raw));
       pendingRaw.delete(rowKey(raw));

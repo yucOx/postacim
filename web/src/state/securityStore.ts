@@ -74,20 +74,15 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
   },
 
   flagDhUpdateRejected: (code, channelId) => {
-    // konsola da düş: gözlemci, imzalı-geçersiz duyuru yayını fark etsin
-    console.error('dh_update duyurusu reddedildi:', code);
     set({ dhUpdateWarning: code });
     requestPqForceRekey({ channelId });
   },
 
   flagKeylogWarning: (code) => {
-    console.error('anahtar defteri doğrulama uyarısı:', code);
     set({ keylogWarning: code });
   },
 
   flagKeylogFork: (code) => {
-    // konsola da düş: gözlemci, view-splitting olasılığını fark etsin
-    console.error('anahtar defteri fork uyarısı:', code);
     if (get().keylogForkWarning === code) return;
     set({ keylogForkWarning: code });
     requestPqForceRekey();
@@ -104,8 +99,6 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
         // yayını, aynı topluluktaki diğer istemciler periyot beklememiş olur
         publishKeylogHead();
       } else {
-        // çelişki — konsola da düş: sunucu kanıtı değiştirmiş olabilir
-        console.error('anahtar defteri uyarısı:', r.warning);
         set({ keylogWarning: r.warning });
         requestPqForceRekey();
       }

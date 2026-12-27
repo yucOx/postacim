@@ -264,7 +264,6 @@ export function encryptText(
     );
     aeadKey = dhMsgKey(stepRoot, l);
     aadStr = aad(scope, channelId, version, binding, ratchet.index, toHex(dh.dhPub));
-    console.info('[enc-dh] aadTAIL=' + aadStr.slice(-110));
   }
   const ct = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
     payload,
@@ -342,7 +341,6 @@ export function decryptText(
 ): PlainMessage {
   const nonce = unb64(nonceB64);
   const ct = unb64(ciphertextB64);
-  console.info('[dec-flow] sender=' + String(senderId).slice(0, 10), 'ct=' + ct.length, 'dhCtx=' + (dhCtx ? 'VAR' : 'yok'), 'cands=' + (senderCandidates?.length ?? 0), 'sigCtx=' + (sigCtx ? (sigCtx.signPublicKey ? 'anahtarli' : 'null-obje') : 'yok'), 'scope=' + scope);
   const tryOpen = (k: Uint8Array, aadStr: string, bytes: Uint8Array): Uint8Array | null => {
     try {
       return sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
@@ -360,11 +358,9 @@ export function decryptText(
     const parsed = parseBody(pt, step);
     const v6 = pt[0] === PAD_MAGIC_V6;
     if ((pt[0] !== PAD_MAGIC_V5 && !v6) || !parsed.device_id || !expectedSender) {
-      console.info('[v5v] reject1 magic=' + pt[0] + ' device=' + (parsed.device_id ? 'var' : 'YOK') + ' expectedSender=' + (expectedSender || 'yok'));
       throw new DecryptError();
     }
     if (v6 && parsed.sender_id !== expectedSender) {
-      console.info('[v5v] reject2 inner=' + String(parsed.sender_id).slice(0, 8) + ' vs expected=' + String(expectedSender).slice(0, 8));
       throw new DecryptError();
     }
     const expected = sodium.crypto_generichash(
@@ -373,7 +369,6 @@ export function decryptText(
       messageMacKey(key, expectedSender, parsed.device_id, step),
     );
     if (!sodium.memcmp(expected, tag)) {
-      console.info('[v5v] reject3 MAC', 'ch=' + channelId.slice(0, 10), 'kv=' + version, 'step=' + step, 'sender=' + String(expectedSender).slice(0, 8), 'dev=' + String(parsed.device_id).slice(0, 10), 'header=' + (header ? 'var' : 'null'), 'aad=' + aadStr.slice(0, 24));
       throw new DecryptError();
     }
     return parsed;
@@ -398,7 +393,6 @@ export function decryptText(
   // 1) v6 sealed-sender DH path. Sender is discovered from candidate members,
   // then checked again against the encrypted payload and MAC binding.
   if (!senderId && dhCtx && senderCandidates?.length && ct.length >= DH_HEADER_LEN + MAC_LEN + 16) {
-    console.info('[dec-flow] sealed-DH branch GIRDI, head=' + String(decodeDhHeader(ct) ? 'ok' : 'null'));
     const head = decodeDhHeader(ct);
     if (head) {
       const body = ct.slice(DH_HEADER_LEN, ct.length - MAC_LEN);
@@ -439,14 +433,11 @@ export function decryptText(
       }
     })() : null;
     if (senderTry.length && headSealed && dhOutSealed) {
-      // GEÇİCİ TELEMETRİ
-      console.info('[v6dh] cand scan', senderTry.map((c) => c.slice(0, 8)).join(','), 'dhPub=' + b64(headSealed.dhPub).slice(0, 12), 'dhOut=' + b64(dhOutSealed).slice(0, 12), 'j=' + headSealed.j, 'base=' + headSealed.base);
       for (const cand of senderTry.slice(0, 512)) {
         const seed = ratchetChainSeed(key, cand);
         const head = headSealed;
         const dhOut = dhOutSealed;
-        console.info('[v6dh] seed=' + b64(seed).slice(0, 12), 'cand=' + cand.slice(0, 8));
-          const stepRoot = dhStepRoot(seed, dhOut, head.j);
+        const stepRoot = dhStepRoot(seed, dhOut, head.j);
         const stepId = `${b64(head.dhPub)}:${head.j}`;
         if (ct.length >= DH_HEADER_LEN + MAC_LEN + 16) {
           const body = ct.slice(DH_HEADER_LEN, ct.length - MAC_LEN);
@@ -456,7 +447,6 @@ export function decryptText(
             const aadStr = aad(scope, channelId, version, binding, idx, toHex(head.dhPub));
             const cached = skippedKeyCache.peek(cand, stepId, l);
             const decKey = cached ?? dhMsgKey(stepRoot, l);
-            if (l === 0) console.info('[dec-dh] cand=' + cand.slice(0, 8), 'aadTAIL=' + aadStr.slice(-110));
             const pt = tryOpen(decKey, aadStr, body);
             // v6 DH: gövde PAD_MAGIC_V6 taşır (sealed sender içeride) — V5 şartı
             // sealed v6 DM'leri buraya hiç sokmuyordu (2026-12-27 bulgusu)

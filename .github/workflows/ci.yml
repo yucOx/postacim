@@ -9,6 +9,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Block console logging in sensitive web code
+        run: |
+          if grep -rlF 'console.' web/src/crypto web/src/state web/src/lib/keytransparency.ts; then
+            echo "::error::Remove console logging from the files listed above."
+            exit 1
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -21,7 +21,7 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 - **2026-12-27:** Sealed-sender v6 shipped with green unit tests. Real clients broke within hours. Unit tests validate your model, not the wire contract. The tests used explicit sender IDs while production sent sealed frames.
 - Every desktop release now runs real-Electron E2E before release. Registration, friendship, two-way DM decryption, avatar zoom and no security band pass **11/11**.
 - Every fix started with a regression test reproducing the production failure, then red-to-green verification. No exceptions.
-- Temporary console measurements, committed for diagnosis and reverted afterwards, replaced day-long guesses with evidence in minutes.
+- We removed browser console diagnostics that exposed key material. CI now blocks console logging in web cryptography, state management, and key transparency code.
 - Every rate limit is behavior. The 30 proofs-per-minute limit silently labeled half of large contact lists unverifiable. The client already had the full log, so inclusion paths are now derived locally with zero proof requests.
 - One unstable selector was enough to blank the entire application. React's `getSnapshot` caching rules are production concerns.
 - Blanket distrust is a shortcut. Instead of saying “trust no key on this server,” the client names the keys it could not verify.
