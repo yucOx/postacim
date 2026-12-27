@@ -264,7 +264,7 @@ export function encryptText(
     );
     aeadKey = dhMsgKey(stepRoot, l);
     aadStr = aad(scope, channelId, version, binding, ratchet.index, toHex(dh.dhPub));
-    console.info('[enc-dh] aadFULL=' + aadStr);
+    console.info('[enc-dh] aadTAIL=' + aadStr.slice(-110));
   }
   const ct = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
     payload,
@@ -455,7 +455,7 @@ export function decryptText(
             const aadStr = aad(scope, channelId, version, binding, idx, toHex(head.dhPub));
             const cached = skippedKeyCache.peek(cand, stepId, l);
             const decKey = cached ?? dhMsgKey(stepRoot, l);
-            if (l === 0) console.info('[dec-dh] cand=' + cand.slice(0, 8), 'aadFULL=' + aadStr);
+            if (l === 0) console.info('[dec-dh] cand=' + cand.slice(0, 8), 'aadTAIL=' + aadStr.slice(-110));
             const pt = tryOpen(decKey, aadStr, body);
             // v6 DH: gövde PAD_MAGIC_V6 taşır (sealed sender içeride) — V5 şartı
             // sealed v6 DM'leri buraya hiç sokmuyordu (2026-12-27 bulgusu)
