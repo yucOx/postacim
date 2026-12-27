@@ -1,6 +1,6 @@
 import FriendAliasEditor from './FriendAliasEditor';
 import { ProfileDetails } from './ProfileDetails';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Ban, Crown, Flag, Key, MessageCircle, Star, UserPlus, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
@@ -20,7 +20,14 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
   const me = useAuthStore((s) => s.user);
   const publicKey = useAppStore((s) => s.publicKeys[userId]);
   const online = useAppStore((s) => !!s.online[userId]);
-  const commonCommunities = useAppStore((s) => s.communities.filter((c) => c.members.some((m) => m.id === userId)).map((c) => c.name));
+  // selector'da filter/map YENİ dizi üretir — zustand v5 + useSyncExternalStore
+  // getSnapshot önbelleği her seferinde ıska → sonsuz re-render → React #185
+  // → tüm uygulama siyah ekran (kullanıcı raporu). useMemo ile türet:
+  const communities = useAppStore((s) => s.communities);
+  const commonCommunities = useMemo(
+    () => communities.filter((c) => c.members.some((m) => m.id === userId)).map((c) => c.name),
+    [communities, userId],
+  );
   const role = useAppStore(
     (s) => s.communities.find((c) => c.id === s.activeCommunityId)?.members.find((m) => m.id === userId)?.role ?? null,
   );
