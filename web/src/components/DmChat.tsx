@@ -225,7 +225,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
           </button>
           <h1 className="truncate font-semibold text-paper-50" title={sub ?? undefined}>
             {dm ? (
-              <button type="button" className="inline-flex min-w-0 items-center gap-2 hover:text-lamp-300" onClick={() => setProfileOpen(true)} onContextMenu={(event) => { event.preventDefault(); setProfileMenu({ x: event.clientX, y: event.clientY, origin: event.currentTarget }); }} title="Profili görüntüle">
+              <button type="button" aria-haspopup="dialog" data-testid="dm-peer-profile" className="inline-flex min-w-0 items-center gap-2 hover:text-lamp-300" onClick={() => setProfileOpen(true)} onContextMenu={(event) => { event.preventDefault(); setProfileMenu({ x: event.clientX, y: event.clientY, origin: event.currentTarget }); }} title="Profili görüntüle">
                 <Avatar userId={dm.peer.id} label={dm.peer.nick} size={26} />
                 <span className="truncate">@ {title}</span>
               </button>

@@ -233,6 +233,7 @@ export default function MessageRow({ libraryActions, m, prev, replyBody, onToggl
         {!grouped && (
           <button
             onClick={() => setUserCard(true)}
+            data-testid="message-sender-profile"
             className="shrink-0 rounded-sm transition-transform hover:scale-105"
             title={t('message.userCardTitle', { name: m.nick })}
             aria-label={t('message.userCardAria', { name: m.nick })}
