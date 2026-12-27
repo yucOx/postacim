@@ -500,8 +500,6 @@ export default function Shell() {
       {keylogForkWarning && (
         <div className="shrink-0 border-b border-stamp-500/70 bg-stamp-100 px-3 py-1.5">
           <p className="text-xs font-semibold text-stamp-400">{t('shell.keylogForkWarning')}</p>
-          {/* EM-DEBUG: temporary raw fork details, revert after diagnosis. */}
-          <p className="font-mono text-[10px] text-stamp-300">{keylogForkWarning}</p>
         </div>
       )}
 
