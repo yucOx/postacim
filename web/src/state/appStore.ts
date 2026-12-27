@@ -453,7 +453,7 @@ export const useAppStore = create<AppState>((set, get) => {
     });
     const prevActiveChannel = get().activeChannelId;
     const inclusionOk = await verifyBootstrapPublicKeys(pubKeys);
-    if (!inclusionOk) useSecurityStore.getState().flagKeylogFork('bootstrap public key inclusion proof doğrulanamadı');
+    if (!inclusionOk) useSecurityStore.getState().flagKeylogWarning('bootstrap public key inclusion proof doğrulanamadı');
     if (inclusionOk) {
       const peerIds = new Set<string>();
       for (const dm of dms) peerIds.add(dm.peer.id);

@@ -32,6 +32,7 @@ interface SecurityState {
   runKeyLogCheck: (userId: string, publicKey: Uint8Array) => Promise<void>;
   flagDhUpdateRejected: (code: 'bad-signature', channelId?: string) => void;
   flagKeylogFork: (code: string) => void;
+  flagKeylogWarning: (code: string) => void;
   clearKeylogFork: () => void;
 }
 
@@ -77,6 +78,11 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
     console.error('dh_update duyurusu reddedildi:', code);
     set({ dhUpdateWarning: code });
     requestPqForceRekey({ channelId });
+  },
+
+  flagKeylogWarning: (code) => {
+    console.error('anahtar defteri doğrulama uyarısı:', code);
+    set({ keylogWarning: code });
   },
 
   flagKeylogFork: (code) => {
