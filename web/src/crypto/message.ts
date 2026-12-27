@@ -340,6 +340,7 @@ export function decryptText(
 ): PlainMessage {
   const nonce = unb64(nonceB64);
   const ct = unb64(ciphertextB64);
+  console.info('[dec-flow] sender=' + String(senderId).slice(0, 10), 'ct=' + ct.length, 'dhCtx=' + (dhCtx ? 'VAR' : 'yok'), 'cands=' + (senderCandidates?.length ?? 0), 'sigCtx=' + (sigCtx ? (sigCtx.signPublicKey ? 'anahtarli' : 'null-obje') : 'yok'), 'scope=' + scope);
   const tryOpen = (k: Uint8Array, aadStr: string, bytes: Uint8Array): Uint8Array | null => {
     try {
       return sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
@@ -386,6 +387,7 @@ export function decryptText(
   // 1) v6 sealed-sender DH path. Sender is discovered from candidate members,
   // then checked again against the encrypted payload and MAC binding.
   if (!senderId && dhCtx && senderCandidates?.length && ct.length >= DH_HEADER_LEN + MAC_LEN + 16) {
+    console.info('[dec-flow] sealed-DH branch GIRDI, head=' + String(decodeDhHeader(ct) ? 'ok' : 'null'));
     const head = decodeDhHeader(ct);
     if (head) {
       const body = ct.slice(DH_HEADER_LEN, ct.length - MAC_LEN);
