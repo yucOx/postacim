@@ -229,6 +229,7 @@ lock: 'lock session',
   },
   settings: {
     title: 'Settings',
+    version: 'Version {version}',
     tabs: {
       account: 'Account',
       security: 'Security',

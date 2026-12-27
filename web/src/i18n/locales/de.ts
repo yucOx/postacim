@@ -230,6 +230,7 @@ lock: 'Sitzung sperren',
   },
   settings: {
     title: 'Einstellungen',
+    version: 'Version {version}',
     tabs: { account: 'Konto', security: 'Sicherheit', notifications: 'Benachrichtigungen', devices: 'Geräte', media: 'Sprache & Video' },
     account: {
       profileBtn: 'Profil bearbeiten',

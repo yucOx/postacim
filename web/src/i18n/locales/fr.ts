@@ -230,6 +230,7 @@ lock: 'verrouiller la session',
   },
   settings: {
     title: 'Paramètres',
+    version: 'Version {version}',
     tabs: { account: 'Compte', security: 'Sécurité', notifications: 'Notifications', devices: 'Appareils', media: 'Voix et vidéo' },
     account: {
       profileBtn: 'Modifier le profil',

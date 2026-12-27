@@ -36,6 +36,7 @@ import { useProfileCoalesceStore } from '../state/profileCoalesceStore';
 import { useI18nStore } from '../i18n/store';
 import { LOCALES, LOCALE_LABEL, LOCALE_FLAG, type Locale } from '../i18n/types';
 import { useT } from '../i18n/I18nProvider';
+import { readDesktopVersion } from '../lib/appVersion';
 import { useAuthStore } from '../state/authStore';
 import { useAppStore } from '../state/appStore';
 import { api } from '../api/client';
@@ -72,6 +73,7 @@ const sha256Hex = async (value: string): Promise<string> => Array.from(new Uint8
  *  zamanda ProfileModal'da da var — iki yol erişim, sıfır gizli alan. */
 export default function SettingsModal({ onClose, initialTab = 'account' }: { onClose: () => void; initialTab?: Tab }): React.ReactNode {
   const { t } = useT();
+  const desktopVersion = readDesktopVersion(typeof window === 'undefined' ? undefined : window);
   const [tab, setTab] = useState<Tab>(initialTab);
   const baseId = useId();
   const shortcuts = shortcutCopy[useI18nStore(s => s.locale)];
@@ -140,6 +142,7 @@ export default function SettingsModal({ onClose, initialTab = 'account' }: { onC
           </div>
         ))}
       </div>
+      {desktopVersion && <p className="mt-3 text-center text-[11px] text-paper-500">{t('settings.version', { version: desktopVersion })}</p>}
     </Modal>
   );
 }

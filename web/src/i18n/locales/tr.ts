@@ -240,6 +240,7 @@ lock: 'oturumu kilitle',
   // SettingsModal — dil bölümü
   settings: {
     title: 'Ayarlar',
+    version: 'Sürüm {version}',
     tabs: {
       account: 'Hesap',
       security: 'Güvenlik',

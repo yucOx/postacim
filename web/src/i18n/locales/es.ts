@@ -230,6 +230,7 @@ lock: 'bloquear sesión',
   },
   settings: {
     title: 'Ajustes',
+    version: 'Versión {version}',
     tabs: { account: 'Cuenta', security: 'Seguridad', notifications: 'Notificaciones', devices: 'Dispositivos', media: 'Voz y vídeo' },
     account: {
       profileBtn: 'Editar perfil',
