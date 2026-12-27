@@ -37,6 +37,7 @@ import { noiseRoutes } from './routes/noise.js';
 import { attachWs } from './ws/index.js';
 import { expireExpiredMessages } from './lib/expire.js';
 import { cleanupExpiredAttachments } from './lib/attachments.js';
+import { sessionRoutes } from './routes/sessions.js';
 
 export const app = Fastify({
   // we sit behind nginx, which OVERWRITES X-Forwarded-For with $remote_addr
@@ -144,6 +145,7 @@ await app.register(userRoutes, { prefix: '/api' });
 await app.register(gdmRoutes, { prefix: '/api' });
 await app.register(keyRoutes, { prefix: '/api' });
 await app.register(deviceRoutes, { prefix: '/api' });
+await app.register(sessionRoutes, { prefix: '/api' });
 
 // anahtar defteri: özellikten önce kaydolmuş hesaplar için eksik satırları
 // işle (tek yazı yolu appendKeyLog — sadece ekler)

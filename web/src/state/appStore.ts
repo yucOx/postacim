@@ -1088,6 +1088,9 @@ export const useAppStore = create<AppState>((set, get) => {
             void sec.runKeyLogCheck(auth.user.id, auth.publicKey);
           }
         }
+      } else if (e.type === 'session:new') {
+        const d = e as unknown as { label: string; time: number };
+        toast.info(t('settings.sessions.new', { label: d.label, time: new Date(d.time).toLocaleString() }));
       } else if (e.type === 'device:link_request') {
         // Faz 7 — primary cihaza yeni cihaz bağlama isteği. Modal açar.
         const d = e as unknown as { device_id: string; device_name: string; ephemeral_pub: string };

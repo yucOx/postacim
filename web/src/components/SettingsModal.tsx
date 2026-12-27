@@ -38,6 +38,7 @@ import { LOCALES, LOCALE_LABEL, LOCALE_FLAG, type Locale } from '../i18n/types';
 import { useT } from '../i18n/I18nProvider';
 import { useAuthStore } from '../state/authStore';
 import { useAppStore } from '../state/appStore';
+import { api } from '../api/client';
 import { useSecurityStore } from '../state/securityStore';
 import { useDeviceStore, parseQrInvitePayload, type DeviceInfo, type QrClaim, type QrInvite, type QrStatus } from '../state/deviceStore';
 import { useBackupStore } from '../state/backupStore';
@@ -893,6 +894,16 @@ function QrMatrix({ value }: { value: string }): React.ReactNode {
   </div>;
 }
 
+function ActiveSessions(): React.ReactNode {
+  const { t } = useT();
+  const auth = useAuthStore();
+  const [sessions, setSessions] = useState<{ id: string; label: string; created_at: number; last_active: number; current: boolean }[]>([]);
+  const [pending, setPending] = useState<(typeof sessions)[number] | null>(null);
+  useEffect(() => { void api<{ sessions: typeof sessions }>('/sessions/active').then(r => setSessions(r.sessions)).catch(() => setSessions([])); }, []);
+  const end = async (session: (typeof sessions)[number]): Promise<void> => { if (session.current) { await auth.logout(); return; } await api(`/sessions/${encodeURIComponent(session.id)}`, { method: 'DELETE' }); setSessions((list) => list.filter((item) => item.id !== session.id)); };
+  return <div className="rounded-xl border border-night-700 bg-night-850 p-3 text-sm"><div className="font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-paper-500">{t('settings.sessions.title')}</div><p className="mt-1 text-xs text-paper-400">{t('settings.sessions.hint')}</p><div className="mt-2 space-y-1">{sessions.length === 0 ? <p className="text-xs text-paper-500">{t('settings.sessions.empty')}</p> : sessions.map((session) => <div key={session.id} className={`flex items-center gap-2 rounded-lg p-2 ${session.current ? 'border border-lamp-500/50 bg-lamp-100/20' : 'bg-night-800'}`}><div className="min-w-0 flex-1"><div className="truncate font-semibold">{session.label} {session.current && <span className="text-xs text-lamp-300">({t('settings.sessions.current')})</span>}</div><div className="text-[11px] text-paper-500">{new Date(session.created_at).toLocaleString()} · {new Date(session.last_active).toLocaleString()}</div></div><button type="button" className="btn-ghost !text-xs" onClick={() => session.current ? void end(session) : setPending(session)}>{session.current ? t('settings.sessions.logout') : t('settings.sessions.revoke')}</button></div>)}</div>{pending && <ConfirmDialog title={t('settings.sessions.title')} message={t('settings.sessions.confirm')} confirmLabel={t('settings.sessions.revoke')} onCancel={() => setPending(null)} onConfirm={() => { const item = pending; setPending(null); void end(item); }} />}</div>;
+}
+
 function DevicesTab(): React.ReactNode {
   const { t } = useT();
   const devices = useDeviceStore((s) => s.devices);
@@ -1013,6 +1024,7 @@ function DevicesTab(): React.ReactNode {
 
   return (
     <div className="flex flex-col gap-3">
+      <ActiveSessions />
       <div className="rounded-xl border border-night-700 bg-night-850 p-3 text-sm">
         <div className="flex items-start gap-2.5">
           <Monitor size={18} className="mt-0.5 shrink-0 text-lamp-500" />

@@ -225,6 +225,12 @@ class Hub {
     }
   }
 
+  closeUserPrimary(userId: string, reason: string): void {
+    for (const [ws, client] of this.clients) {
+      if (client.userId === userId && client.deviceId === null) ws.close(4003, reason);
+    }
+  }
+
   /** Dedup + batch: identical frame strings on the same socket collapse; every
    *  distinct frame is kept in order and flushed on the BROADCAST_TICK_MS tick.
    *  First enqueue schedules the timer; later ones just queue (trailing flush

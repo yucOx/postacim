@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { config } from '../config.js';
 import { db } from '../db.js';
+import { hub } from '../ws/hub.js';
 
 export interface SessionUser {
   id: string;
@@ -22,6 +23,11 @@ export function issueSession(userId: string, deviceId: string | null = null): st
   db.prepare(
     'INSERT INTO sessions(token_hash, user_id, device_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
   ).run(sha256(token), userId, deviceId, now + config.sessionTtlDays * 86_400_000, now);
+  const label = deviceId
+    ? ((db.prepare('SELECT name FROM users_devices WHERE id = ? AND user_id = ?').get(deviceId, userId) as { name?: string } | undefined)?.name || deviceId.slice(0, 8))
+    : 'primary';
+  // Existing sockets belong to other live sessions. New socket is not registered yet.
+  hub.sendToUser(userId, { type: 'session:new', label, time: now });
   return token;
 }
 
