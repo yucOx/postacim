@@ -247,6 +247,11 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
         ...(myPriv ? [{ myPriv }] : []),
         senderCandidates(app),
       );
+      console.info('[dm-dec] CALL OK ch=' + raw.channel_id.slice(0, 10));
+    } catch (e) {
+      console.info('[dm-dec] CALL THROW:', String(e).slice(0, 90));
+      throw e;
+    }
     pendingRaw.delete(rowKey(raw));
     const resolvedSender = opened.sender_id ?? raw.sender_id ?? '';
     return {
