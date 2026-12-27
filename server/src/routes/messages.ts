@@ -29,7 +29,6 @@ interface PostBody {
   capability?: string;
 }
 
-const SEALED_SENDER_PLACEHOLDER = '__sealed__';
 const isSealedSender = (value: unknown): boolean => value === true || value === 'true' || value === 1 || value === '1';
 const CAPABILITY_RE = /^[A-Za-z0-9+/]{43}=$/;
 
@@ -128,7 +127,7 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
       const now = Date.now();
       const sealedSender = isSealedSender(body.sealed_sender);
       if (sealedSender && (typeof body.capability !== 'string' || !CAPABILITY_RE.test(body.capability))) return reply.code(400).send({ error: 'geçersiz mesaj verisi' });
-      const senderId = sealedSender ? SEALED_SENDER_PLACEHOLDER : req.user.id;
+      const senderId = req.user.id;
       // kaybolan mesajlar: null = kapalı; süresi geçmiş veya tavan üstü reddedilir
       const expiresAt = parseExpiresAt(body.expires_at, now);
       if (expiresAt === undefined) {
@@ -168,8 +167,8 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
       const message = {
         id: attachment ? insertWithAttachment() : Number(msgInsert.run(id, senderId, body.key_version, body.nonce, body.ciphertext, now, clientId, sentAtClient, replyTo, expiresAt, body.capability ?? null).lastInsertRowid),
         channel_id: id,
-        sender_id: sealedSender ? null : req.user.id,
-        nick: sealedSender ? null : req.user.nick,
+        sender_id: req.user.id,
+        nick: req.user.nick,
         key_version: body.key_version,
         nonce: body.nonce,
         ciphertext: body.ciphertext,
@@ -177,7 +176,7 @@ export async function messageRoutes(app: FastifyInstance): Promise<void> {
         client_id: clientId,
         sent_at_client: sentAtClient,
         reply_to: replyTo,
-        reply_nick: sealedSender ? null : replyNick,
+        reply_nick: replyNick,
         expires_at: expiresAt,
         reactions: [],
       };

@@ -45,9 +45,10 @@ export async function messageDeleteRoutes(app: FastifyInstance): Promise<void> {
       const uid = req.user.id;
       const capability = (req.body as { capability?: unknown } | undefined)?.capability ?? (req.query as { capability?: unknown }).capability;
       const canDelete = (row: { sender_id: string; capability?: string | null }, role?: 'owner' | 'admin' | 'member'): boolean =>
-        row.sender_id === '__sealed__'
+        (!!role && isStaff(role)) ||
+        (row.sender_id === '__sealed__'
           ? typeof capability === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(capability) && capability === row.capability
-          : row.sender_id === uid || (!!role && isStaff(role));
+          : row.sender_id === uid);
 
       if (scope === 'ch') {
         const ch = getChannel(channelId);
@@ -99,7 +100,7 @@ export async function messageDeleteRoutes(app: FastifyInstance): Promise<void> {
         const row = gdmRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
         // sender or the group creator may tombstone
-        if (!canDelete(row) && !(row.sender_id !== '__sealed__' && gdm.creator_id === uid)) {
+        if (!canDelete(row) && gdm.creator_id !== uid) {
           return reply.code(403).send({ error: 'bu mesajı silme yetkin yok' });
         }
         if (!row.deleted) {

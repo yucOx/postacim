@@ -1,6 +1,8 @@
 // Account deletion: one transaction wipes identity, authored messages, DMs
 // and owned communities; gdm creator role transfers. Other users untouched.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import Database from 'better-sqlite3';
+import path from 'node:path';
 import { startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
@@ -9,6 +11,18 @@ let alice: TestUser, bob: TestUser;
 const NONCE = 'A'.repeat(32);
 const CT = 'Q'.repeat(24);
 const W = (c: string): string => c.repeat(48);
+const capabilityFor = (index: number): string => 'A'.repeat(42) + String.fromCharCode(65 + index) + '=';
+
+function seedLegacyMessage(dataDir: string, channelId: string, table: 'messages' | 'gdm_messages', index: number): number {
+  const database = new Database(path.join(dataDir, 'posta.db'));
+  database.pragma('foreign_keys = OFF');
+  const row = database
+    .prepare(`INSERT INTO ${table}(channel_id, sender_id, key_version, nonce, ciphertext, sent_at, capability)
+              VALUES (?, '__sealed__', 1, ?, ?, ?, ?)`)
+    .run(channelId, NONCE, CT, Date.now(), capabilityFor(index));
+  database.close();
+  return Number(row.lastInsertRowid);
+}
 
 interface Channel {
   id: string;
@@ -39,7 +53,7 @@ beforeAll(async () => {
   await friend(alice, bob);
 });
 
-afterAll(() => srv.stop());
+afterAll(() => (srv ? srv.stop() : undefined));
 
 describe('DELETE /users/me', () => {
   it('setup: both sides leave data behind', async () => {
@@ -56,6 +70,8 @@ describe('DELETE /users/me', () => {
     // alice's message inside bob's community
     expect(
       (await alice.call('POST', `/channels/${bc.channels[0]!.id}/messages`, {
+        sealed_sender: true,
+        capability: capabilityFor(1),
         key_version: 1,
         nonce: NONCE,
         ciphertext: CT,
@@ -78,8 +94,20 @@ describe('DELETE /users/me', () => {
     expect(gdm.status).toBe(201);
     const gdmId = ((await gdm.json()) as { channel: { id: string } }).channel.id;
     expect(
-      (await alice.call('POST', `/gdms/${gdmId}/messages`, { key_version: 1, nonce: NONCE, ciphertext: CT })).status,
+      (await alice.call('POST', `/gdms/${gdmId}/messages`, {
+        sealed_sender: true,
+        capability: capabilityFor(2),
+        key_version: 1,
+        nonce: NONCE,
+        ciphertext: CT,
+      })).status,
     ).toBe(201);
+    const ownerRow = seedLegacyMessage(srv.dataDir, bc.channels[0]!.id, 'messages', 3);
+    expect((await bob.call('DELETE', `/messages/ch/${bc.channels[0]!.id}/${ownerRow}`)).status).toBe(200);
+    const memberRow = seedLegacyMessage(srv.dataDir, bc.channels[0]!.id, 'messages', 4);
+    expect((await alice.call('DELETE', `/messages/ch/${bc.channels[0]!.id}/${memberRow}`)).status).toBe(403);
+    const creatorRow = seedLegacyMessage(srv.dataDir, gdmId, 'gdm_messages', 5);
+    expect((await alice.call('DELETE', `/messages/gdm/${gdmId}/${creatorRow}`)).status).toBe(200);
     // dm alice ↔ bob with an authored message
     const dm = await alice.call('POST', '/dms', {
       user_id: bob.userId,
@@ -108,10 +136,15 @@ describe('DELETE /users/me', () => {
     const bobCom = boot.communities.find((c) => c.name === 'bob-com')!;
     expect(bobCom).toBeTruthy();
     const hist = (await (await bob.call('GET', `/channels/${bobCom.channels[0]!.id}/messages`)).json()) as {
-      messages: { sender_id: string }[];
+      messages: { sender_id: string | null; deleted: number }[];
     };
-    expect(hist.messages.every((m) => m.sender_id === bob.userId)).toBe(true);
-    expect(hist.messages.length).toBe(1);
+    // Tombstoned rows remain visible in history listings.
+    expect(hist.messages).toHaveLength(3);
+    expect(hist.messages.filter((m) => m.sender_id === bob.userId)).toHaveLength(1);
+    expect(hist.messages.filter((m) => m.sender_id === null)).toHaveLength(2);
+    expect(hist.messages.filter((m) => m.sender_id === null && m.deleted === 1)).toHaveLength(1);
+    expect(hist.messages.filter((m) => m.sender_id === null && m.deleted === 0)).toHaveLength(1);
+    expect(hist.messages.some((m) => m.sender_id === alice.userId)).toBe(false);
     // dm channel deleted for both sides
     const dms = (await (await bob.call('GET', '/dms')).json()) as { dms: unknown[] };
     expect(dms.dms).toHaveLength(0);
