@@ -202,16 +202,6 @@ export function attachWs(app: FastifyInstance): void {
         if (!sender) return;
         for (const communityId of msg.communities as string[]) {
           if (!memberRole(communityId, userId)) continue; // üye değilse bu scope atlanır
-          // EM-DEBUG: temporary keylog publisher trace, revert after diagnosis.
-          console.log('[EM-DEBUG] keylog_head', JSON.stringify({ nick: sender.nick, id: msg.id, hash: msg.hash.slice(0, 8), ts: Date.now() }));
-          const localEntry = db.prepare('SELECT entry_hash FROM key_log WHERE id = ?').get(msg.id) as
-            | { entry_hash: string }
-            | undefined;
-          const localMax = db.prepare('SELECT MAX(id) AS id FROM key_log').get() as
-            | { id: number | null }
-            | undefined;
-          // EM-DEBUG: compare relayed head against this server's local chain.
-          console.log('[EM-DEBUG] keylog_head vs local', JSON.stringify({ nick: sender.nick, id: msg.id, remote: msg.hash.slice(0, 8), local: localEntry?.entry_hash?.slice(0, 8) ?? null, localMaxId: localMax?.id ?? null }));
           hub.broadcast(communityId, {
             type: 'keylog_head',
             community_id: communityId,
