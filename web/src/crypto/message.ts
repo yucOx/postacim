@@ -426,10 +426,13 @@ export function decryptText(
       }
     })() : null;
     if (senderTry.length && headSealed && dhOutSealed) {
+      // GEÇİCİ TELEMETRİ
+      console.info('[v6dh] cand scan', senderTry.map((c) => c.slice(0, 8)).join(','), 'dhPub=' + b64(headSealed.dhPub).slice(0, 12), 'dhOut=' + b64(dhOutSealed).slice(0, 12), 'j=' + headSealed.j, 'base=' + headSealed.base);
       for (const cand of senderTry.slice(0, 512)) {
         const seed = ratchetChainSeed(key, cand);
         const head = headSealed;
         const dhOut = dhOutSealed;
+        console.info('[v6dh] seed=' + b64(seed).slice(0, 12), 'cand=' + cand.slice(0, 8));
           const stepRoot = dhStepRoot(seed, dhOut, head.j);
         const stepId = `${b64(head.dhPub)}:${head.j}`;
         if (ct.length >= DH_HEADER_LEN + MAC_LEN + 16) {
