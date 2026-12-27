@@ -257,6 +257,8 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       ...(raw.reply_to ? { replyTo: { id: raw.reply_to, nick: opened.reply_sender_id ? senderNick(app, opened.reply_sender_id) : raw.reply_nick ?? '' } } : {}),
     };
   } catch (err) {
+    // GEÇİCİ TELEMETRİ
+    console.info('[dm-dec] FAIL', raw.channel_id.slice(0, 10), 'kv=' + raw.key_version, 'perm=' + (err instanceof DecryptError ? String(err.permanent) : '?'), 'sender=' + String(raw.sender_id).slice(0, 10), String(err).slice(0, 90));
     if (err instanceof DecryptError && err.permanent) {
       deadRows.add(rowKey(raw));
       pendingRaw.delete(rowKey(raw));
@@ -419,6 +421,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     // ratchet index'i per (channel, key_version) sayaçtan tüketilir; v4 DH adımı
     // kararı bu index üzerinden verilir (step_base = adımın ilk index'i)
     const index = nextSendIndex(dmId, keyInfo.version);
+    console.info('[dm-enc] send', dmId.slice(0, 10), 'kv=' + keyInfo.version, 'index=' + index);
     const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
@@ -483,6 +486,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const replySenderId = replyTo ? get().messages[dmId]?.find((m) => m.id === replyTo)?.senderId : undefined;
     const ttl = ttlSeconds(dmId);
     const index = nextSendIndex(dmId, keyInfo.version);
+    console.info('[dm-enc] send', dmId.slice(0, 10), 'kv=' + keyInfo.version, 'index=' + index);
     const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
@@ -531,6 +535,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
     const capability = original?.sealedSender ? getMessageCapability(original.clientId) : null;
     const clientSentAt = Date.now();
     const index = nextSendIndex(dmId, keyInfo.version);
+    console.info('[dm-enc] send', dmId.slice(0, 10), 'kv=' + keyInfo.version, 'index=' + index);
     const dh = await dhParamsFor(dmId, kindOf(dmId), keyInfo.version, keyInfo.key, index);
     const enc = encryptText(dmId, keyInfo.version, keyInfo.key, body, kindOf(dmId), { clientId, clientSentAt }, false, {
       senderId,
