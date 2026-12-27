@@ -371,7 +371,7 @@ export function decryptText(
       messageMacKey(key, expectedSender, parsed.device_id, step),
     );
     if (!sodium.memcmp(expected, tag)) {
-      console.info('[v5v] reject3 MAC', 'ch=' + channelId.slice(0, 10), 'kv=' + version, 'step=' + step, 'sender=' + String(expectedSender).slice(0, 8), 'dev=' + b64(parsed.device_id).slice(0, 8), 'header=' + (header ? 'var' : 'null'), 'aad=' + aadStr.slice(0, 24));
+      console.info('[v5v] reject3 MAC', 'ch=' + channelId.slice(0, 10), 'kv=' + version, 'step=' + step, 'sender=' + String(expectedSender).slice(0, 8), 'dev=' + String(parsed.device_id).slice(0, 10), 'header=' + (header ? 'var' : 'null'), 'aad=' + aadStr.slice(0, 24));
       throw new DecryptError();
     }
     return parsed;
