@@ -39,6 +39,25 @@ export async function merkleRoot(entryHashes: string[]): Promise<string> {
   return toHex(await root(leaves));
 }
 
+async function localInclusionPath(entryHashes: string[], index: number): Promise<string[]> {
+  if (entryHashes.length <= 1) return [];
+  const split = 2 ** Math.floor(Math.log2(entryHashes.length - 1));
+  if (index < split) return [...await localInclusionPath(entryHashes.slice(0, split), index), toHex(await merkleRootBytes(entryHashes.slice(split)))];
+  return [...await localInclusionPath(entryHashes.slice(split), index - split), toHex(await merkleRootBytes(entryHashes.slice(0, split)))];
+}
+
+async function merkleRootBytes(entryHashes: string[]): Promise<Uint8Array> {
+  if (entryHashes.length === 0) return sha256(new Uint8Array());
+  if (entryHashes.length === 1) return leafHash(entryHashes[0]!);
+  const split = 2 ** Math.floor(Math.log2(entryHashes.length - 1));
+  return nodeHash(await merkleRootBytes(entryHashes.slice(0, split)), await merkleRootBytes(entryHashes.slice(split)));
+}
+
+export async function localInclusionProof(entryHashes: string[], index: number, treeSize = entryHashes.length): Promise<string[]> {
+  if (!Number.isInteger(index) || !Number.isInteger(treeSize) || treeSize < 1 || treeSize > entryHashes.length || index < 0 || index >= treeSize) throw new RangeError('invalid Merkle inclusion index');
+  return localInclusionPath(entryHashes.slice(0, treeSize), index);
+}
+
 export async function verifyInclusion(
   entryHash: string,
   index: number,
@@ -231,7 +250,9 @@ export async function verifyBootstrapPublicKeysDetailed(publicKeys: Record<strin
         continue;
       }
       try {
-        const included = await verifyInclusionEntry(entry.entry_hash, entry.id - 1, merkleHead);
+        const index = entries.indexOf(entry);
+        const proof = await localInclusionProof(entries.map((candidate) => candidate.entry_hash), index, merkleHead.tree_size);
+        const included = await verifyInclusion(entry.entry_hash, index, merkleHead.tree_size, proof, merkleHead.root);
         if (included) verifiedPublicKeys[userId] = publicKey;
         else unverifiedUserIds.push(userId);
       } catch {
