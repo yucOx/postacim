@@ -213,7 +213,7 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     const next = current.length + 1;
     if (next > 21) return reply.code(400).send({ error: 'en fazla 21 üye' });
     const pqMap = body.pq_ciphertexts ? gdmPqMap(body.pq_ciphertexts, [...current, newMember]) : undefined;
-    if (body.key_version !== gdm.key_version + 1 || !fullKeySet(body.wrapped_keys, [...current, newMember], body.key_version) || (body.pq_ciphertexts && !pqMap)) {
+    if (body.key_version !== gdm.key_version + 1 || !fullKeySet(body.wrapped_keys, [...current, newMember], body.key_version)) {
       return reply.code(400).send({ error: 'yeni sürüm anahtarlar tüm üyeleri kapsamalı' });
     }
     const tx = db.transaction(() => {

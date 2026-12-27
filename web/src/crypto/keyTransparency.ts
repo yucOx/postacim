@@ -17,6 +17,7 @@ export interface MerkleCheckpoint extends MerkleHead {
 
 const STATE_KEY = 'pgv.keytransparency.state';
 export const CHECKPOINT_PUBLIC_KEY_B64 = '6IlM454rTpNWmELw6GGSjxpsT+/WOhm14xfp8rGfOrE=';
+export const CHECKPOINT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const CHECKPOINT_RAW_URL = 'https://raw.githubusercontent.com/yucOx/postacim/checkpoints/keylog-checkpoint.json';
 const enc = new TextEncoder();
 
@@ -155,10 +156,12 @@ export async function verifyCheckpointSignature(checkpoint: MerkleCheckpoint, pu
 }
 
 export async function fetchCheckpoint(): Promise<MerkleCheckpoint | null> {
-  const response = await fetch(`${CHECKPOINT_RAW_URL}?t=${Date.now()}`, { cache: 'no-store' });
-  if (!response.ok) return null;
+  const response = await fetch(`${CHECKPOINT_RAW_URL}?t=${Date.now()}`, { cache: 'no-store' }).catch(() => null);
+  if (!response?.ok) return null;
   const candidate = await response.json() as Partial<MerkleCheckpoint>;
   if (!Number.isInteger(candidate.tree_size) || typeof candidate.root !== 'string' || typeof candidate.timestamp !== 'number' || typeof candidate.server !== 'string' || typeof candidate.ci_signature !== 'string') throw new Error('malformed checkpoint');
+  // stale = our CI is late, not proof of an attack: treat it like 'unreachable'
+  if (Date.now() - candidate.timestamp > CHECKPOINT_MAX_AGE_MS) return null;
   return candidate as MerkleCheckpoint;
 }
 
@@ -169,7 +172,7 @@ export async function verifyHead(
 ): Promise<{ ok: true } | { ok: false; warning: string }> {
   if (!Number.isInteger(head.tree_size) || head.tree_size < 0 || !/^[0-9a-f]{64}$/.test(head.root)) return { ok: false, warning: 'anahtar defteri Merkle head biçimi geçersiz' };
   if (checkpoint) {
-    const checkpointFresh = Number.isInteger(checkpoint.timestamp) && checkpoint.timestamp <= Date.now() && Date.now() - checkpoint.timestamp <= 7 * 24 * 60 * 60 * 1000;
+    const checkpointFresh = Number.isInteger(checkpoint.timestamp) && checkpoint.timestamp <= Date.now() && Date.now() - checkpoint.timestamp <= CHECKPOINT_MAX_AGE_MS;
     if (!checkpointFresh || !await verifySig(checkpoint)) {
       return { ok: false, warning: 'anahtar defteri imzalı checkpoint ile uyuşmuyor' };
     }
@@ -182,12 +185,8 @@ export async function verifyHead(
     if (checkpoint.tree_size === head.tree_size) {
       if (checkpoint.root !== head.root) return { ok: false, warning: 'anahtar defteri imzalı checkpoint ile uyuşmuyor' };
     } else if (checkpoint.tree_size < head.tree_size) {
-      let proof: { old_size: number; new_size: number; old_root: string; new_root: string; proof: string[] };
-      try {
-        proof = await api(`/keys/log/proof/consistency?old=${checkpoint.tree_size}&new=${head.tree_size}`);
-      } catch {
-        return { ok: false, warning: 'anahtar defteri consistency proof alınamadı' };
-      }
+      // a failed request throws: 'could not check', callers must not alarm
+      const proof = await api<{ old_size: number; new_size: number; old_root: string; new_root: string; proof: string[] }>(`/keys/log/proof/consistency?old=${checkpoint.tree_size}&new=${head.tree_size}`);
       if (proof.old_size !== checkpoint.tree_size || proof.new_size !== head.tree_size || proof.old_root !== checkpoint.root || proof.new_root !== head.root || !await verifyConsistency(checkpoint.root, head.root, checkpoint.tree_size, head.tree_size, proof.proof)) {
         return { ok: false, warning: 'anahtar defteri imzalı checkpoint ile uyuşmuyor' };
       }
@@ -199,12 +198,7 @@ export async function verifyHead(
   if (!stored) { saveKtState(head); return { ok: true }; }
   if (head.tree_size < stored.tree_size) return { ok: false, warning: 'anahtar defteri eski Merkle epokuna döndü' };
   if (head.tree_size === stored.tree_size) return stored.root === head.root ? { ok: true } : { ok: false, warning: 'anahtar defteri Merkle root çelişkisi' };
-  let proof: { old_size: number; new_size: number; old_root: string; new_root: string; proof: string[] };
-  try {
-    proof = await api(`/keys/log/proof/consistency?old=${stored.tree_size}&new=${head.tree_size}`);
-  } catch {
-    return { ok: false, warning: 'anahtar defteri Merkle consistency proof alınamadı' };
-  }
+  const proof = await api<{ old_size: number; new_size: number; old_root: string; new_root: string; proof: string[] }>(`/keys/log/proof/consistency?old=${stored.tree_size}&new=${head.tree_size}`);
   if (proof.old_size !== stored.tree_size || proof.new_size !== head.tree_size || proof.old_root !== stored.root || proof.new_root !== head.root || !await verifyConsistency(stored.root, head.root, stored.tree_size, head.tree_size, proof.proof)) {
     return { ok: false, warning: 'anahtar defteri Merkle consistency proof doğrulanamadı' };
   }
@@ -226,6 +220,8 @@ export interface BootstrapKeyVerification {
   /** Per-user failures do not invalidate keys that have valid inclusion proofs. */
   verifiedPublicKeys: Record<string, string>;
   unverifiedUserIds: string[];
+  /** network/429/5xx: nothing was checked, nothing was contradicted */
+  unavailable?: boolean;
   warning?: string;
 }
 
@@ -247,6 +243,8 @@ export async function verifyBootstrapPublicKeysDetailed(publicKeys: Record<strin
       after = page.entries[page.entries.length - 1]!.id;
       if (page.entries.length < 500) break;
     }
+    // someone may register between the head and the log request
+    if (entries.length > (head.tree_size as number)) entries.length = head.tree_size as number;
     if (entries.length !== head.tree_size || entries.some((entry, index) => entry.id !== index + 1 || typeof entry.prev_hash !== 'string')) {
       return { ok: false, verifiedPublicKeys: {}, unverifiedUserIds: [], warning: 'anahtar defteri kayıtları eksik veya kopuk' };
     }
@@ -282,7 +280,7 @@ export async function verifyBootstrapPublicKeysDetailed(publicKeys: Record<strin
       ...(unverifiedUserIds.length ? { warning: 'bazı kullanıcı anahtarları Merkle inclusion kanıtıyla doğrulanamadı' } : {}),
     };
   } catch {
-    return { ok: false, verifiedPublicKeys: {}, unverifiedUserIds: [], warning: 'anahtar defteri doğrulaması başarısız' };
+    return { ok: false, unavailable: true, verifiedPublicKeys: {}, unverifiedUserIds: [], warning: 'anahtar defteri doğrulaması başarısız' };
   }
 }
 

@@ -1,5 +1,6 @@
 export default {
   common: {
+    keylogUnavailable: 'unabhängige Überprüfung ist derzeit nicht möglich',
     error: 'Fehler',
     failed: 'Aktion fehlgeschlagen',
     ok: 'ok',

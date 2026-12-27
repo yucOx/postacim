@@ -49,6 +49,12 @@ import { useSecurityStore } from '../state/securityStore';
 import { readRoute } from '../router';
 import { shareGain } from '../lib/callAudio';
 
+export function KeylogStatus({ unavailable, warning, t }: { unavailable: boolean; warning: string | null; t: (key: 'common.keylogUnavailable') => string }): React.ReactNode {
+  if (warning) return <div role="alert" className="shrink-0 border-b border-stamp-500/70 bg-stamp-100 px-3 py-1.5"><p className="text-xs font-semibold text-stamp-400">{warning}</p></div>;
+  if (unavailable) return <p role="status" className="shrink-0 border-b border-night-700 bg-night-850 px-3 py-1.5 text-xs text-paper-400">{t('common.keylogUnavailable')}</p>;
+  return null;
+}
+
 /** Uzak sesin TEK oynatıcısı — Shell seviyesinde yaşar: CallStage arama
  *  küçültülünce sökülür, ses kesilmesin diye. CallStage'in içinde ikinci bir
  *  oynatıcı AÇILMAZ: aynı track iki elemandan çalınca yayın sesi düğmesi/
@@ -265,6 +271,7 @@ export default function Shell() {
   const dmMessages = useDmChatStore((s) => s.messages);
   useUnreadStore((s) => s.readMap);
   const keylogWarning = useSecurityStore((s) => s.keylogWarning);
+  const keylogUnavailable = useSecurityStore((s) => s.keylogUnavailable);
   const keylogForkWarning = useSecurityStore((s) => s.keylogForkWarning);
   const identityChangeWarning = useSecurityStore((s) => s.identityChangeWarning);
   const dhUpdateWarning = useSecurityStore((s) => s.dhUpdateWarning);
@@ -479,11 +486,15 @@ export default function Shell() {
       {/* anahtar defteri çelişkisi — zincir kopmuş / yeniden yazılmış /
           kimliğimiz başka anahtarla yayınlanıyor: bariz kırmızı */}
       {keylogWarning && (
-        <div className="shrink-0 border-b border-stamp-500/70 bg-stamp-100 px-3 py-1.5">
+        <div role="alert" className="shrink-0 border-b border-stamp-500/70 bg-stamp-100 px-3 py-1.5">
           <p className="text-xs font-semibold text-stamp-400">
             {t('shell.keylogWarning', { message: keylogWarning })}
           </p>
         </div>
+      )}
+
+      {keylogUnavailable && !keylogWarning && (
+        <KeylogStatus unavailable warning={keylogWarning} t={t} />
       )}
 
       {/* dh_update self-update duyurusu imza doğrulamasını geçemedi (Faz 5d) —

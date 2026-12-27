@@ -194,7 +194,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
         { myPriv: dhAnchor('ch', key).privateKey },
         senderCandidates(app),
       );
-    const resolvedSender = opened.sender_id ?? raw.sender_id ?? '';
+    const resolvedSender = raw.sender_id ?? opened.sender_id ?? '';
     return {
       id: raw.id,
       channelId: raw.channel_id,

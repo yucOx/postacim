@@ -65,6 +65,11 @@ import {
 } from '../crypto/deviceTransfer';
 
 type Tab = 'account' | 'security' | 'devices' | 'notifications' | 'media' | 'shortcuts';
+export function KeylogStatus({ unavailable, warning, text }: { unavailable: boolean; warning: string | null; text: string }): React.ReactNode {
+  if (warning) return <p role="alert" className="mt-1 text-xs text-red-300">{warning}</p>;
+  if (unavailable) return <p role="status" className="mt-1 text-xs text-paper-400">{text}</p>;
+  return <p className="mt-1 text-xs text-lamp-300">—</p>;
+}
 const sha256Hex = async (value: string): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))).map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** Kapsamlı ayarlar: Hesap (profil özet + anahtar defteri durumu), Güvenlik
@@ -158,6 +163,7 @@ function AccountTab(): React.ReactNode {
   const [persistentError, setPersistentError] = useState(false);
   const keylogStamp = useSecurityStore((s) => s.keylogStamp);
   const keylogWarning = useSecurityStore((s) => s.keylogWarning);
+  const keylogUnavailable = useSecurityStore((s) => s.keylogUnavailable);
   const locale = useI18nStore((s) => s.locale);
   const setLocale = useI18nStore((s) => s.setLocale);
   const presenceHidden = useAppStore((s) => s.presenceHidden);
@@ -209,7 +215,9 @@ function AccountTab(): React.ReactNode {
           {t('settings.account.keylogTitle')}
         </div>
         {keylogWarning ? (
-          <p role="alert" className="mt-1 text-xs text-red-300">{keylogWarning}</p>
+          <KeylogStatus unavailable={keylogUnavailable} warning={keylogWarning} text={t('common.keylogUnavailable')} />
+        ) : keylogUnavailable ? (
+          <KeylogStatus unavailable={keylogUnavailable} warning={keylogWarning} text={t('common.keylogUnavailable')} />
         ) : (
           <p className="mt-1 text-xs text-lamp-300">
             {keylogStamp ? t('settings.account.keylogOk') : '—'}

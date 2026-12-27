@@ -77,22 +77,32 @@ describe('register + login', () => {
     expect(otherIp.status).toBe(401); // own bucket, not the global one
   });
 
-  it('login account rate limit is shared across IPs', async () => {
+  it('a stranger cannot lock an account out of login', async () => {
     const target = await makeUser(srv.baseUrl, 'rla' + Math.floor(Math.random() * 1e6));
-    for (let i = 0; i < 5; i++) {
+    const good = b64((await deriveKeys(target.password, target.salt)).authMaterial);
+    const login = (auth_material: string, ip: string) =>
+      fetch(`${srv.baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip },
+        body: JSON.stringify({ nick: target.nick, auth_material }),
+      });
+    for (let i = 0; i < 5; i++) expect((await login('A'.repeat(44), '10.31.0.1')).status).toBe(401);
+    expect((await login(good, '10.31.0.99')).status).toBe(200);
+  });
+
+  it('failed logins on one account are still capped across IPs', async () => {
+    const target = await makeUser(srv.baseUrl, 'rlc' + Math.floor(Math.random() * 1e6));
+    const codes: number[] = [];
+    for (let i = 0; i < 31; i++) {
       const r = await fetch(`${srv.baseUrl}/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': `10.31.0.${i + 1}` },
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': `10.32.0.${i + 1}` },
         body: JSON.stringify({ nick: target.nick, auth_material: 'A'.repeat(44) }),
       });
-      expect(r.status).toBe(401);
+      codes.push(r.status);
     }
-    const sixth = await fetch(`${srv.baseUrl}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '10.31.0.99' },
-      body: JSON.stringify({ nick: target.nick, auth_material: 'A'.repeat(44) }),
-    });
-    expect(sixth.status).toBe(429);
+    expect(codes.slice(0, 30).every((c) => c === 401)).toBe(true);
+    expect(codes[30]).toBe(429);
   });
 });
 

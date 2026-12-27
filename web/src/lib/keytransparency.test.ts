@@ -1,6 +1,6 @@
 // Anahtar defteri zincir doğrulaması — saf fonksiyonlar: geçerli zincir kabul,
 // kopuk prev_hash / yanlış entry_hash / id atlama / head çelişkisi reddedilir.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { merkleRoot, verifyMerklePrefixConsistency } from '../crypto/keyTransparency';
 import {
   GENESIS_HASH,
@@ -11,6 +11,8 @@ import {
   verifyChain,
   type KeyLogEntry,
 } from './keytransparency';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const keyOf = (i: number): string => {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -127,6 +129,15 @@ describe('verifyChain', () => {
 describe('checkOwnEntry', () => {
   const myKey = keyOf(99);
 
+  it('K4: legacy null signing key matches today’s identity, but a different public key does not', async () => {
+    const sign = keyOf(97);
+    const legacy = await makeChain(1, { userIds: ['me'], keys: [myKey], signs: [null] });
+    expect(checkOwnEntry(legacy, 'me', myKey, sign)).toBe('match');
+    expect(checkOwnEntry(legacy, 'me', keyOf(98), sign)).toBe('mismatch');
+    const upgraded = await makeChain(2, { userIds: ['me', 'me'], keys: [myKey, myKey], signs: [null, sign] });
+    expect(checkOwnEntry(upgraded, 'me', myKey, sign)).toBe('match');
+  });
+
   it('kendi satırı eldeki key ile aynıysa match', async () => {
     const chain = await makeChain(3, { userIds: ['a', 'b', 'me'], keys: [keyOf(1), keyOf(2), myKey] });
     expect(checkOwnEntry(chain, 'me', myKey)).toBe('match');
@@ -168,11 +179,13 @@ describe('headFingerprint', () => {
 });
 
 describe('checkpoint failure states', () => {
-  it('network, 404 and unsigned checkpoints all degrade', async () => {
+  it('an unreachable checkpoint is unverified, not an alarm', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
-    expect((await verifyAgainstCheckpoint([])).ok).toBe(false);
+    expect(await verifyAgainstCheckpoint([])).toEqual({ ok: true, independent: false });
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })));
-    expect((await verifyAgainstCheckpoint([])).ok).toBe(false);
+    expect(await verifyAgainstCheckpoint([])).toEqual({ ok: true, independent: false });
+  });
+  it('an unsigned checkpoint is rejected', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ tree_size: 1, root: '0'.repeat(64), timestamp: Date.now(), server: 'x' }), { status: 200 })));
     expect((await verifyAgainstCheckpoint([])).ok).toBe(false);
   });

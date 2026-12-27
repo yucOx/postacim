@@ -89,7 +89,16 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
     for (const dm of dms) pqUserIds.add(dm.peer.id);
     for (const gdm of gdms) for (const member of gdm.members) pqUserIds.add(member.id);
 
+    // the caller's own older epochs, so history survives a reload after a rotation
+    const history = db.prepare(
+      `SELECT w.channel_id, w.key_version, w.wrapped_key FROM wrapped_channel_keys w JOIN channels ch ON ch.id = w.channel_id
+       JOIN members m ON m.community_id = ch.community_id AND m.user_id = w.user_id WHERE w.user_id = ? AND w.key_version < ch.key_version
+       UNION ALL SELECT k.channel_id, k.key_version, k.wrapped_key FROM gdm_keys k JOIN gdm_channels g ON g.id = k.channel_id
+       JOIN gdm_members gm ON gm.channel_id = k.channel_id AND gm.user_id = k.user_id WHERE k.user_id = ? AND k.key_version < g.key_version`,
+    ).all(req.user.id, req.user.id);
+
     return {
+      my_key_history: history,
       communities: result,
       public_keys: publicKeys,
       friends: friendsPayload(req.user.id),

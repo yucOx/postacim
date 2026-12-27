@@ -14,6 +14,8 @@ interface SecurityState {
   keylogHead: KeyLogHead | null;
   /** damganın gözle okunur hali (entry_hash ilk 16 hex, 4'lü gruplu) */
   keylogStamp: string | null;
+  /** defter ya da checkpoint'e ulaşılamadı — alarm değil, nötr 'doğrulanamadı' notu */
+  keylogUnavailable: boolean;
   /** zincir / own-key çelişkisi — boş değilse kırmızı uyarı */
   keylogWarning: string | null;
   /** dh_update self-update duyurusu imza doğrulamasını geçemedi (Faz 5d) —
@@ -39,6 +41,7 @@ interface SecurityState {
 export const useSecurityStore = create<SecurityState>((set, get) => ({
   keylogHead: null,
   keylogStamp: null,
+  keylogUnavailable: false,
   keylogWarning: null,
   dhUpdateWarning: null,
   keylogForkWarning: null,
@@ -94,17 +97,16 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
     try {
       const r = await syncKeyLog({ myUserId: userId, myPublicKeyB64: b64(publicKey), mySignPublicKeyB64: signPublicKey ? b64(signPublicKey) : undefined });
       if (r.ok) {
-        set({ keylogHead: r.head, keylogStamp: headFingerprint(r.head), keylogWarning: null, keylogForkWarning: null });
+        set({ keylogHead: r.head, keylogStamp: headFingerprint(r.head), keylogUnavailable: !r.independent, keylogWarning: null, keylogForkWarning: null });
         // JIT tetikleyici: doğrulanmış yeni head var — hemen bir gossip
         // yayını, aynı topluluktaki diğer istemciler periyot beklememiş olur
         publishKeylogHead();
       } else {
+        // no forced rekey here: new keys would be wrapped to the same doubted ledger
         set({ keylogWarning: r.warning });
-        requestPqForceRekey();
       }
     } catch {
-      set({ keylogWarning: 'checkpoint doğrulanamadı' });
-      requestPqForceRekey();
+      set({ keylogUnavailable: true });
     }
   },
 }));

@@ -12,7 +12,10 @@ import { getChannel, memberRole } from '../lib/access.js';
 export function attachWs(app: FastifyInstance): void {
   const wss = new WebSocketServer({ server: app.server, path: '/ws', maxPayload: 1 << 20 });
 
+  wss.on('error', (err) => app.log.error(err));
   wss.on('connection', (ws: WebSocket, req) => {
+    // without a listener one malformed frame is an uncaught 'error' and kills the process
+    ws.on('error', () => ws.terminate());
     let authed = false;
     let userId = '';
 

@@ -2,6 +2,7 @@
 // tüm diğer locale dosyalarına da ekle (TypeScript eksik çeviri uyarısı).
 export default {
   common: {
+    keylogUnavailable: 'bağımsız doğrulama şu an yapılamıyor',
     error: 'hata',
     failed: 'işlem başarısız',
     ok: 'tamam',

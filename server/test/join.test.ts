@@ -163,6 +163,8 @@ describe('join password', () => {
     expect(good.status).toBe(200);
     const gj = (await good.json()) as { wrapped_keys: unknown[]; join_proof: string };
     expect(gj.wrapped_keys).toHaveLength(2);
+    expect(gj.join_proof).toEqual(expect.any(String));
+    expect(gj.join_proof.length).toBeGreaterThan(0);
 
     const missing = await newcomer.call('POST', `/invites/${code}/complete`, {
       wrapped_keys: [
@@ -182,6 +184,11 @@ describe('join password', () => {
       join_proof: gj.join_proof,
     });
     expect(complete.status).toBe(204);
+    const joined = await newcomer.call('GET', '/bootstrap');
+    expect(joined.status).toBe(200);
+    const afterJoin = (await joined.json()) as { communities: { id: string; members: { id: string }[] }[] };
+    expect(afterJoin.communities.find((c) => c.id === communityId)?.members)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ id: newcomer.userId })]));
 
     const replayUser = await makeUser(srv.baseUrl, 'jpr');
     const replay = await replayUser.call('POST', `/invites/${code}/complete`, {

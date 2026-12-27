@@ -81,6 +81,8 @@ await app.register(rateLimit, {
   // Authenticated requests are bucketed per session (≈ per user) so one heavy
   // user cannot exhaust everyone's quota; anonymous ones fall back to client IP.
   keyGenerator: (req) => {
+    // login/register must never get a fresh bucket from an existing session
+    if (PUBLIC_PATHS.has(req.routeOptions.url ?? '')) return clientIp(req);
     const raw = req.headers.authorization?.startsWith('Bearer ')
       ? req.headers.authorization.slice(7)
       : req.cookies?.[SESSION_COOKIE];
@@ -110,9 +112,11 @@ const PUBLIC_PATHS = new Set([
 app.addHook('onRequest', async (req, reply) => {
   // GET-only public avatar fetch — the URL is only knowable by people who
   // already talk to this user; no message content, same exposure as nicks
-  if (req.method === 'GET' && /^\/api\/users\/[^/]+\/avatar$/.test(req.url.split('?')[0])) return;
-  if (!req.url.startsWith('/api')) return;
-  if (PUBLIC_PATHS.has(req.url.split('?')[0])) return;
+  // matched route, not the raw URL: '/%61pi/...' reaches the same handler
+  const route = req.routeOptions.url ?? '';
+  if (req.method === 'GET' && route === '/api/users/:id/avatar') return;
+  if (!route.startsWith('/api')) return;
+  if (PUBLIC_PATHS.has(route)) return;
   const header = req.headers.authorization;
   // Bearer header (scripts/tests) or the httpOnly session cookie (browser —
   // XSS cannot read it, unlike a localStorage token)

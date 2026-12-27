@@ -1,5 +1,6 @@
 export default {
   common: {
+    keylogUnavailable: 'la verificación independiente no está disponible en este momento',
     error: 'error',
     failed: 'acción fallida',
     ok: 'vale',

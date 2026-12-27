@@ -477,7 +477,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         recovery_auth_material: proof,
         new_kdf_salt: newSalt,
         new_auth_material: b64(next.authMaterial),
-        new_key_blob: sealIdentityBlob(privateKey, next.kek, undefined, deviceId),
+        new_key_blob: sealIdentityBlob(privateKey, next.kek, opened.signPrivateKey ?? undefined, deviceId),
       },
     });
     set({
@@ -489,8 +489,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       },
       publicKey: unb64(res.user.public_key),
       privateKey,
-      signPublicKey: null,
-      signPrivateKey: null,
+      signPublicKey: opened.signPrivateKey ? signPublicKeyFromPrivate(opened.signPrivateKey) : null,
+      signPrivateKey: opened.signPrivateKey ?? null,
       deviceId,
       kek: next.kek,
       authMaterial: next.authMaterial,

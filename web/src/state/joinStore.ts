@@ -31,6 +31,8 @@ interface JoinState {
   ephPriv: Uint8Array | null;
   sealedKeys: SealedChannelKey[] | null;
   keys: { channel_id: string; key_version: number; key: Uint8Array }[] | null;
+  /** one-time proof from redeem-password; the server requires it on complete */
+  joinProof: string | null;
   start: (code: string, ephPriv: Uint8Array | null) => Promise<void>;
   submitPassword: (password: string) => Promise<void>;
   complete: () => Promise<void>;
@@ -62,10 +64,11 @@ export const useJoinStore = create<JoinState>((set, get) => ({
   ephPriv: null,
   sealedKeys: null,
   keys: null,
+  joinProof: null,
 
   start: async (code, ephPriv) => {
     await sodiumReady;
-    set({ status: 'loading', error: null, code, ephPriv, sealedKeys: null, keys: null, communityName: null });
+    set({ status: 'loading', error: null, code, ephPriv, sealedKeys: null, keys: null, joinProof: null, communityName: null });
     try {
       const info = await api<RedeemInfo>(`/invites/${encodeURIComponent(code)}`);
       if (info.requires_password) {
@@ -90,7 +93,7 @@ export const useJoinStore = create<JoinState>((set, get) => ({
     set({ error: null });
     try {
       const { authMaterial, kek } = await deriveKeys(password, joinSalt);
-      const res = await api<{ community: { id: string; name: string }; wrapped_keys: SealedChannelKey[] }>(
+      const res = await api<{ community: { id: string; name: string }; wrapped_keys: SealedChannelKey[]; join_proof: string }>(
         `/invites/${encodeURIComponent(code)}/redeem-password`,
         { method: 'POST', body: { auth_material: b64(authMaterial) } },
       );
@@ -99,18 +102,19 @@ export const useJoinStore = create<JoinState>((set, get) => ({
         key_version: w.key_version,
         key: openJoinKey(w.wrapped_key, kek),
       }));
-      set({ keys, communityName: res.community.name, status: 'ready' });
+      set({ keys, joinProof: res.join_proof, communityName: res.community.name, status: 'ready' });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : 'şifre doğrulanamadı' });
     }
   },
 
   complete: async () => {
-    const { code, sealedKeys, ephPriv } = get();
-    if (!code || !sealedKeys?.length) return;
+    const { code, sealedKeys, ephPriv, joinProof } = get();
+    // password joins carry their keys in `keys`; sealedKeys stays empty there
+    if (!code || (!sealedKeys?.length && !get().keys?.length)) return;
     set({ status: 'joining', error: null });
     try {
-      const keys = get().keys ?? unwrapSealed(sealedKeys, ephPriv);
+      const keys = get().keys ?? unwrapSealed(sealedKeys ?? [], ephPriv);
       set({ keys });
       const { publicKey } = useAuthStore.getState();
       if (!publicKey) throw new Error('kimlik yok');
@@ -122,6 +126,7 @@ export const useJoinStore = create<JoinState>((set, get) => ({
             key_version: k.key_version,
             wrapped_key: wrapKeyFor(k.key, b64(publicKey)),
           })),
+          ...(joinProof ? { join_proof: joinProof } : {}),
         },
       });
       // seed own key epochs so history decrypts immediately
@@ -151,5 +156,6 @@ export const useJoinStore = create<JoinState>((set, get) => ({
       ephPriv: null,
       sealedKeys: null,
       keys: null,
+      joinProof: null,
     }),
 }));

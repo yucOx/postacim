@@ -214,6 +214,15 @@ export function applyStreamWatch(
   return { ...map, [e.channel_id]: byStreamer };
 }
 
+/** one bad envelope must only cost that conversation, never the whole boot */
+const tryUnwrap = (wrapped: string, pub: Uint8Array, priv: Uint8Array): Uint8Array | null => {
+  try {
+    return unwrapMyKey(wrapped, pub, priv);
+  } catch {
+    return null;
+  }
+};
+
 function unwrapBootstrap(
   communities: BootstrapCommunity[],
   existingKeys: KeyEpochs,
@@ -225,12 +234,8 @@ function unwrapBootstrap(
   const out: Community[] = communities.map((c) => ({
     ...c,
     channels: c.channels.map((ch) => {
-      if (ch.my_wrapped_key) {
-        keys[ch.id] = {
-          ...(keys[ch.id] ?? {}),
-          [ch.key_version]: unwrapMyKey(ch.my_wrapped_key, publicKey, privateKey),
-        };
-      }
+      const k = ch.my_wrapped_key ? tryUnwrap(ch.my_wrapped_key, publicKey, privateKey) : null;
+      if (k) keys[ch.id] = { ...(keys[ch.id] ?? {}), [ch.key_version]: k };
       return { ...ch, my_wrapped_key: undefined };
     }),
   }));
@@ -419,6 +424,7 @@ export const useAppStore = create<AppState>((set, get) => {
   loadBootstrap: async () => {
     const data = await api<{
       communities: BootstrapCommunity[];
+      my_key_history?: { channel_id: string; key_version: number; wrapped_key: string }[];
       public_keys: Record<string, string>;
       friends: { friends: FriendInfo[]; incoming: FriendBrief[]; outgoing: FriendBrief[] };
       blocks?: FriendBrief[];
@@ -440,23 +446,23 @@ export const useAppStore = create<AppState>((set, get) => {
     const dmKeys: KeyEpochs = { ...get().dmChannelKeys };
     const recoveredDmIds: string[] = [];
     const dms: DmInfo[] = (data.dms ?? []).map((d) => {
-      if (d.my_wrapped_key) {
+      const k = d.my_wrapped_key ? tryUnwrap(d.my_wrapped_key, publicKey, privateKey) : null;
+      if (k) {
         if (!dmKeys[d.id]?.[d.key_version]) recoveredDmIds.push(d.id);
-        dmKeys[d.id] = {
-          ...(dmKeys[d.id] ?? {}),
-          [d.key_version]: unwrapMyKey(d.my_wrapped_key, publicKey, privateKey),
-        };
+        dmKeys[d.id] = { ...(dmKeys[d.id] ?? {}), [d.key_version]: k };
       }
       return { ...d, my_wrapped_key: null };
     });
+    // older epochs of the caller; keys already in memory win
+    for (const h of data.my_key_history ?? []) {
+      const k = tryUnwrap(h.wrapped_key, publicKey, privateKey);
+      const map = h.channel_id.startsWith('gdm_') ? dmKeys : keys;
+      if (k) map[h.channel_id] = { [h.key_version]: k, ...(map[h.channel_id] ?? {}) };
+    }
     const pubKeys = { ...data.public_keys };
     const gdms: GdmInfo[] = (data.gdms ?? []).map((g) => {
-      if (g.my_wrapped_key) {
-        dmKeys[g.id] = {
-          ...(dmKeys[g.id] ?? {}),
-          [g.key_version]: unwrapMyKey(g.my_wrapped_key, publicKey, privateKey),
-        };
-      }
+      const k = g.my_wrapped_key ? tryUnwrap(g.my_wrapped_key, publicKey, privateKey) : null;
+      if (k) dmKeys[g.id] = { ...(dmKeys[g.id] ?? {}), [g.key_version]: k };
       for (const m of g.members) pubKeys[m.id] ??= m.public_key;
       return { ...g, my_wrapped_key: null };
     });
@@ -468,7 +474,7 @@ export const useAppStore = create<AppState>((set, get) => {
     const prevActiveChannel = get().activeChannelId;
     const keyVerification = await verifyBootstrapPublicKeysDetailed(pubKeys);
     const inclusionOk = keyVerification.ok;
-    if (!inclusionOk) {
+    if (!inclusionOk && !keyVerification.unavailable) {
       const message = keyVerification.unverifiedUserIds.length
         ? `${keyVerification.warning ?? 'bazı kullanıcı anahtarları doğrulanamadı'}: ${keyVerification.unverifiedUserIds.join(', ')}`
         : (keyVerification.warning ?? 'bootstrap public key inclusion proof doğrulanamadı');
@@ -521,7 +527,8 @@ export const useAppStore = create<AppState>((set, get) => {
     set({
       loaded: true,
       communities,
-      publicKeys: keyVerification.verifiedPublicKeys,
+      // could not check ≠ caught cheating: keep what was verified earlier
+      publicKeys: keyVerification.unavailable ? get().publicKeys : keyVerification.verifiedPublicKeys,
       pqPublicKeys: data.pq_public_keys ?? {},
       friends: data.friends.friends,
       friendIncoming: data.friends.incoming,
@@ -622,7 +629,7 @@ export const useAppStore = create<AppState>((set, get) => {
   rekeyAffected: async (communityId, channelIds) => {
     await get().loadBootstrap();
     await get().ensurePqKey();
-    const { publicKeys, communities, pqPublicKeys, pqKeyPair } = get();
+    const { publicKeys, communities, pqPublicKeys } = get();
     const com = communities.find((c) => c.id === communityId);
     if (!com) return;
     for (const channelId of channelIds) {
@@ -635,8 +642,6 @@ export const useAppStore = create<AppState>((set, get) => {
       const pqKeys = Object.fromEntries(
         com.members.flatMap((m) => (pqPublicKeys[m.id] ?? []).map((d) => [d.device_id, d.pq_public_key] as const)),
       );
-      const auth = useAuthStore.getState();
-      if (pqKeyPair && auth.deviceId) pqKeys[b64(auth.deviceId)] = pqPublicKeyB64(pqKeyPair);
       await api(`/channels/${channelId}/rotate`, {
         method: 'POST',
         body: { wrapped_keys: wrappedKeys, ...(Object.keys(pqKeys).length ? { pq_ciphertexts: encapsulateForDevices(pqKeys) } : {}) },
@@ -972,8 +977,6 @@ export const useAppStore = create<AppState>((set, get) => {
     const pqKeys = Object.fromEntries(
       all.flatMap((m) => (get().pqPublicKeys[m.id] ?? []).map((d) => [d.device_id, d.pq_public_key] as const)),
     );
-    const auth = useAuthStore.getState();
-    if (get().pqKeyPair && auth.deviceId) pqKeys[b64(auth.deviceId)] = pqPublicKeyB64(get().pqKeyPair!);
     await api(`/gdms/${gdmId}/members`, {
       method: 'POST',
       body: { user_id: userId, key_version: nextVersion, wrapped_keys: wrappedKeys, ...(Object.keys(pqKeys).length ? { pq_ciphertexts: encapsulateForDevices(pqKeys) } : {}) },

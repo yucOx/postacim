@@ -67,7 +67,10 @@ jobs:
           elif [ "$OLD_COUNT" -gt "$NEW_COUNT" ]; then
             echo "canlı defter eski checkpoint'ten kısa"; exit 1
           fi
-          if [ "$NEW_HASH" != "$OLD_HASH" ] || [ "$NEW_COUNT" != "$OLD_COUNT" ] || [ "$NEW_ROOT" != "$OLD_ROOT" ]; then
+          # istemci 7 günden eski checkpoint'i saymaz: defter değişmese de günde bir yenile
+          OLD_TS=$(jq -r '.timestamp // 0' /tmp/cp-remote.json 2>/dev/null || echo 0)
+          AGE_MS=$(( $(date +%s) * 1000 - OLD_TS ))
+          if [ "$NEW_HASH" != "$OLD_HASH" ] || [ "$NEW_COUNT" != "$OLD_COUNT" ] || [ "$NEW_ROOT" != "$OLD_ROOT" ] || [ "$AGE_MS" -gt 72000000 ]; then
             if [ -z "${CHECKPOINT_SIGNING_KEY:-}" ]; then
               echo "CHECKPOINT_SIGNING_KEY eksik — imzasız checkpoint yazılmadı"
               exit 1
@@ -86,13 +89,15 @@ jobs:
         run: |
           git config user.name 'postacim-checkpoint-bot'
           git config user.email 'actions@github.com'
-          COMMIT_SHA=$(git rev-parse HEAD)
-          curl -fsS --max-time 20 https://raw.githubusercontent.com/yucOx/postacim/checkpoints/keylog-checkpoint.json -o /tmp/cp-old.json 2>/dev/null || echo '{}' > /tmp/cp-old.json
-          OLD_SHA=$(jq -r '.base_commit_sha // empty' /tmp/cp-old.json 2>/dev/null || echo '')
-          git fetch origin checkpoints --depth=1 2>/dev/null || true
-          BASE=$(git rev-parse origin/checkpoints 2>/dev/null || echo "$COMMIT_SHA")
-          git checkout -b checkpoints "$BASE" 2>/dev/null || git checkout checkpoints 2>/dev/null || git checkout -b checkpoints
-          # dosya fetch/adımında çalışma ağacına yazıldı — aynı dosyaya cp gerekmez
+          # önceki adım dosyayı çalışma ağacına yazdı; kirli dosyayla dal değiştirilemez,
+          # bu yüzden önce kenara al, dalı uzaktaki uca oturt, sonra geri koy
+          cp keylog-checkpoint.json /tmp/cp-new.json
+          if git fetch --depth=1 origin +refs/heads/checkpoints:refs/remotes/origin/checkpoints; then
+            git checkout -f -B checkpoints refs/remotes/origin/checkpoints
+          else
+            git checkout -f -B checkpoints # ilk koşu: dal henüz yok
+          fi
+          cp /tmp/cp-new.json keylog-checkpoint.json
           git add keylog-checkpoint.json
           git commit -m 'checkpoint: anahtar defteri ucu güncellendi [skip ci]'
           git push origin checkpoints

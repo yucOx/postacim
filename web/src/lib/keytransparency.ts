@@ -11,7 +11,7 @@
 import { api } from '../api/client';
 import { unb64 } from '../crypto/bytes';
 import { ingestSignKeys } from './signkeys';
-import { fetchCheckpoint, merkleRoot, verifyCheckpointSignature, verifyHead } from '../crypto/keyTransparency';
+import { CHECKPOINT_MAX_AGE_MS, fetchCheckpoint, merkleRoot, verifyCheckpointSignature, verifyHead } from '../crypto/keyTransparency';
 import { keyLogEntryHash } from '../crypto/keyLogHash';
 
 export interface KeyLogEntry {
@@ -134,7 +134,8 @@ export function checkOwnEntry(
 ): OwnEntryStatus {
   const own = entries.filter((e) => e.user_id === userId);
   if (!own.length) return 'missing';
-  if (own.some((e) => e.public_key !== publicKeyB64 || (signPublicKeyB64 !== undefined && e.sign_public_key !== signPublicKeyB64))) return 'mismatch';
+  // rows from before signing keys existed carry null; that is history, not an attack
+  if (own.some((e) => e.public_key !== publicKeyB64 || (signPublicKeyB64 && e.sign_public_key && e.sign_public_key !== signPublicKeyB64))) return 'mismatch';
   return 'match';
 }
 
@@ -159,16 +160,17 @@ export interface CheckpointFile {
   ci_signature?: string;
 }
 
-export type CheckpointResult = { ok: true } | { ok: false; warning: string };
+/** independent=false: checkpoint unreachable or stale, so no out-of-band proof (not an alarm) */
+export type CheckpointResult = { ok: true; independent: boolean } | { ok: false; warning: string };
 
 export async function verifyAgainstCheckpoint(entries: KeyLogEntry[]): Promise<CheckpointResult> {
   let cp: CheckpointFile;
   try {
     const r = await fetch(`${CHECKPOINT_URL}?t=${Date.now()}`, { cache: 'no-store' });
-    if (!r.ok) return { ok: false, warning: 'checkpoint doğrulanamadı' };
+    if (!r.ok) return { ok: true, independent: false };
     cp = (await r.json()) as CheckpointFile;
   } catch {
-    return { ok: false, warning: 'checkpoint doğrulanamadı' };
+    return { ok: true, independent: false };
   }
   if (!cp || !cp.head || typeof cp.count !== 'number' || cp.count <= 0 || !Number.isInteger(cp.tree_size) || typeof cp.root !== 'string' || typeof cp.timestamp !== 'number' || typeof cp.server !== 'string' || typeof cp.ci_signature !== 'string' || !await verifyCheckpointSignature(cp as Required<Pick<CheckpointFile, 'tree_size' | 'root' | 'timestamp' | 'server' | 'ci_signature'>>) ) return { ok: false, warning: 'imzalı anahtar defteri checkpoint doğrulanamadı' };
   // istemci checkpoint'ten az satır görüyorsa sunucu satır gizliyor olabilir;
@@ -186,7 +188,7 @@ export async function verifyAgainstCheckpoint(entries: KeyLogEntry[]): Promise<C
       warning: 'anahtar defteri bant dışı denetim noktasıyla çelişiyor — sunucu size başka bir defter gösteriyor olabilir',
     };
   }
-  return { ok: true };
+  return { ok: true, independent: Date.now() - cp.timestamp! <= CHECKPOINT_MAX_AGE_MS };
 }
 
 export function loadHead(): KeyLogHead | null {
@@ -207,7 +209,7 @@ export function saveHead(head: KeyLogHead): void {
 }
 
 export type SyncResult =
-  | { ok: true; head: KeyLogHead }
+  | { ok: true; head: KeyLogHead; independent: boolean }
   | { ok: false; warning: string };
 
 /**
@@ -221,9 +223,12 @@ export async function syncKeyLog(opts: {
   mySignPublicKeyB64?: string | null;
 }): Promise<SyncResult> {
   const stored = loadHead();
-  const { entries, head: serverHead } = await fetchFullLog();
+  // head first, then the log cut to that size: a registration in between is not a fork
   const merkleHead = await fetchMerkleHead();
-  if (!merkleHead) return { ok: false, warning: 'sunucunun Merkle head yanıtı eksik' };
+  if (!merkleHead) throw new Error('merkle head alınamadı');
+  const entries = (await fetchFullLog()).entries.slice(0, merkleHead.tree_size);
+  const tip = entries.at(-1);
+  const serverHead = tip ? { id: tip.id, entry_hash: tip.entry_hash } : null;
   if (merkleHead.tree_size !== entries.length || await merkleRoot(entries.map((entry) => entry.entry_hash)) !== merkleHead.root) {
     return { ok: false, warning: 'anahtar defteri Merkle root zincirle uyuşmuyor' };
   }
@@ -269,5 +274,5 @@ export async function syncKeyLog(opts: {
   if (own === 'missing') {
     return { ok: false, warning: 'anahtar defterinde sizin kaydınız yok — sunucu kaydınızı gizliyor olabilir' };
   }
-  return { ok: true, head: serverHead };
+  return { ok: true, head: serverHead, independent: cp.independent };
 }

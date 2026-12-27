@@ -1,10 +1,105 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSecurityStore } from './securityStore';
+import { api } from '../api/client';
+import { b64, randomBytes } from '../crypto/bytes';
+import { merkleRoot } from '../crypto/keyTransparency';
+import { entryHash, GENESIS_HASH, syncKeyLog, verifyAgainstCheckpoint, type KeyLogEntry } from '../lib/keytransparency';
+import { requestPqForceRekey } from '../lib/pqWindowRekey';
+import { publishKeylogHead } from '../lib/keygossip';
+vi.mock('../api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/pqWindowRekey', () => ({ requestPqForceRekey: vi.fn() }));
-vi.mock('../lib/keytransparency', () => ({ syncKeyLog: vi.fn(), headFingerprint: () => 'stamp' }));
 vi.mock('../lib/keygossip', () => ({ publishKeylogHead: vi.fn() }));
-vi.mock('../crypto/bytes', () => ({ b64: () => 'key' }));
-beforeEach(() => useSecurityStore.setState({ keylogWarning: null, keylogForkWarning: null }));
+beforeEach(() => {
+  vi.resetAllMocks();
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+  useSecurityStore.setState({ keylogHead: null, keylogStamp: null, keylogUnavailable: false, keylogWarning: null, keylogForkWarning: null });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const publicKey = randomBytes(32);
+async function ledger() {
+  const entries: KeyLogEntry[] = [];
+  let prev = GENESIS_HASH;
+  for (const user of ['me', 'new-registration']) {
+    const key = user === 'me' ? b64(publicKey) : b64(randomBytes(32));
+    const hash = await entryHash(prev, user, key, null);
+    entries.push({ id: entries.length + 1, user_id: user, public_key: key, sign_public_key: null, prev_hash: prev, entry_hash: hash, created_at: 0 });
+    prev = hash;
+  }
+  return entries;
+}
+
+async function serve(entries: KeyLogEntry[], size = entries.length) {
+  const root = await merkleRoot(entries.slice(0, size).map((entry) => entry.entry_hash));
+  vi.mocked(api).mockImplementation(async (url) => {
+    if (url === '/keys/log/head') return { tree_size: size, root };
+    if (url === '/keys/log?after=0&limit=500') return { entries, head: { id: entries.length, entry_hash: entries.at(-1)!.entry_hash } };
+    throw new Error(`unexpected API route: ${url}`);
+  });
+}
+
+function expectUnavailable() {
+  expect(useSecurityStore.getState()).toMatchObject({ keylogUnavailable: true, keylogWarning: null });
+  expect(requestPqForceRekey).not.toHaveBeenCalled();
+}
+
+describe('K16 actual ledger-to-store classification', () => {
+  it.each(['/keys/log/head', '/keys/log?after=0&limit=500'])('network failure at %s is unavailable, never an alarm or rekey', async (failedRoute) => {
+    const entries = await ledger();
+    const root = await merkleRoot(entries.map((entry) => entry.entry_hash));
+    vi.mocked(api).mockImplementation(async (url) => {
+      if (url === failedRoute) throw new TypeError('network unavailable');
+      if (url === '/keys/log/head') return { tree_size: entries.length, root };
+      throw new Error(`unexpected API route: ${url}`);
+    });
+    await useSecurityStore.getState().runKeyLogCheck('me', publicKey);
+    expect(api).toHaveBeenCalledWith(failedRoute);
+    expectUnavailable();
+    expect(publishKeylogHead).not.toHaveBeenCalled();
+  });
+
+  it.each(['non-200', 'unreachable'])('%s checkpoint passes through independent:false to unavailable state', async (mode) => {
+    const entries = await ledger();
+    await serve(entries);
+    if (mode === 'unreachable') vi.mocked(fetch).mockRejectedValue(new TypeError('offline'));
+    expect(await verifyAgainstCheckpoint(entries)).toEqual({ ok: true, independent: false });
+    await useSecurityStore.getState().runKeyLogCheck('me', publicKey);
+    expectUnavailable();
+    expect(useSecurityStore.getState().keylogHead?.id).toBe(2);
+    expect(useSecurityStore.getState().keylogStamp).toBeTruthy();
+    expect(publishKeylogHead).toHaveBeenCalledOnce();
+  });
+
+  it('registration after head fetch is cut from verification and produces no warning', async () => {
+    const entries = await ledger();
+    await serve(entries, 1);
+    expect(await syncKeyLog({ myUserId: 'me', myPublicKeyB64: b64(publicKey) })).toEqual({
+      ok: true, independent: false, head: { id: 1, entry_hash: entries[0]!.entry_hash },
+    });
+    expect(vi.mocked(api).mock.calls.map(([url]) => url)).toEqual(['/keys/log/head', '/keys/log?after=0&limit=500']);
+    await useSecurityStore.getState().runKeyLogCheck('me', publicKey);
+    expect(useSecurityStore.getState()).toMatchObject({ keylogWarning: null, keylogHead: { id: 1 } });
+    expect(requestPqForceRekey).not.toHaveBeenCalled();
+  });
+
+  it.each(['broken-chain', 'own-key-contradiction'])('%s sets red-warning state without forcing a rekey', async (kind) => {
+    const entries = await ledger();
+    if (kind === 'broken-chain') entries[1]!.prev_hash = GENESIS_HASH;
+    await serve(entries);
+    await useSecurityStore.getState().runKeyLogCheck('me', kind === 'own-key-contradiction' ? randomBytes(32) : publicKey);
+    expect(useSecurityStore.getState().keylogWarning).toEqual(expect.any(String));
+    expect(useSecurityStore.getState().keylogWarning?.length).toBeGreaterThan(0);
+    expect(useSecurityStore.getState().keylogUnavailable).toBe(false);
+    expect(requestPqForceRekey).not.toHaveBeenCalled();
+    expect(publishKeylogHead).not.toHaveBeenCalled();
+  });
+});
 describe('KT warning classification', () => {
   it('bootstrap inclusion failure is generic KT warning, not view-split fork', () => {
     useSecurityStore.getState().flagKeylogWarning('bootstrap inclusion failed');

@@ -248,7 +248,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       (candidateId: string) => resolveSignKeys(candidateId, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey),
     );
     pendingRaw.delete(rowKey(raw));
-    const resolvedSender = opened.sender_id ?? raw.sender_id ?? '';
+    const resolvedSender = raw.sender_id ?? opened.sender_id ?? '';
     return {
       id: raw.id,
       channelId: raw.channel_id,

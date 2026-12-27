@@ -113,6 +113,21 @@ function accountLimited(key: string, max = 5): boolean {
   return hits.length > max;
 }
 
+// Per-account brake across all IPs. Counts only failed verifications, and only
+// after the IP block and Turnstile, so one stranger cannot lock someone else out.
+const ACCOUNT_FAIL_MAX = 30; // per LOGIN_FAIL_WINDOW
+const accountFails = new Map<string, number[]>();
+function accountFailCount(nick: string): number {
+  const now = Date.now();
+  const hits = (accountFails.get(nick) ?? []).filter((t) => now - t < LOGIN_FAIL_WINDOW);
+  if (hits.length) accountFails.set(nick, hits);
+  else accountFails.delete(nick);
+  return hits.length;
+}
+function noteAccountFail(nick: string): void {
+  accountFails.set(nick, [...(accountFails.get(nick) ?? []), Date.now()].slice(-ACCOUNT_FAIL_MAX));
+}
+
 function loginBlocked(ip: string): boolean {
   const until = loginBlock.get(ip) ?? 0;
   if (Date.now() >= until) {
@@ -330,7 +345,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     { config: { rateLimit: { max: 5, timeWindow: '1 minute' } }, schema: { body: loginSchema } },
     async (req, reply) => {
       const body = req.body as LoginBody;
-      if (accountLimited(`acct:${body.nick.toLowerCase()}`)) return reply.code(429).send({ error: 'çok fazla deneme' });
       const ip = clientIp(req);
       // kademeli blok, arama maliyeti ödemeden önce reddedilir
       if (loginBlocked(ip)) {
@@ -340,6 +354,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!(await verifyTurnstile(req, body.turnstile_token))) {
         return reply.code(400).send({ error: 'insan doğrulaması başarısız' });
       }
+      const nickKey = body.nick.toLowerCase();
+      if (accountFailCount(nickKey) >= ACCOUNT_FAIL_MAX) return reply.code(429).send({ error: 'çok fazla deneme' });
       const bodyDevice = body.device_id;
       if (bodyDevice && body.auth_material) return reply.code(400).send({ error: 'linked cihaz auth_material gönderemez' });
       if (bodyDevice && body.challenge && body.device_proof) {
@@ -374,11 +390,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         // burn the same argon2 cost a real verify would, then fail uniformly
         await burnVerify();
         noteLoginFail(ip);
+        noteAccountFail(nickKey);
         return reply.code(401).send({ error: 'nick veya şifre hatalı' });
       }
       const ok = typeof body.auth_material === 'string' && await argon2.verify(row.verifier, body.auth_material).catch(() => false);
       if (!ok) {
         noteLoginFail(ip);
+        noteAccountFail(nickKey);
         return reply.code(401).send({ error: 'nick veya şifre hatalı' });
       }
       loginFails.delete(ip);
