@@ -263,6 +263,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       ...(raw.reply_to ? { replyTo: { id: raw.reply_to, nick: opened.reply_sender_id ? senderNick(app, opened.reply_sender_id) : raw.reply_nick ?? '' } } : {}),
     };
   } catch (err) {
+    console.info('[dm-dec] FAIL', raw.channel_id.slice(0, 10), 'perm=' + (err instanceof DecryptError ? String(err.permanent) : '?'), String(err).slice(0, 80));
     if (err instanceof DecryptError && err.permanent) {
       deadRows.add(rowKey(raw));
       pendingRaw.delete(rowKey(raw));
