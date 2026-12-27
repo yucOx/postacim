@@ -191,6 +191,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
   const kind = kindOf(raw.channel_id);
   const app = useAppStore.getState();
   const key = useAppStore.getState().dmChannelKeys[raw.channel_id]?.[raw.key_version];
+  if (!key) console.info('[dm-dec] keyFor NULL', raw.channel_id.slice(0, 10), 'kv=' + raw.key_version, 'epochKeys=' + Object.keys(useAppStore.getState().dmChannelKeys[raw.channel_id] || {}).join(','));
   // recompute the AAD binding: decrypt only succeeds when the server kept
   // both columns intact — a forged/dropped binding renders the body unreadable
   const bind =
@@ -219,6 +220,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
     // anchor'ı belirler (Faz 5b hotfix v2) — taraflar aynı çifti türetir, kendi
     // mesajımız da açılabilir; gdm'de epok çapası (klasik 5c).
     let myPriv: Uint8Array | null = null;
+    console.info('[dm-dec] ctx kind=' + kind, 'keyVar=' + (key ? 'VAR' : 'NULL'), 'ch=' + raw.channel_id.slice(0, 10));
     if (kind === 'dm') {
       // çift [ben, peer] — sender_id DEĞİL: kendi mesajımızda sender=ben,
       // [ben, ben] çifti gönderim çapasından farklı çıkar (5b hotfix v2).
