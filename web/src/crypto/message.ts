@@ -454,8 +454,10 @@ export function decryptText(
             const aadStr = aad(scope, channelId, version, binding, idx, toHex(head.dhPub));
             const cached = skippedKeyCache.peek(cand, stepId, l);
             const pt = tryOpen(cached ?? dhMsgKey(stepRoot, l), aadStr, body);
-            if (!pt || pt[0] !== PAD_MAGIC_V5) continue;
-            const parsed = verifyV5(pt, body, tag, idx, ct.slice(0, DH_HEADER_LEN), aadStr);
+            // v6 DH: gövde PAD_MAGIC_V6 taşır (sealed sender içeride) — V5 şartı
+            // sealed v6 DM'leri buraya hiç sokmuyordu (2026-12-27 bulgusu)
+            if (!pt || (pt[0] !== PAD_MAGIC_V5 && pt[0] !== PAD_MAGIC_V6)) continue;
+            const parsed = verifyV5(pt, body, tag, idx, ct.slice(0, DH_HEADER_LEN), aadStr, cand);
             // tüketim YALNIZ tam doğrulama (AEAD + MAC) sonrası — erken tüketim
             // MAC başarısızlığında out-of-order teslimatı kalıcı kaybettirir
             skippedKeyCache.consume(cand, stepId, l);
