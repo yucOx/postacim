@@ -70,9 +70,9 @@ const sha256Hex = async (value: string): Promise<string> => Array.from(new Uint8
  *  (passkey, kurtarma ifadesi, şifre değiştir), Bildirimler (ses, masaüstü,
  *  dil). Header'daki ⚙️ butonu bu modalı açar. Passkey yönetimi aynı
  *  zamanda ProfileModal'da da var — iki yol erişim, sıfır gizli alan. */
-export default function SettingsModal({ onClose }: { onClose: () => void }): React.ReactNode {
+export default function SettingsModal({ onClose, initialTab = 'account' }: { onClose: () => void; initialTab?: Tab }): React.ReactNode {
   const { t } = useT();
-  const [tab, setTab] = useState<Tab>('account');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const baseId = useId();
   const shortcuts = shortcutCopy[useI18nStore(s => s.locale)];
   const tabs = [

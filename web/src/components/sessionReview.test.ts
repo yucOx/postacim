@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import SessionReviewModal from './SessionReviewModal';
 import { consumeFirstLogin, revokeReviewSession, reviewSeenKey, type ReviewSession } from './sessionReview';
 
 const sessions: ReviewSession[] = [
@@ -11,10 +14,15 @@ const fakeStorage = { getItem: (key: string) => storage.get(key) ?? null, setIte
 beforeEach(() => storage.clear());
 
 describe('fresh-login session review', () => {
-  it('renders session list model with current session highlighted', () => {
-    expect(sessions).toHaveLength(2);
-    expect(sessions.find((session) => session.current)?.label).toBe('primary');
-    expect(sessions.filter((session) => !session.current)).toHaveLength(1);
+  it('renders modal session list with current session highlighted', () => {
+    const markup = renderToStaticMarkup(React.createElement(SessionReviewModal, {
+      nick: 'alice', sessions, first: true, onClose: vi.fn(), onManage: vi.fn(),
+    }));
+    expect(markup).toContain('role="dialog"');
+    expect(markup).toContain('login complete — alice');
+    expect(markup).toContain('this browser — just now');
+    expect(markup).toContain('desktop');
+    expect(markup).toContain('first sign-in');
   });
 
   it('refresh unlock path does not consume or create fresh-login banner state', () => {
