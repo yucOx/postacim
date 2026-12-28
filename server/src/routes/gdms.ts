@@ -255,8 +255,6 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     const { id } = req.params as { id: string };
     const gdm = getGdm(id, req.user.id);
     if (!gdm) return reply.code(404).send({ error: 'grup bulunamadı' });
-    const body = (req.body ?? {}) as { wrapped_keys?: unknown };
-    if (body.wrapped_keys !== undefined) return reply.code(400).send({ error: 'ayrılma anahtar taşımaz' });
     const current = gdmMemberIds(id);
     const remaining = current.filter((m) => m !== req.user.id);
     const tx = db.transaction(() => {

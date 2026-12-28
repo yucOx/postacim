@@ -221,9 +221,7 @@ describe('group DM (rekey on membership change)', () => {
   });
 
   it('leave marks rotation; first remaining writer wins and leaver loses access', async () => {
-    const rejected = await carol.call('POST', `/gdms/${gid}/leave`, { wrapped_keys: [{ user_id: alice.userId, wrapped_key: W('H') }] });
-    expect(rejected.status).toBe(400);
-    const leave = await carol.call('POST', `/gdms/${gid}/leave`);
+    const leave = await carol.call('POST', `/gdms/${gid}/leave`, { wrapped_keys: [{ user_id: alice.userId, wrapped_key: W('H') }], key_version: 3, pq_ciphertexts: { ignored: W('I') } });
     expect(leave.status).toBe(204);
     const pending = (await (await alice.call('GET', '/gdms')).json()) as { gdms: { id: string; key_version: number; rotation_pending?: boolean }[] };
     expect(pending.gdms.find((g) => g.id === gid)).toMatchObject({ key_version: 2, rotation_pending: true });
