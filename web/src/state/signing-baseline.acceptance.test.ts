@@ -1,0 +1,14 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../api/client';
+import { generateIdentity, wrapKeyFor } from '../crypto/identity';
+import { sodiumReady } from '../crypto/sodium';
+import { b64, randomBytes } from '../crypto/bytes';
+import { useAppStore } from './appStore';
+import { useAuthStore } from './authStore';
+vi.mock('../api/client', () => ({ api: vi.fn() }));
+vi.mock('../lib/signkeys', () => ({ refreshSignKeys: vi.fn() }));
+vi.mock('../crypto/keyTransparency', () => ({ verifyBootstrapPublicKeysDetailed: async () => ({ ok: true, verifiedPublicKeys: {}, unverifiedUserIds: [] }) }));
+await sodiumReady;
+const id = generateIdentity();
+beforeEach(() => { useAuthStore.setState({ ...useAuthStore.getState(), ...id, user: { id: 'me', nick: 'me', public_key: b64(id.publicKey), key_blob: '' } }); useAppStore.setState({ ...useAppStore.getState(), channelKeys: { ch: { 1: randomBytes(32) } } }); vi.mocked(api).mockResolvedValue({ communities: [{ id:'c', name:'c', role:'member', members:[{id:'me',nick:'me',role:'member'}], channels:[{id:'ch',name:'ch',type:'text',key_version:2,needs_rekey:false,my_wrapped_key:wrapKeyFor(randomBytes(32),b64(id.publicKey))}] }], public_keys:{}, friends:{friends:[],incoming:[],outgoing:[]}, dms:[], gdms:[] }); });
+describe('signing enforcement',()=>{ it('rejects new unsigned key',async()=>{ await useAppStore.getState().loadBootstrap(); expect(useAppStore.getState().channelKeys.ch?.[2]).toBeUndefined(); }); });

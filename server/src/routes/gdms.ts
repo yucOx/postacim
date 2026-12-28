@@ -55,7 +55,7 @@ export function getGdm(channelId: string, userId: string): GdmRow | null {
 export function gdmMemberIds(channelId: string): string[] {
   return (
     db
-      .prepare('SELECT user_id FROM gdm_members WHERE channel_id = ? ORDER BY added_at')
+      .prepare('SELECT user_id FROM gdm_members WHERE channel_id = ? ORDER BY added_at, rowid')
       .all(channelId) as { user_id: string }[]
   ).map((r) => r.user_id);
 }
@@ -68,6 +68,7 @@ export function gdmPayload(userId: string): {
   members: { id: string; nick: string; public_key: string }[];
   my_wrapped_key: string | null; signer_id?: string | null; signature?: string | null;
   last_message_at: number | null;
+  rotation_pending?: boolean;
 }[] {
   const rows = db
     .prepare(
@@ -88,7 +89,7 @@ export function gdmPayload(userId: string): {
     const members = db
       .prepare(
         `SELECT u.id, u.nick, u.public_key FROM gdm_members m JOIN users u ON u.id = m.user_id
-         WHERE m.channel_id = ? ORDER BY m.added_at`,
+         WHERE m.channel_id = ? ORDER BY m.added_at, m.rowid`,
       )
       .all(r.id) as { id: string; nick: string; public_key: string }[];
     const key = db
@@ -102,6 +103,7 @@ export function gdmPayload(userId: string): {
       members,
       my_wrapped_key: key?.wrapped_key ?? null, signer_id: key?.signer_id ?? null, signature: key?.signature ?? null,
       last_message_at: r.last_at,
+      rotation_pending: !!db.prepare('SELECT 1 FROM gdm_rotation_pending WHERE channel_id = ? AND key_version = ?').get(r.id, r.key_version),
     };
   });
 }
@@ -129,6 +131,12 @@ function gdmPqMap(value: unknown, members: string[]): Record<string, string> | u
 
 const gdmNick = (id: string): string =>
   (db.prepare('SELECT nick FROM users WHERE id = ?').get(id) as { nick: string }).nick;
+
+db.exec(`CREATE TABLE IF NOT EXISTS gdm_rotation_pending(
+  channel_id TEXT PRIMARY KEY REFERENCES gdm_channels(id) ON DELETE CASCADE,
+  key_version INTEGER NOT NULL,
+  departed_user_id TEXT NOT NULL
+)`);
 
 export async function gdmRoutes(app: FastifyInstance): Promise<void> {
   app.post('/gdms', async (req, reply) => {
@@ -242,21 +250,15 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(204).send();
   });
 
-  // leave + rekey by the leaver: they seal the next key for those staying,
-  // so they cannot decrypt anything sent after they left
+  // Leaving only removes membership; remaining clients produce next epoch.
   app.post('/gdms/:id/leave', async (req, reply) => {
     const { id } = req.params as { id: string };
     const gdm = getGdm(id, req.user.id);
     if (!gdm) return reply.code(404).send({ error: 'grup bulunamadı' });
-    const body = (req.body ?? {}) as {
-      wrapped_keys?: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
-      key_version?: number;
-      pq_ciphertexts?: Record<string, string>;
-    };
+    const body = (req.body ?? {}) as { wrapped_keys?: unknown };
+    if (body.wrapped_keys !== undefined) return reply.code(400).send({ error: 'ayrılma anahtar taşımaz' });
     const current = gdmMemberIds(id);
     const remaining = current.filter((m) => m !== req.user.id);
-    const pqMap = body.pq_ciphertexts ? gdmPqMap(body.pq_ciphertexts, remaining) : undefined;
-    if (body.wrapped_keys?.some((w) => w.signer_id != null && !validSigner(w, req.user.id, new Set(current)))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
     const tx = db.transaction(() => {
       db.prepare('DELETE FROM gdm_members WHERE channel_id = ? AND user_id = ?').run(id, req.user.id);
       db.prepare('DELETE FROM gdm_keys WHERE channel_id = ? AND user_id = ?').run(id, req.user.id);
@@ -270,22 +272,35 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
         db.prepare('DELETE FROM gdm_channels WHERE id = ?').run(id);
         return;
       }
-      if (body.wrapped_keys?.some((w) => w.signer_id != null && !validSigner(w, req.user.id, new Set(current)))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
-      if (body.key_version === gdm.key_version + 1 && fullKeySet(body.wrapped_keys, remaining, body.key_version) && body.wrapped_keys!.every((w) => validSigner(w, req.user.id, new Set(current))) && (body.pq_ciphertexts ? pqMap !== undefined : true)) {
-        db.prepare('UPDATE gdm_channels SET key_version = ? WHERE id = ?').run(body.key_version, id);
-        for (const w of body.wrapped_keys!) {
-          db.prepare(
-            'INSERT INTO gdm_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, ?, ?, ?, ?)',
-          ).run(id, w.user_id, body.key_version!, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
-        }
-      }
-      // without a valid rekey set the group stays on the old key — the leaver
-      // keeps the old key but is no longer a member: cannot post or fetch
+      db.prepare('UPDATE gdm_channels SET creator_id = ? WHERE id = ? AND creator_id = ?').run(remaining[0], id, req.user.id);
+      db.prepare('INSERT OR REPLACE INTO gdm_rotation_pending(channel_id, key_version, departed_user_id) VALUES (?, ?, ?)').run(id, gdm.key_version, req.user.id);
     });
     tx();
-    for (const m of remaining) {
-      hub.sendToUser(m, { type: 'gdm:updated', channel_id: id, ...(pqMap ? { pq_ciphertexts: pqMap } : {}) });
-    }
+    for (const m of remaining) hub.sendToUser(m, { type: 'gdm:updated', channel_id: id, creator_id: remaining[0] });
+    return reply.code(204).send();
+  });
+
+  app.post('/gdms/:id/rotate', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const gdm = getGdm(id, req.user.id);
+    if (!gdm) return reply.code(403).send({ error: 'üye değilsin' });
+    const body = (req.body ?? {}) as { key_version?: number; wrapped_keys?: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[]; pq_ciphertexts?: Record<string, string> };
+    const members = gdmMemberIds(id);
+    const pending = db.prepare('SELECT key_version FROM gdm_rotation_pending WHERE channel_id = ?').get(id) as { key_version: number } | undefined;
+    if (!pending) return reply.code(409).send({ error: 'rotasyon zaten tamamlandı' });
+    if (body.key_version !== gdm.key_version + 1 || pending.key_version !== gdm.key_version || !fullKeySet(body.wrapped_keys, members, body.key_version)) return reply.code(400).send({ error: 'yeni sürüm anahtarlar tüm üyeleri kapsamalı' });
+    if (!body.wrapped_keys!.every((w) => w.signer_id === req.user.id && typeof w.signature === 'string' && w.signature.length > 0)) return reply.code(400).send({ error: 'imzalı anahtar gerekli' });
+    const pqMap = body.pq_ciphertexts ? gdmPqMap(body.pq_ciphertexts, members) : undefined;
+    const won = db.transaction(() => {
+      const live = db.prepare('SELECT key_version FROM gdm_channels WHERE id = ?').get(id) as { key_version: number };
+      if (!db.prepare('SELECT 1 FROM gdm_rotation_pending WHERE channel_id = ?').get(id) || live.key_version !== gdm.key_version) return false;
+      db.prepare('UPDATE gdm_channels SET key_version = ? WHERE id = ?').run(body.key_version, id);
+      for (const w of body.wrapped_keys!) db.prepare('INSERT INTO gdm_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, ?, ?, ?, ?)').run(id, w.user_id, body.key_version!, w.wrapped_key, w.signer_id, w.signature);
+      db.prepare('DELETE FROM gdm_rotation_pending WHERE channel_id = ?').run(id);
+      return true;
+    })();
+    if (!won) return reply.code(409).send({ error: 'rotasyon zaten gönderildi' });
+    for (const m of members) hub.sendToUser(m, { type: 'gdm:updated', channel_id: id, ...(pqMap ? { pq_ciphertexts: pqMap } : {}) });
     return reply.code(204).send();
   });
 

@@ -1,6 +1,8 @@
 // Social graph: friends, 1:1 DM, group DM rekey-on-membership-change, WS push.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startServer, makeUser, type TestServer, type TestUser } from './helpers';
+import { signWrappedKey } from '../../web/src/lib/keyenvelopes';
+import { b64 } from '../../web/src/crypto/bytes';
 
 let srv: TestServer;
 let alice: TestUser, bob: TestUser, carol: TestUser, stranger: TestUser;
@@ -218,18 +220,32 @@ describe('group DM (rekey on membership change)', () => {
     expect(hist.messages.some((m) => m.key_version === 1)).toBe(true);
   });
 
-  it('leave rekeys for the rest; leaver loses access', async () => {
-    const leave = await carol.call('POST', `/gdms/${gid}/leave`, {
-      key_version: 3,
-      wrapped_keys: [
-        { user_id: alice.userId, wrapped_key: W('H') },
-        { user_id: bob.userId, wrapped_key: W('I') },
-        { user_id: friend4.userId, wrapped_key: W('J') },
-      ],
-    });
+  it('leave marks rotation; first remaining writer wins and leaver loses access', async () => {
+    const rejected = await carol.call('POST', `/gdms/${gid}/leave`, { wrapped_keys: [{ user_id: alice.userId, wrapped_key: W('H') }] });
+    expect(rejected.status).toBe(400);
+    const leave = await carol.call('POST', `/gdms/${gid}/leave`);
     expect(leave.status).toBe(204);
+    const pending = (await (await alice.call('GET', '/gdms')).json()) as { gdms: { id: string; key_version: number; rotation_pending?: boolean }[] };
+    expect(pending.gdms.find((g) => g.id === gid)).toMatchObject({ key_version: 2, rotation_pending: true });
+    const next = [alice, bob, friend4].map((u, i) => signWrappedKey(gid, 3, u.userId, W(String.fromCharCode(72 + i)), alice.userId, alice.sign.signPrivateKey));
+    expect((await alice.call('POST', `/gdms/${gid}/rotate`, { key_version: 3, wrapped_keys: next })).status).toBe(204);
+    expect((await bob.call('POST', `/gdms/${gid}/rotate`, { key_version: 3, wrapped_keys: next })).status).toBe(409);
+    expect((await carol.call('POST', `/gdms/${gid}/rotate`, { key_version: 3, wrapped_keys: next })).status).toBe(403);
     expect((await carol.call('GET', `/gdms/${gid}/messages`)).status).toBe(404);
     expect((await alice.call('POST', `/gdms/${gid}/messages`, { key_version: 3, nonce: NONCE, ciphertext: CT })).status).toBe(201);
+  });
+
+  it('owner leave transfers creator to earliest remaining member', async () => {
+    const owner = await makeUser(srv.baseUrl, 'gdo');
+    const early = await makeUser(srv.baseUrl, 'gde');
+    const late = await makeUser(srv.baseUrl, 'gdl');
+    await friend(owner, early); await friend(owner, late);
+    const created = await owner.call('POST', '/gdms', { name: 'owner-transfer', member_ids: [early.userId, late.userId], wrapped_keys: [owner, early, late].map((u) => ({ user_id: u.userId, wrapped_key: W('O') })) });
+    const id = ((await created.json()) as { channel: { id: string } }).channel.id;
+    expect((await owner.call('POST', `/gdms/${id}/leave`)).status).toBe(204);
+    const payload = (await (await early.call('GET', '/gdms')).json()) as { gdms: { id: string; creator_id: string }[] };
+    expect(payload.gdms.find((g) => g.id === id)?.creator_id).toBe(early.userId);
+    expect((await owner.call('GET', `/gdms/${id}/messages`)).status).toBe(404);
   });
 });
 

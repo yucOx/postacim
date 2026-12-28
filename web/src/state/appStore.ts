@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { invalidateCommunityAvatar } from '../lib/avatar';
 import type { BootstrapCommunity } from '../api/types';
 import { redecryptPending } from './dmChatStore';
@@ -81,6 +81,7 @@ export interface GdmInfo {
   key_version: number;
   members: { id: string; nick: string; public_key: string }[];
   my_wrapped_key: string | null;
+  rotation_pending?: boolean;
   last_message_at: number | null;
 }
 
@@ -192,6 +193,7 @@ const acceptedEnvelopeKeys = new Map<string, string>();
 const knownEnvelopeSigners = new Set<string>();
 const previouslyKnownMembers = new Set<string>();
 const announcedRenewals = new Set<string>();
+const gdmRotationInFlight = new Set<string>();
 const announceRenewal = (scope: 'channel' | 'gdm', id: string, nick: string): void => {
   const key = `${scope}:${id}`;
   if (announcedRenewals.has(key)) return;
@@ -638,6 +640,31 @@ export const useAppStore = create<AppState>((set, get) => {
       attachmentRetentionDays: data.attachment_retention_days ?? 0,
       pqWindowStates: nextWindows,
     });
+    // First remaining member to bootstrap owns pending post-leave rotation.
+    for (const gdm of gdms) {
+      if (!gdm.rotation_pending || gdmRotationInFlight.has(gdm.id)) continue;
+      const oldKey = dmKeys[gdm.id]?.[gdm.key_version];
+      if (!oldKey) continue;
+      gdmRotationInFlight.add(gdm.id);
+      void (async () => {
+        try {
+          const nextVersion = gdm.key_version + 1;
+          const newKey = randomBytes(32);
+          const wrappedKeys = await Promise.all(gdm.members.map(async (m) => {
+            const recipientKey = m.id === useAuthStore.getState().user?.id ? b64(publicKey) : await get().verifiedKeyFor(m.id, m.public_key);
+            if (!recipientKey) throw new Error('grup üyesi anahtarı doğrulanamadı');
+            return signedEnvelope(gdm.id, nextVersion, m.id, wrapKeyFor(newKey, recipientKey));
+          }));
+          await api(`/gdms/${gdm.id}/rotate`, { method: 'POST', body: { key_version: nextVersion, wrapped_keys: wrappedKeys } });
+          set({ dmChannelKeys: setKeyEpoch(get().dmChannelKeys, gdm.id, nextVersion, newKey) });
+          await get().loadBootstrap();
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409) await get().loadBootstrap();
+        } finally {
+          gdmRotationInFlight.delete(gdm.id);
+        }
+      })();
+    }
     redecryptPending();
     for (const dmId of recoveredDmIds) void get().rewrapSelfKey(dmId).catch(() => undefined);
     void get().ensurePqKey();
@@ -1080,21 +1107,11 @@ export const useAppStore = create<AppState>((set, get) => {
     await get().loadBootstrap();
   },
 
-  // Leaving rekeys for those staying, so the leaver can't read the future.
+  // Leaving only removes membership; remaining clients rotate on bootstrap.
   leaveGdm: async (gdmId) => {
     const gdm = get().gdms.find((g) => g.id === gdmId);
     if (!gdm) return;
-    const oldKey = get().dmChannelKeys[gdmId]?.[gdm.key_version];
-    const remaining = gdm.members.filter((m) => m.id !== useAuthStore.getState().user?.id);
-    const body: { key_version?: number; wrapped_keys?: { user_id: string; wrapped_key: string }[] } = {};
-    if (oldKey && remaining.length > 0) {
-      const newKey = randomBytes(32);
-      const verifiedRemaining = await Promise.all(remaining.map(async (m) => ({ m, key: await get().verifiedKeyFor(m.id, m.public_key) })));
-      if (verifiedRemaining.some((x) => !x.key)) throw new Error('grup üyesi anahtarı doğrulanamadı');
-      body.key_version = gdm.key_version + 1;
-      body.wrapped_keys = verifiedRemaining.map(({ m, key: verifiedKey }) => signedEnvelope(gdmId, gdm.key_version + 1, m.id, wrapKeyFor(newKey, verifiedKey!)));
-    }
-    await api(`/gdms/${gdmId}/leave`, { method: 'POST', body });
+    await api(`/gdms/${gdmId}/leave`, { method: 'POST' });
     if (get().activeDmId === gdmId) set({ activeDmId: null });
     await get().loadBootstrap();
   },
