@@ -131,6 +131,12 @@ export async function makeUser(baseUrl: string, nickPrefix: string) {
 
 export type TestUser = Awaited<ReturnType<typeof makeUser>>;
 
+export async function authMaterialFor(u: TestUser): Promise<string> {
+  const { deriveKeys } = await import('../../web/src/crypto/argon2');
+  const { b64 } = await import('../../web/src/crypto/bytes');
+  return b64((await deriveKeys(u.password, u.salt)).authMaterial);
+}
+
 // Consent membership: staff POST /members now creates a targeted invite; the
 // target peeks and completes it (what a real client does over the WS prompt).
 // Returns the final status — 204 joined, or the failing status for negative

@@ -7,6 +7,7 @@ export default {
   },
   call: {
     identityChanged: "Anruf blockiert — der Teilnehmer hat seine verifizierte Identität geändert",
+    identityAttestationMismatch: 'Identitätsnachweis stimmt nicht mit dem angekündigten Benutzer überein',
     torPrivacyMode: 'anrufe werden im Tor-Datenschutzmodus nicht unterstützt',
     verifiedSender: 'Teilnehmerprüfung (Ed25519-Attest)',
     fullscreenExit: 'Vollbild verlassen',
@@ -1136,4 +1137,5 @@ new: 'neue Sitzung geöffnet: {label}, {time}',
     hidden: 'unsichtbar — offline erscheinen',
     saveFail: 'einstellung konnte nicht gespeichert werden — verbindung prüfen',
   },
+  recoveryIdentity: { title: 'Bestätigung des Signaturschlüssels', prompt: 'Dein Signaturschlüssel wurde am {date} geändert; warst du das?', reject: 'Nein, Warnung behalten', approve: 'Ja, ich war es' },
 } as const;

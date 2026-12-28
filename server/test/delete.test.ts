@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import path from 'node:path';
-import { startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
+import { startServer, makeUser, inviteJoin, authMaterialFor, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
 let alice: TestUser, bob: TestUser;
@@ -124,7 +124,7 @@ describe('DELETE /users/me', () => {
   });
 
   it('wipes the account + authored data; creator role transfers; bob untouched', async () => {
-    expect((await alice.call('DELETE', '/users/me')).status).toBe(200);
+    expect((await alice.call('DELETE', '/users/me', { auth_material: await authMaterialFor(alice) })).status).toBe(200);
     // identity + sessions gone
     expect((await alice.call('GET', '/auth/me')).status).toBe(401);
     // bob's community survives; alice's community does not; alice's message

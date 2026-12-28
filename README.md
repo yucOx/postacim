@@ -5,7 +5,7 @@
 
 English · **[Türkçe](README.tr.md)**
 
-Self-hosted chat with end-to-end encrypted messages, voice, video and screen sharing, plus concrete Signal-parity security layers for deniability, post-quantum key agreement, encrypted device sessions and key transparency. Create a community with text and voice channels, or start a direct or group conversation. Registration takes a nickname and password. Store your 12 recovery words offline.
+Self-hosted chat with end-to-end encrypted messages, voice, video and screen sharing, plus concrete security layers for deniability, post-quantum key agreement, encrypted device sessions and key transparency. Create a community with text and voice channels, or start a direct or group conversation. Registration takes a nickname and password. Store your 12 recovery words offline.
 
 ## Documentation
 
@@ -119,7 +119,7 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 - **Persistent linked devices.** Linked devices carry an encrypted identity blob and an independent device-bound session. Revoking a device removes its blob, closes its sessions and cuts live connections immediately.
 - **Asynchronous QR linking.** A device can claim a QR invitation later, so both devices do not need to be online together. Primary approval and a mandatory four-emoji SAS comparison protect the handoff, with camera and manual-code fallback.
-- **Message deniability.** New v5 messages use a participant MAC instead of a public sender signature. Group members can verify the message, while a captured message does not provide third-party proof that it came from you.
+- **Message deniability.** New v5 messages use a participant MAC instead of a public sender signature. Verification combines conversation-shared MAC key material with the server's recorded sender; a malicious server colluding with a member can make a valid MAC and attribute a message to another member. A captured message still does not provide third-party proof that it came from you.
 - **Post-quantum epochs.** ML-KEM-768 is combined with classical DH when an epoch is established. This protects new epoch setup without claiming that every historical message or every media frame is post-quantum.
 - **Encrypted client backups.** `.pgvbackup` exports identity material, device secrets and wrapped keys. Restore can target the current server or a fresh register on a new server, including offline identity rewrap, while message history is intentionally excluded.
 - **Key transparency.** An RFC 6962 Merkle key log, inclusion and consistency proofs, and a CI-signed checkpoint help detect altered key history. The checkpoint remains tied to the operator's repository when both are controlled by one operator.
@@ -178,7 +178,7 @@ docker compose logs --tail=80 server web livekit
 ## Message flow
 
 When Alice sends a channel message, her browser encrypts it before sending it over WebSocket.
-Bob’s browser checks the participant MAC and decrypts it locally.
+Bob’s browser checks the participant MAC together with the server-recorded sender and decrypts it locally. The MAC key is shared by conversation members, so a malicious server colluding with one member can forge attribution to another.
 
 ```mermaid
 sequenceDiagram
@@ -267,7 +267,7 @@ Full specifications: [v5 message MAC](docs/faz5-v5-design.md) ·
 
 **Are old messages post-quantum safe?** New epochs mix ML-KEM-768 with classical DH. Historical messages encrypted before this release remain classical-only — re-encrypting history is not possible by design.
 
-**Can you prove I sent a message?** No — that is deliberate. New messages authenticate with a group MAC that any participant can produce, so a captured ciphertext is not third-party proof of authorship.
+**Can you prove I sent a message?** No — that is deliberate. New messages verify with conversation-shared MAC key material plus the server's recorded sender, so a captured ciphertext is not third-party proof of authorship; a malicious server colluding with a member can forge a valid MAC and attribution to another member.
 
 **Where is the proof this works?** 730+ tests including per-field fault injection, seeded bit-flip fuzzing and RFC 6962 cross-verification; design documents for every layer; and an independent cryptographic audit is the next step — see [SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md).
 

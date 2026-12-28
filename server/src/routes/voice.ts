@@ -65,10 +65,12 @@ export async function voiceRoutes(app: FastifyInstance): Promise<void> {
         if (!memberRole(channel.community_id, req.user.id)) {
           return reply.code(403).send({ error: 'üye değilsin' });
         }
+        if (identity !== req.user.id) return reply.code(403).send({ error: 'identity eşleşmiyor' });
         hub.broadcast(channel.community_id, relay);
       } else {
         const dm = getDm(channelId, req.user.id);
         if (!dm) return reply.code(404).send({ error: 'kanal bulunamadı' });
+        if (identity !== req.user.id) return reply.code(403).send({ error: 'identity eşleşmiyor' });
         const peer = dm.user_a === req.user.id ? dm.user_b : dm.user_a;
         hub.sendToUser(peer, relay);
       }

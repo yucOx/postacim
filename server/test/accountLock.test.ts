@@ -36,6 +36,6 @@ describe('account registration lock', () => {
     const u = await makeUser(srv.baseUrl, 'lockdel');
     expect((await u.call('POST', '/auth/lock', { pin: '123456', auth_material: await authMaterialFor(u) })).status).toBe(204);
     expect((await u.call('DELETE', '/users/me')).status).toBe(403);
-    expect((await u.call('DELETE', '/users/me', { pin: '123456' })).status).toBe(200);
+    expect((await u.call('DELETE', '/users/me', { pin: '123456', auth_material: await authMaterialFor(u) })).status).toBe(200);
   });
 });

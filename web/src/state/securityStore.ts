@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { b64 } from '../crypto/bytes';
-import { headFingerprint, syncKeyLog, type KeyLogHead } from '../lib/keytransparency';
+import { fetchFullLog, headFingerprint, syncKeyLog, type KeyLogHead } from '../lib/keytransparency';
 import { publishKeylogHead } from '../lib/keygossip';
-import { acceptIdentityChange, type IdentityChange } from '../lib/keyChange';
+import { acceptIdentityChange, approveRecoveredSignKey, dismissRecoveredSignKey, isApprovedRecoveredSignKey, isDismissedRecoveredSignKey, type IdentityChange } from '../lib/keyChange';
 import { requestPqForceRekey } from '../lib/pqWindowRekey';
 
 // Anahtar defteri doğrulamasının UI yansıması: head damga olarak profilde
@@ -27,6 +27,9 @@ interface SecurityState {
   keylogForkWarning: string | null;
   identityChanges: Record<string, IdentityChange>;
   identityChangeWarning: string | null;
+  recoveryApproval: { accountId: string; key: string; changedAt: string } | null;
+  approveRecoveryKey: () => void;
+  rejectRecoveryKey: () => void;
   flagIdentityChange: (change: IdentityChange, nick?: string) => void;
   isIdentityChanged: (userId: string) => boolean;
   clearIdentityChange: (userId: string) => void;
@@ -47,6 +50,19 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
   keylogForkWarning: null,
   identityChanges: {},
   identityChangeWarning: null,
+  recoveryApproval: null,
+  approveRecoveryKey: () => {
+    const item = get().recoveryApproval;
+    if (!item) return;
+    approveRecoveredSignKey(item.accountId, item.key);
+    set({ recoveryApproval: null, keylogWarning: null });
+  },
+  rejectRecoveryKey: () => {
+    const item = get().recoveryApproval;
+    if (!item) return;
+    dismissRecoveredSignKey(item.accountId, item.key);
+    set({ recoveryApproval: null });
+  },
 
   flagIdentityChange: (change, nick) => {
     let fresh = false;
@@ -103,7 +119,25 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
         publishKeylogHead();
       } else {
         // no forced rekey here: new keys would be wrapped to the same doubted ledger
-        set({ keylogWarning: r.warning });
+        let recoveryApproval: SecurityState['recoveryApproval'] = null;
+        try {
+          const recovered = localStorage.getItem(`postacim.recovered:${userId}`) === '1';
+          if (recovered) {
+            const entries = (await fetchFullLog()).entries.filter((e) => e.user_id === userId && e.sign_public_key);
+            const own = entries.at(-1);
+            const live = signPublicKey ? b64(signPublicKey) : null;
+            if (own?.sign_public_key && live && own.sign_public_key !== live && !isApprovedRecoveredSignKey(userId, own.sign_public_key)) {
+              if (!isDismissedRecoveredSignKey(userId, own.sign_public_key)) {
+                recoveryApproval = { accountId: userId, key: own.sign_public_key, changedAt: new Date(own.created_at).toLocaleDateString() };
+              }
+            }
+            if (own?.sign_public_key && isApprovedRecoveredSignKey(userId, own.sign_public_key)) {
+              set({ keylogWarning: null, recoveryApproval: null });
+              return;
+            }
+          }
+        } catch { /* retain keylog warning if ledger detail unavailable */ }
+        set({ keylogWarning: r.warning, recoveryApproval });
       }
     } catch {
       set({ keylogUnavailable: true });

@@ -4,6 +4,7 @@ import { getChannel, isStaff, memberRole } from '../lib/access.js';
 import { closeVoiceRoom } from '../livekit.js';
 import { hub } from '../ws/hub.js';
 import { coveredPqMap, validPqCiphertexts } from '../lib/pq.js';
+import { isBlocked } from '../lib/social.js';
 
 interface RotateBody {
   wrapped_keys: { user_id: string; wrapped_key: string }[];
@@ -31,6 +32,7 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
       if (!dm) return reply.code(404).send({ error: 'DM bulunamadı' });
       const members = new Set([dm.user_a, dm.user_b]);
       if (!members.has(req.user.id)) return reply.code(403).send({ error: 'DM üyesi değilsin' });
+      if (isBlocked(dm.user_a, dm.user_b)) return reply.code(403).send({ error: 'engelli DM' });
       const body = req.body as RewrapBody;
       const wrapped = body?.wrapped_keys;
       if (
@@ -42,6 +44,9 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
       }
       const tx = db.transaction(() => {
         for (const w of wrapped) {
+          // A member may never replace the peer's active key. Keep this endpoint
+          // idempotent for legacy clients, but ignore peer-targeted writes.
+          if (w.user_id !== req.user.id) continue;
           const result = db
             .prepare(
               'UPDATE dm_keys SET wrapped_key = ? WHERE channel_id = ? AND user_id = ? AND key_version = ?',

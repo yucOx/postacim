@@ -7,6 +7,7 @@ export default {
   },
   call: {
     identityChanged: "call blocked — the participant changed their verified identity",
+    identityAttestationMismatch: 'identity attestation does not match the announced user',
     torPrivacyMode: 'calls are not supported in Tor privacy mode',
     verifiedSender: 'participant verification (Ed25519 attest)',
     fullscreenExit: 'exit full screen',
@@ -1141,4 +1142,5 @@ new: 'new session opened: {label}, {time}',
     hidden: 'invisible — appear offline',
     saveFail: 'could not save preference — check your connection',
   },
+  recoveryIdentity: { title: 'signing key recovery approval', prompt: 'Your signing key changed on {date}; was it you?', reject: 'No, keep warning', approve: 'Yes, it was me' },
 } as const;

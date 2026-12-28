@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { db } from '../db.js';
 import { getChannel, memberRole } from '../lib/access.js';
-import { getDm } from '../lib/social.js';
+import { getDm, isBlocked } from '../lib/social.js';
 import { getGdm, gdmMemberIds } from './gdms.js';
 import { hub } from '../ws/hub.js';
 import type { ReactionScope } from '../lib/reactions.js';
@@ -23,7 +23,12 @@ const del = db.prepare(
 );
 
 const validEmoji = (e: unknown): e is string =>
-  typeof e === 'string' && e.length > 0 && Buffer.byteLength(e, 'utf8') <= 16;
+  typeof e === 'string' && ALLOWED_EMOJI.has(e);
+
+const ALLOWED_EMOJI = new Set([
+  '👍', '👎', '😀', '😃', '😄', '😁', '😂', '🤣', '😊', '😍', '😘', '😢', '😭', '😡',
+  '😮', '😱', '🤔', '👏', '🙏', '🔥', '❤️', '💔', '🎉', '✅', '❌', '💯', '🚀', '👀',
+]);
 
 const RATE = { config: { rateLimit: { max: 30, timeWindow: '10 seconds' } } };
 
@@ -69,6 +74,10 @@ async function handle(
   const { id, mid } = req.params as { id: string; mid: string };
   const ctx = access[scope](id, req.user.id);
   if (!ctx.ok) return reply.code(ctx.code).send({ error: ctx.error });
+  if (scope === 'dm') {
+    const dm = getDm(id, req.user.id)!;
+    if (isBlocked(dm.user_a, dm.user_b)) return reply.code(403).send({ error: 'engelli DM' });
+  }
   const emoji =
     action === 'add'
       ? (req.body as { emoji?: unknown } | undefined)?.emoji
@@ -77,6 +86,10 @@ async function handle(
   const msgId = /^\d+$/.test(mid) ? Number(mid) : 0;
   if (!msgId || !msgCheck[scope].get(msgId, id)) {
     return reply.code(404).send({ error: 'mesaj bulunamadı' });
+  }
+  if (action === 'add') {
+    const existing = db.prepare('SELECT emoji FROM reactions WHERE scope = ? AND message_id = ? AND user_id = ?').get(scope, msgId, req.user.id) as { emoji: string } | undefined;
+    if (existing && existing.emoji !== emoji) return reply.code(400).send({ error: 'mesaj başına tek tepki' });
   }
   const info =
     action === 'add'

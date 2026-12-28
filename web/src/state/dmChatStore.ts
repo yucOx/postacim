@@ -507,7 +507,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
         ...(ttl > 0 ? { expires_at: Date.now() + ttl * 1000 } : {}),
         ...(replyTo ? { reply_to: replyTo } : {}),
         attachment_id: secret.id,
-      }, { name: file.name, bytes: blob });
+      }, { name: 'blob', bytes: blob });
       await useAppStore.getState().recordPqMessage(dmId);
     } finally {
       set({ sending: false });

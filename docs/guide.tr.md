@@ -53,12 +53,12 @@ sequenceDiagram
     Note over A,B: Alice yazar: "bu arada yarın görüşelim"
     A->>A: DH ratchet: ephemeral X25519 çifti üret,<br/>zincirden adım anahtarı türet
     A->>A: XChaCha20-Poly1305 ile şifrele<br/>(AAD = kanal + epok — mesaj yeri değişirse açılmaz)
-    A->>A: Ed25519 ile imzala — sunucu sender_id<br/>uydursa imza düşer
+    A->>A: ortak participant-MAC ile doğrulama etiketi üret<br/>sunucunun sender kaydıyla birlikte değerlendirilir
     A->>A: Boyutu bucket'a yuvarla (256B/1K/4K)<br/>— "kısa/uzun" dışında uzunluk sızmaz
-    A-->>S: yalnız opak ciphertext + imza + başlık
+    A-->>S: yalnız opak ciphertext + MAC + başlık
     Note over S: ❌ Açamaz. Anahtar buraya hiç gelmedi.<br/>Gördüğü: rastgele bayt, gönderen, zaman.
     S-->>B: aynen ilet — depolar, taşıır, yorumlamaz
-    B->>B: imzayı anahtar defterinden doğrula<br/>(defter append-only hash zinciri)
+    B->>B: ortak MAC'i ve sunucunun sender kaydını değerlendir<br/>MAC anahtarı konuşma üyeleriyle paylaşılır
     B->>B: aynı DH zincirinden anahtarı kendisi türet<br/>(alıcı stateless — mesaj başlığından)
     B->>B: çöz ✅ "bu arada yarın görüşelim"
 ```
@@ -132,7 +132,7 @@ gördüğü: bayt. Ne söylendiğini, ne paylaşıldığını göremez.
 | Kimlik | X25519 keypair + **Ed25519 imza keypair**; private key'ler KEK ile XChaCha20-Poly1305 şifreli blob olarak sunucuda. **Blob evrimi:** v1 = X25519 priv; v2 = `0x02 ‖ X25519 ‖ Ed25519` (Faz 1); v3 = `0x03 ‖ X25519 ‖ Ed25519 ‖ 16B device_id` (Faz 7). Eski blob'lar ilk açılışta otomatik son sürüme yükselir; v1/v2 hesaplar `deviceId = null` ile primary alias olarak devam eder |
 | Kanal anahtarı | 32B rastgele; üyelere `crypto_box_seal` (sealed box) ile sarılı |
 | Mesajlar | XChaCha20-Poly1305, AAD = `ch:<kanal>:v<epok>` (yeniden konumlandırmaya dayanıklı) |
-| Katılımcı doğrulaması | v5 mesajları gönderen/cihaz/adım/bağlamına bağlı grup MAC'i kullanır; katılımcılar sahte `sender_id` iddiasını reddeder, dışarıya kanıt üretmez. Ed25519 imzalı v4 geçmişi okunur; cutover sonrası v4/imzasız mesajlar reddedilir |
+| Katılımcı doğrulaması | v5 mesajları gönderen/cihaz/adım/bağlamına bağlı grup MAC'i ve sunucunun kaydettiği gönderen ile değerlendirilir; ortak MAC anahtarına sahip kötü niyetli sunucu bir üyeyle işbirliği yaparak başka üyeye sahte atıf üretebilir, dışarıya kanıt üretmez. Ed25519 imzalı v4 geçmişi okunur; cutover sonrası v4/imzasız mesajlar reddedilir |
 | DH ratchet (v4, tüm scope'lar) | Her mesajda açık taşınan ephemeral X25519 public + DH çıktısı zincire karışır; adım 100 mesajda / 24 saatte bir yenilenir, ephemeral private atılır → **çalınan güncel zincir state'i bir sonraki adımdan itibaren geleceği üretemez** (forward secrecy). DM'de DH karşıtı (ben, peer) sıralı çiftinden türetilen deterministik çapa (`dhAnchor` — 5b hotfix; kendi mesajımız da açılır); kanal/gdm'de epok anahtarından türetilen grup DH çapası — tüm üyeler aynı çifti türetir, alıcı stateless kalır: mesaj başlığından zincir yeniden türetilebilir (F5/pagination/localStorage kaybı doğal). Çapa düzeltmesinden önceki v4 DM'leri okunamaz (bir kez yazılan format değişmez) |
 | Ses/görüntü | SFrame anahtarı kanal anahtarının DH zincirinden türetilir (5d): `H(step_root ‖ 'voice')` — kanal sesi epok DH çapasının kendi üstündeki X25519'üne, DM araması iki tarafın statik kimlik DH'ine bağlı; epok başına sabit, rekey ile döner. SFU opak bayt görür. Ses JWT'si 2 dakika geçerlidir. Üye çıkarma, kanal silme veya rekey ses varlığını düşürür. Yeni anahtar kurulana kadar yeniden katılım engellenir |
 | Anahtar epokları | `key_version`; eski epoklar saklanır → rotasyon öncesi geçmiş okunmaya devam eder |
@@ -427,7 +427,7 @@ Kod ayrı repoda: **[yucOx/postacim-cli](https://github.com/yucOx/postacim-cli)*
 
 | # | Boşluk (orijinal ifade) | Akıbet | Kanıt |
 |---|---|---|---|
-| 1 | Gönderen atfı kriptografik değil — `sender_id` sunucu kolonu | **KAPATILDI** (Faz 1) | `web/src/crypto/signature.test.ts` — imza doğrulama, sahte gönderici reddi, ciphertext/AAD modifiye reddi; cutover sonrası imzasız mesaj reddi |
+| 1 | Gönderen atfı ortak MAC + sunucunun `sender_id` kaydına dayanır; kötü sunucu üye işbirliğiyle atfı sahteleyebilir | **SINIR SÜRÜYOR** | v5 participant-MAC doğrulaması; sunucu artık gerçek göndereni kaydeder, fakat ortak MAC dışarıya yazarlık kanıtı vermez |
 | 2 | Kaybolan mesajlar yok (UX/gizlilik beklentisi) | **KAPATILDI** (Faz 2) | `web/src/lib/ttl.test.ts` + `crypto/ttl-aad.test.ts` + `server/test/ttl.test.ts` — TTL seçici, AAD dışı, janitor tombstone, WS süresi geçen frame reddi; PRİVACY.md'ye metadata notu |
 | 3 | IP metadata (istemci/sunucu) | **KISMEN** (Faz 3 — rehber, kapanmaz) | `deploy/tor-hidden-service.md` — v3 onion + https-onion rehberi; istemci IP'si onion arkasında gizlenir, sunucu IP'si DNS/sertifika kayıtlarından çıkar; rehber uygulanmazsa sınır AYNI |
 | 4 | Web JS trust — kötü sunucu değişmiş JS ile anahtar çalabilir | **KISMEN** (Faz 4 — azaltım, kapanmaz) | `scripts/bundle-hashes.sh` + `.github/workflows/release.yml` — her `v*` tag'inde bundle SHA-256 + SRI manifest GitHub Release asset'i; [Doğrulama](#doğrulama-js-integrity-release-manifest); sınır AYNI: kötü sunucu manifest'i değiştirebilir (karşılaştırma bant dışı kanaldan) |

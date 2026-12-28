@@ -51,6 +51,15 @@ export function matchesIdentity(user: AuthedUser, privateKey: Uint8Array): boole
   return b64(sodium.crypto_scalarmult_base(privateKey)) === user.public_key;
 }
 
+export function runBootIdentityCheck(
+  run: (userId: string, publicKey: Uint8Array, signPublicKey: Uint8Array | null) => Promise<void>,
+  user: { id: string } | null,
+  publicKey: Uint8Array | null,
+  signPublicKey: Uint8Array | null,
+): Promise<void> {
+  return user && publicKey ? run(user.id, publicKey, signPublicKey) : Promise.resolve();
+}
+
 // shared tail of login / reauthenticate / restore: unwrap key_blob under the
 // fresh KEK. A wrong password throws here, before any authed state is set.
 function authedPatch(user: AuthedUser, kek: Uint8Array, am: Uint8Array | null) {
@@ -269,6 +278,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!matchesIdentity(res.user, patch.privateKey)) throw new ApiError(401, 'kimlik anahtarı uyuşmuyor');
     set(patch);
     await get().ensureSignIdentity();
+    try { localStorage.setItem(`postacim.recovered:${res.user.id}`, '1'); } catch { /* approval remains fail-closed */ }
     window.dispatchEvent(new CustomEvent('postacim:fresh-login', { detail: { userId: res.user.id, nick: res.user.nick } }));
   },
 

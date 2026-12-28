@@ -56,7 +56,7 @@ export async function apiMultipart<T>(
 ): Promise<T> {
   const fd = new FormData();
   for (const [k, v] of Object.entries(fields)) fd.append(k, String(v));
-  fd.append('file', new Blob([file.bytes.buffer as ArrayBuffer], { type: 'application/octet-stream' }), file.name);
+  fd.append('file', new Blob([file.bytes.buffer as ArrayBuffer], { type: 'application/octet-stream' }), 'blob');
   const res = await fetch(`/api${path}`, { method: 'POST', credentials: 'same-origin', body: fd });
   await throwIfFailed(res, path);
   return res.status === 204 ? (undefined as T) : res.json();

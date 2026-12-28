@@ -7,6 +7,7 @@ export default {
   },
   call: {
     identityChanged: "llamada bloqueada — el participante cambió su identidad verificada",
+    identityAttestationMismatch: 'la identidad atestiguada no coincide con el usuario anunciado',
     torPrivacyMode: 'las llamadas no están disponibles en el modo de privacidad Tor',
     verifiedSender: 'verificación del participante (atestación Ed25519)',
     fullscreenExit: 'salir de pantalla completa',
@@ -1136,4 +1137,5 @@ new: 'nueva sesión abierta: {label}, {time}',
     hidden: 'invisible — aparecer desconectado',
     saveFail: 'no se pudo guardar la preferencia — revisa tu conexión',
   },
+  recoveryIdentity: { title: 'aprobación de recuperación de clave', prompt: 'Tu clave de firma cambió el {date}; ¿fuiste tú?', reject: 'No, mantener alerta', approve: 'Sí, fui yo' },
 } as const;

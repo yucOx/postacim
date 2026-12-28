@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import argon2 from 'argon2';
 import { db } from '../db.js';
 import { revokeAllSessions } from '../auth/sessions.js';
 import { areFriends, removeFriend } from '../lib/social.js';
@@ -118,6 +119,13 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } },
     async (req, reply) => {
       const uid = req.user.id;
+      const authMaterial = (req.body as { auth_material?: unknown } | undefined)?.auth_material;
+      if (typeof authMaterial !== 'string' || authMaterial.length !== 44) {
+        return reply.code(403).send({ error: 'kimlik bilgisi gerekli' });
+      }
+      const account = db.prepare('SELECT verifier FROM users WHERE id = ?').get(uid) as { verifier: string } | undefined;
+      const validAuth = account && await argon2.verify(account.verifier, authMaterial).catch(() => false);
+      if (!validAuth) return reply.code(403).send({ error: 'kimlik bilgisi hatalı' });
       const checked = await verifyAccountPin(uid, (req.body as { pin?: string } | undefined)?.pin);
       if (checked.configured && !checked.ok) {
         return reply.code(checked.locked ? 429 : 403).send({ error: checked.locked ? 'PIN geçici olarak kilitli' : 'PIN gerekli' });

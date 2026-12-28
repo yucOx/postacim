@@ -15,6 +15,7 @@ import { closeVoiceRoom } from '../livekit.js';
 import { hub } from '../ws/hub.js';
 import { genCode } from './invites.js';
 import { detectImageMime } from './auth.js';
+import { isBlocked } from '../lib/social.js';
 
 interface CreateCommunityBody {
   name: string;
@@ -260,6 +261,7 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
           | undefined)
       : undefined;
     if (!target) return reply.code(404).send({ error: 'kullanıcı bulunamadı' });
+    if (isBlocked(req.user.id, target.id)) return reply.code(403).send({ error: 'engellenen kullanıcı' });
     if (memberRole(id, target.id)) {
       return reply.code(409).send({ error: 'zaten üye' });
     }

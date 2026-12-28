@@ -5,7 +5,7 @@
 // (zero-knowledge sözleşmesi korunur).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import path from 'node:path';
-import { startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
+import { authMaterialFor, startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
 let owner: TestUser;
@@ -239,7 +239,7 @@ describe('geriye dönük uyum', () => {
     const r = await postWithFile(gone, `/channels/${chId}/messages`, id, new Uint8Array(32));
     expect(r.status).toBe(201);
     expect((await getAttachment(gone, 'ch', id)).status).toBe(200);
-    expect((await gone.call('DELETE', '/users/me', {})).status).toBe(200);
+    expect((await gone.call('DELETE', '/users/me', { auth_material: await authMaterialFor(gone) })).status).toBe(200);
     // mesaj satırları gitti — yetim blob'lar da gitmeli
     expect((await getAttachment(member, 'ch', id)).status).toBe(404);
   });

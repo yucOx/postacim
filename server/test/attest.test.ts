@@ -82,6 +82,14 @@ const attestBody = (channelId: string, over: Record<string, unknown> = {}) => ({
 });
 
 describe('POST /api/voice/attest', () => {
+  it('O5 mismatched identity is rejected while authenticated identity is accepted', async () => {
+    // Pre-fix failure: relay accepts arbitrary identity instead of req.user.id.
+    const mismatch = await alice.call('POST', '/voice/attest', attestBody(voiceCh, { identity: bob.userId }));
+    expect(mismatch.status).toBeGreaterThanOrEqual(400);
+    const matching = await alice.call('POST', '/voice/attest', attestBody(voiceCh, { identity: alice.userId }));
+    expect(matching.status).toBe(204);
+  });
+
   it('oturumsuz 401', async () => {
     const r = await fetch(`${srv.baseUrl}/voice/attest`, {
       method: 'POST',

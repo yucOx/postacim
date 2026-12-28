@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { sha256, verifySession } from '../auth/sessions.js';
 import { hub } from './hub.js';
 import { db } from '../db.js';
-import { getDm } from '../lib/social.js';
+import { getDm, isBlocked } from '../lib/social.js';
 import { getChannel, memberRole } from '../lib/access.js';
 
 // Auth-first-frame protocol: the first message must authenticate the socket,
@@ -131,7 +131,7 @@ export function attachWs(app: FastifyInstance): void {
         }
         if (msg.channel_id.startsWith('dm_')) {
           const dm = getDm(msg.channel_id, userId);
-          if (dm) hub.sendToUser(dm.user_a === userId ? dm.user_b : dm.user_a, payload);
+          if (dm && !isBlocked(dm.user_a, dm.user_b)) hub.sendToUser(dm.user_a === userId ? dm.user_b : dm.user_a, payload);
           return;
         }
         if (msg.channel_id.startsWith('gdm_')) {
@@ -223,7 +223,7 @@ export function attachWs(app: FastifyInstance): void {
         typeof msg.in === 'boolean'
       ) {
         const dm = getDm(msg.channel_id, userId);
-        if (dm) {
+        if (dm && !isBlocked(dm.user_a, dm.user_b)) {
           const peerId = dm.user_a === userId ? dm.user_b : dm.user_a;
           hub.setDmVoice(userId, msg.channel_id, peerId, msg.in);
         }
@@ -238,7 +238,7 @@ export function attachWs(app: FastifyInstance): void {
         typeof msg.channel_id === 'string'
       ) {
         const dm = getDm(msg.channel_id, userId);
-        if (!dm) return;
+        if (!dm || isBlocked(dm.user_a, dm.user_b)) return;
         const peerId = dm.user_a === userId ? dm.user_b : dm.user_a;
         const nick = db.prepare('SELECT nick FROM users WHERE id = ?').get(userId) as
           | { nick: string }

@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { b64 } from '../../web/src/crypto/bytes';
-import { makeUser, startServer, type TestServer, type TestUser } from './helpers';
+import { authMaterialFor, makeUser, startServer, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
 
@@ -103,7 +103,7 @@ describe('GET /keys/log (anahtar defteri)', () => {
     const before = await getLog();
     expect(before.entries).toHaveLength(3);
     expect(before.entries[2]!.user_id).toBe(carol.userId);
-    expect((await carol.call('DELETE', '/users/me')).status).toBe(200);
+    expect((await carol.call('DELETE', '/users/me', { auth_material: await authMaterialFor(carol) })).status).toBe(200);
     const after = await getLog();
     expect(after.entries).toHaveLength(3); // satır yerinde — append-only
     expect(after.entries[2]!.user_id).toBe(carol.userId);

@@ -379,6 +379,10 @@ async function verifyVoiceAttestation(e: Record<string, unknown>): Promise<void>
     const sigHex = e.signature as string;
     if (!room || !channelId || e.channel_id !== channelId) return;
     if (!userId || !identity || !payload || !sigHex) return;
+    if (identity !== userId) {
+      useVoiceStore.setState({ error: t('call.identityAttestationMismatch') });
+      return;
+    }
     const p = JSON.parse(payload) as { room?: string; identity?: string; ts?: number };
     // duyuru bu odaya ve bu identity'ye ait mi + taze mi (2 dk pencere:
     // eski duyuruyla oda/kişi taklidi — replay kapalı)

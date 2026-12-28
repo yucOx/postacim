@@ -10,6 +10,7 @@ export default {
   // CallControls (araç çubuğu + yayın diyaloğu)
   call: {
     identityChanged: "arama engellendi — katılımcı doğrulanmış kimliğini değiştirdi",
+    identityAttestationMismatch: 'kimlik duyurusu kullanıcı ile eşleşmiyor',
     torPrivacyMode: 'Tor gizlilik modunda arama desteklenmez',
     verifiedSender: 'katılımcı doğrulaması (Ed25519 attest)',
     fullscreenExit: 'tam ekrandan çık',
@@ -1175,4 +1176,5 @@ new: 'yeni oturum açıldı: {label}, {time}',
     hidden: 'görünmez — çevrimdışı görün',
     saveFail: 'tercih kaydedilemedi — bağlantını kontrol et',
   },
+  recoveryIdentity: { title: 'imza anahtarı kurtarma onayı', prompt: '{date} tarihinde imza anahtarın değişmiş, sen miydin?', reject: 'hayır, uyarıyı koru', approve: 'evet, bendim' },
 } as const;

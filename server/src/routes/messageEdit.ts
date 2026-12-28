@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { getChannel, memberRole } from '../lib/access.js';
 import { getDm } from '../lib/social.js';
 import { getGdm, gdmMemberIds } from './gdms.js';
+import { isBlocked } from '../lib/social.js';
 import { hub } from '../ws/hub.js';
 
 // Prepared once per table — no string-built SQL on the request path.
@@ -143,6 +144,7 @@ export async function messageEditRoutes(app: FastifyInstance): Promise<void> {
       if (scope === 'dm') {
         const dm = getDm(channelId, uid);
         if (!dm) return reply.code(404).send({ error: 'DM bulunamadı' });
+        if (isBlocked(dm.user_a, dm.user_b)) return reply.code(403).send({ error: 'engelli DM' });
         const row = dmRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
         if (!canEdit(row, uid, body.capability)) {

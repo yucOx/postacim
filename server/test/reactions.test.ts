@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
-import { startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
+import { authMaterialFor, startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
 let owner: TestUser;
@@ -398,7 +398,7 @@ describe('reaction cleanup on hard deletes', () => {
     });
     const msg2 = ((await sent2.json()) as { id: number }).id;
     expect((await member.call('POST', `/channels/${j.channels[0]!.id}/messages/${msg2}/reactions`, { emoji: '👍' })).status).toBe(204);
-    expect((await gone.call('DELETE', '/users/me')).status).toBe(200);
+    expect((await gone.call('DELETE', '/users/me', { auth_material: await authMaterialFor(gone) })).status).toBe(200);
     expect(rawCount('SELECT COUNT(*) c FROM reactions WHERE scope = ? AND message_id = ?', 'channel', msg2)).toBe(0);
   });
 });

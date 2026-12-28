@@ -10,7 +10,8 @@ import { useAppStore } from '../state/appStore';
 import { api } from '../api/client';
 import { consumeFirstLogin, type ReviewSession } from './sessionReview';
 import SessionReviewModal from './SessionReviewModal';
-import { useAuthStore } from '../state/authStore';
+import { runBootIdentityCheck, useAuthStore } from '../state/authStore';
+import { IdentityRecoveryApproval } from './IdentityRecoveryApproval';
 import { wsConnect, wsDisconnect, onWsStatus, lastCloseInfo, type WsStatus } from '../ws/socket';
 import ServerRail from './ServerRail';
 import ChannelSidebar from './ChannelSidebar';
@@ -275,6 +276,9 @@ export default function Shell() {
   const keylogForkWarning = useSecurityStore((s) => s.keylogForkWarning);
   const identityChangeWarning = useSecurityStore((s) => s.identityChangeWarning);
   const dhUpdateWarning = useSecurityStore((s) => s.dhUpdateWarning);
+  const recoveryApproval = useSecurityStore((s) => s.recoveryApproval);
+  const approveRecoveryKey = useSecurityStore((s) => s.approveRecoveryKey);
+  const rejectRecoveryKey = useSecurityStore((s) => s.rejectRecoveryKey);
 
   // browser-tab badge: total unread DMs
   const dmUnreadTotal = [...dms, ...gdms].reduce((n, d) => n + unreadCount(d.id, dmMessages[d.id]), 0);
@@ -326,7 +330,7 @@ export default function Shell() {
   // sonrası): defteri çek, zinciri doğrula, kendi kaydını kontrol et
   useEffect(() => {
     const { user, publicKey } = useAuthStore.getState();
-    if (user && publicKey) void useSecurityStore.getState().runKeyLogCheck(user.id, publicKey);
+    void runBootIdentityCheck(useSecurityStore.getState().runKeyLogCheck, user, publicKey, useAuthStore.getState().signPublicKey);
   }, []);
 
   // live connection badge — the socket retries forever; this says when it's down
@@ -518,6 +522,10 @@ export default function Shell() {
         <div className="shrink-0 border-b border-stamp-500/70 bg-stamp-100 px-3 py-1.5">
           <p className="text-xs font-semibold text-stamp-400">{t('shell.identityChanged', { name: identityChangeWarning })}</p>
         </div>
+      )}
+
+      {recoveryApproval && (
+        <IdentityRecoveryApproval changedAt={recoveryApproval.changedAt} onApprove={approveRecoveryKey} onReject={rejectRecoveryKey} />
       )}
 
       <div className="flex min-h-0 flex-1 max-[899px]:pb-14">

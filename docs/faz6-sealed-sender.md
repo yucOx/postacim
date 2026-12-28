@@ -1,6 +1,8 @@
 # Faz 6 — Sealed Sender
 
-## W3-0 envanter
+> **Durum (2026-12-27):** Sealed sender devre dışı bırakıldı ve bu not tarihçe olarak saklanıyor. Güncel akış sunucunun gerçek gönderen kaydını tutar; aşağıdaki V6 tasarımı artık geçerli değildir.
+
+## W3-0 envanter (tarihsel)
 
 Bu faz sender kimliğini mesaj payload'ına taşır. Sunucu ciphertext'i açamaz. V6 aktifken sender attribution server API/WS metadata'sından çıkarılır. Recipient context, kanal/DM ve zaman metadata'sı kalır.
 
@@ -65,7 +67,7 @@ Cutover öncesi sender alanı server'a gönderilen eski akışta kalır. Cutover
 - Client sender'ı decrypt sonucu `DisplayMessage.senderId` içine koyar.
 - Client nick'i DM/GDM/community member cache'inden çözer.
 - Server plaintext invariant korunur. Server yeni payload'ı açmaz ve inner `sender_id` doğrulamaz.
-- Server, v6 sender'ı sahteleyemez veya doğrulayamaz. Bu doğrulama participant-MAC ve alıcı key state'ine aittir.
+- (Tarihsel V6 davranışı) Server, v6 sender'ı sahteleyemez veya doğrulayamaz. Bu doğrulama participant-MAC ve alıcı key state'ine aittir.
 
 ## Edit/delete kararı
 
