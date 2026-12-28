@@ -3,7 +3,7 @@ import { inviteJoin, makeUser, startServer, type TestServer, type TestUser } fro
 import { b64, randomBytes } from '../../web/src/crypto/bytes';
 import { wrapKeyFor } from '../../web/src/crypto/identity';
 
-interface KeyRow { channel_id: string; key_version: number; wrapped_key: string }
+interface KeyRow { channel_id: string; key_version: number; wrapped_key: string; signer_id: string | null; signature: string | null }
 interface Channel { id: string; key_version: number; my_wrapped_key: string | null }
 interface Bootstrap {
   my_key_history: KeyRow[];
@@ -33,7 +33,7 @@ function history(boot: Bootstrap, id: string) {
   return boot.my_key_history.filter((row) => row.channel_id === id).sort((a, b) => a.key_version - b.key_version);
 }
 function row(id: string, version: number, keys: ReturnType<typeof epoch>, user: TestUser): KeyRow {
-  return { channel_id: id, key_version: version, wrapped_key: keys.find((k) => k.user_id === user.userId)!.wrapped_key };
+  return { channel_id: id, key_version: version, wrapped_key: keys.find((k) => k.user_id === user.userId)!.wrapped_key, signer_id: null, signature: null };
 }
 function current(channel: Channel | undefined, id: string, version: number, keys: ReturnType<typeof epoch>, user: TestUser) {
   expect(channel).toMatchObject({ id, key_version: version, my_wrapped_key: row(id, version, keys, user).wrapped_key });

@@ -19,7 +19,7 @@ interface BootstrapCommunity {
     name: string;
     type: 'text' | 'voice';
     key_version: number;
-    my_wrapped_key: string | null;
+    my_wrapped_key: string | null; signer_id?: string | null; signature?: string | null;
   }[];
   pending_join_requests: number;
   has_join_password: boolean;
@@ -39,13 +39,13 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
 
     const myKeys = db
       .prepare(
-        `SELECT w.channel_id, w.key_version, w.wrapped_key
+        `SELECT w.channel_id, w.key_version, w.wrapped_key, w.signer_id, w.signature
          FROM wrapped_channel_keys w
          JOIN channels ch ON ch.id = w.channel_id
          WHERE w.user_id = ? AND w.key_version = ch.key_version`,
       )
-      .all(req.user.id) as { channel_id: string; key_version: number; wrapped_key: string }[];
-    const keyByChannel = new Map(myKeys.map((k) => [k.channel_id, k.wrapped_key]));
+      .all(req.user.id) as { channel_id: string; key_version: number; wrapped_key: string; signer_id: string | null; signature: string | null }[];
+    const keyByChannel = new Map(myKeys.map((k) => [k.channel_id, k]));
 
     const publicKeys: Record<string, string> = {};
     const pqUserIds = new Set<string>([req.user.id]);
@@ -77,7 +77,7 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
           type: ch.type,
           key_version: ch.key_version,
           needs_rekey: !!ch.needs_rekey,
-          my_wrapped_key: keyByChannel.get(ch.id) ?? null,
+          my_wrapped_key: keyByChannel.get(ch.id)?.wrapped_key ?? null, signer_id: keyByChannel.get(ch.id)?.signer_id ?? null, signature: keyByChannel.get(ch.id)?.signature ?? null,
         })),
         pending_join_requests: pending,
         has_join_password: hasJoinPassword,
@@ -91,9 +91,9 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
 
     // the caller's own older epochs, so history survives a reload after a rotation
     const history = db.prepare(
-      `SELECT w.channel_id, w.key_version, w.wrapped_key FROM wrapped_channel_keys w JOIN channels ch ON ch.id = w.channel_id
+      `SELECT w.channel_id, w.key_version, w.wrapped_key, w.signer_id, w.signature FROM wrapped_channel_keys w JOIN channels ch ON ch.id = w.channel_id
        JOIN members m ON m.community_id = ch.community_id AND m.user_id = w.user_id WHERE w.user_id = ? AND w.key_version < ch.key_version
-       UNION ALL SELECT k.channel_id, k.key_version, k.wrapped_key FROM gdm_keys k JOIN gdm_channels g ON g.id = k.channel_id
+       UNION ALL SELECT k.channel_id, k.key_version, k.wrapped_key, k.signer_id, k.signature FROM gdm_keys k JOIN gdm_channels g ON g.id = k.channel_id
        JOIN gdm_members gm ON gm.channel_id = k.channel_id AND gm.user_id = k.user_id WHERE k.user_id = ? AND k.key_version < g.key_version`,
     ).all(req.user.id, req.user.id);
 

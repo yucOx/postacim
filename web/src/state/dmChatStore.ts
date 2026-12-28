@@ -80,6 +80,7 @@ export interface DmDisplayMessage {
   reactions: Reaction[];
   sealedSender?: boolean;
   senderUnverified?: boolean;
+  system?: boolean;
 }
 
 interface DmChatState {
@@ -101,6 +102,7 @@ interface DmChatState {
   editMessage: (dmId: string, messageId: number, body: string) => Promise<void>;
   /** optimistic own reaction toggle; server errors revert it */
   toggleReaction: (dmId: string, messageId: number, emoji: string, mine: boolean) => Promise<void>;
+  addSystemLine: (dmId: string, body: string) => void;
   wire: () => () => void;
 }
 
@@ -347,6 +349,11 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
   hasMore: {},
   decrypting: {},
   sending: false,
+  addSystemLine: (dmId, body) => set((s) => {
+    const id = -Date.now();
+    const line = { id, channelId: dmId, senderId: '', nick: '', sentAt: Date.now(), body, reactions: [], system: true };
+    return { messages: { ...s.messages, [dmId]: [...(s.messages[dmId] ?? []), line] } };
+  }),
 
   loadHistory: async (dmId) => {
     await runDecryptHydration(

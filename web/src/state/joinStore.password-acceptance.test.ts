@@ -57,3 +57,16 @@ it('K9: password redemption stores proof and completes with opened keys and empt
   useJoinStore.getState().reset();
   expect(useJoinStore.getState().joinProof).toBeNull();
 });
+
+it('rejects invite envelope when inviter fingerprint does not match signed key', async () => {
+  const identity = generateIdentity();
+  useAuthStore.setState({ ...identity, user: { id: 'me', nick: 'Me', public_key: '', key_blob: '' } });
+  vi.mocked(api).mockResolvedValueOnce({
+    community: { id: 'community', name: 'Test' }, requires_password: false,
+    inviter_sign_key_fingerprint: 'dead beef',
+    wrapped_keys: [{ channel_id: 'channel', key_version: 1, wrapped_key: 'legacy', signer_id: 'inviter', signature: 'bad' }],
+  });
+  await useJoinStore.getState().start('signed-invite', null);
+  expect(useJoinStore.getState().status).toBe('idle');
+  expect(useJoinStore.getState().error).toContain('davet imza anahtarı');
+});

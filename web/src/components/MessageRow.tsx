@@ -172,6 +172,7 @@ interface Props {
 
 export default function MessageRow({ libraryActions, m, prev, replyBody, onToggleReaction, onReply, onReact, onEdit, canDeleteAll, onDeleteForMe, onDeleteAll }: Props) {
   const { t } = useT();
+  if (m.system) return <div className="py-2 text-center text-xs italic text-paper-500">{m.body}</div>;
   const sealAt = useChatStore((s) => s.sealAt[m.id]);
   const grouped =
     prev !== null && prev.senderId === m.senderId && m.sentAt - prev.sentAt < 5 * 60_000 && sameDay(prev.sentAt, m.sentAt);

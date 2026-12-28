@@ -9,10 +9,10 @@ interface CreateInviteBody {
   target_user_id?: string;
   max_uses?: number;
   ttl_hours?: number;
-  wrapped_keys: { channel_id: string; key_version: number; wrapped_key: string }[];
+  wrapped_keys: { channel_id: string; key_version: number; wrapped_key: string; signer_id?: string; signature?: string }[];
 }
 interface CompleteBody {
-  wrapped_keys: { channel_id: string; key_version: number; wrapped_key: string }[];
+  wrapped_keys: { channel_id: string; key_version: number; wrapped_key: string; signer_id?: string; signature?: string }[];
   join_proof?: string;
   proof?: string;
 }
@@ -26,6 +26,9 @@ export function genCode(len = 10): string {
   return out;
 }
 
+const validSigner = (w: { signer_id?: unknown; signature?: unknown }, me: string): boolean => w.signer_id == null || (w.signer_id === me && typeof w.signature === 'string' && w.signature.length > 0);
+const signFingerprint = (value: string | null): string | null => { if (!value) return null; const b = Buffer.from(value, 'base64'); return b.subarray(0, 8).toString('hex').replace(/(.{4})(?=.)/g, '$1 '); };
+
 const validWrapped = (w: unknown): w is string =>
   typeof w === 'string' && w.length >= 48 && w.length <= 1024 && /^[A-Za-z0-9+/]+={0,2}$/.test(w);
 
@@ -37,6 +40,7 @@ interface InviteRow {
   max_uses: number | null;
   uses: number;
   expires_at: number | null;
+  created_by: string;
 }
 
 type RedeemError = string;
@@ -59,6 +63,7 @@ function inviteUsable(invite: InviteRow, userId: string): RedeemError | null {
 }
 
 export async function inviteRoutes(app: FastifyInstance): Promise<void> {
+  const inviterFingerprint = (invite: InviteRow): string | null => signFingerprint((db.prepare('SELECT sign_public_key FROM users WHERE id = ?').get(invite.created_by) as { sign_public_key: string | null } | undefined)?.sign_public_key ?? null);
   db.exec(`CREATE TABLE IF NOT EXISTS invite_join_proofs (
     invite_id TEXT NOT NULL REFERENCES invites(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -81,12 +86,13 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
     const body = req.body as CreateInviteBody;
     const channels = communityChannels(id);
     const wrapped = body?.wrapped_keys;
+    if (Array.isArray(wrapped) && wrapped.some((w) => w.signer_id != null && !validSigner(w, req.user.id))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
     if (
       !Array.isArray(wrapped) ||
       new Set(wrapped.map((w) => w.channel_id)).size !== channels.length ||
       !channels.every((ch) =>
         wrapped.some(
-          (w) => w.channel_id === ch.id && w.key_version === ch.key_version && validWrapped(w.wrapped_key),
+          (w) => w.channel_id === ch.id && w.key_version === ch.key_version && validWrapped(w.wrapped_key) && validSigner(w, req.user.id),
         ),
       )
     ) {
@@ -127,8 +133,8 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       ).run(inviteId, id, code, body.target_user_id ?? null, maxUses, ttl, req.user.id, Date.now());
       for (const w of wrapped) {
         db.prepare(
-          'INSERT INTO invite_keys(invite_id, channel_id, key_version, wrapped_key) VALUES (?, ?, ?, ?)',
-        ).run(inviteId, w.channel_id, w.key_version, w.wrapped_key);
+          'INSERT INTO invite_keys(invite_id, channel_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(inviteId, w.channel_id, w.key_version, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
       }
     });
     tx();
@@ -194,16 +200,17 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
           .get(invite.community_id) as { join_kdf_salt: string };
         return {
           community: { id: community.id, name: community.name },
+          inviter_sign_key_fingerprint: inviterFingerprint(invite),
           requires_password: true,
           join_kdf_salt: salt.join_kdf_salt,
         };
       }
       const keys = db
         .prepare(
-          `SELECT channel_id, key_version, wrapped_key FROM invite_keys WHERE invite_id = ?`,
+          `SELECT channel_id, key_version, wrapped_key, signer_id, signature FROM invite_keys WHERE invite_id = ?`,
         )
         .all(invite.id);
-      return { community: { id: community.id, name: community.name }, requires_password: false, wrapped_keys: keys };
+      return { community: { id: community.id, name: community.name }, inviter_sign_key_fingerprint: inviterFingerprint(invite), requires_password: false, wrapped_keys: keys };
     },
   );
 
@@ -236,7 +243,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       const channels = communityChannels(invite.community_id);
       const keys = db
         .prepare(
-          `SELECT k.channel_id, k.key_version, k.wrapped_key
+          `SELECT k.channel_id, k.key_version, k.wrapped_key, k.signer_id, k.signature
            FROM join_pw_keys k JOIN channels ch ON ch.id = k.channel_id
            WHERE ch.community_id = ? AND k.key_version = ch.key_version`,
         )
@@ -248,7 +255,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       db.prepare('INSERT INTO invite_join_proofs(invite_id, user_id, proof_hash, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT(invite_id, user_id) DO UPDATE SET proof_hash = excluded.proof_hash, expires_at = excluded.expires_at').run(
         invite.id, req.user.id, crypto.createHash('sha256').update(proof).digest('hex'), Date.now() + 10 * 60_000,
       );
-      return { community: { id: community.id, name: community.name }, wrapped_keys: keys, join_proof: proof };
+      return { community: { id: community.id, name: community.name }, inviter_sign_key_fingerprint: inviterFingerprint(invite), wrapped_keys: keys, join_proof: proof };
     },
   );
 
@@ -267,12 +274,13 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       if (err) return reply.code(409).send({ error: err });
       const channels = communityChannels(invite.community_id);
       const wrapped = body?.wrapped_keys;
+      if (Array.isArray(wrapped) && wrapped.some((w) => w.signer_id != null && !validSigner(w, req.user.id))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
       if (
         !Array.isArray(wrapped) ||
         new Set(wrapped.map((w) => w.channel_id)).size !== channels.length ||
         !channels.every((ch) =>
           wrapped.some(
-            (w) => w.channel_id === ch.id && w.key_version === ch.key_version && validWrapped(w.wrapped_key),
+            (w) => w.channel_id === ch.id && w.key_version === ch.key_version && validWrapped(w.wrapped_key) && validSigner(w, req.user.id),
           ),
         )
       ) {
@@ -299,8 +307,8 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
         ).run(invite.community_id, req.user.id, 'member', Date.now());
         for (const w of wrapped) {
           db.prepare(
-            'INSERT INTO wrapped_channel_keys(channel_id, user_id, key_version, wrapped_key) VALUES (?, ?, ?, ?)',
-          ).run(w.channel_id, req.user.id, w.key_version, w.wrapped_key);
+            'INSERT INTO wrapped_channel_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, ?, ?, ?, ?)',
+          ).run(w.channel_id, req.user.id, w.key_version, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
         }
         db.prepare('UPDATE invites SET uses = uses + 1 WHERE id = ?').run(invite.id);
       });

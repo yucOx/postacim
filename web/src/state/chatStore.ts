@@ -66,6 +66,7 @@ export interface DisplayMessage {
   reactions: Reaction[];
   sealedSender?: boolean;
   senderUnverified?: boolean;
+  system?: boolean;
 }
 
 interface ChatState {
@@ -252,6 +253,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
   hasMore: {},
   sending: false,
   sealAt: {},
+  addSystemLine: (channelId: string, body: string) => set((s) => {
+    const id = -Date.now();
+    const line = { id, channelId, senderId: '', nick: '', sentAt: Date.now(), body, reactions: [], system: true };
+    return { messages: { ...s.messages, [channelId]: insertSorted(s.messages[channelId] ?? [], line) } };
+  }),
 
   loadHistory: async (channelId) => {
     const res = await api<{ messages: ChatMessage[]; has_more: boolean }>(

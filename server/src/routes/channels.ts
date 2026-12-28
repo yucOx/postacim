@@ -7,13 +7,15 @@ import { coveredPqMap, validPqCiphertexts } from '../lib/pq.js';
 import { isBlocked } from '../lib/social.js';
 
 interface RotateBody {
-  wrapped_keys: { user_id: string; wrapped_key: string }[];
+  wrapped_keys: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
   pq_ciphertexts?: Record<string, string>;
 }
 
 interface RewrapBody {
-  wrapped_keys: { user_id: string; wrapped_key: string }[];
+  wrapped_keys: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
 }
+
+const validSigner = (w: { signer_id?: unknown; signature?: unknown }, me: string, members: Set<string>): boolean => w.signer_id == null || (w.signer_id === me && members.has(w.signer_id) && typeof w.signature === 'string' && w.signature.length > 0);
 
 const validWrapped = (w: unknown): w is string =>
   typeof w === 'string' && w.length >= 48 && w.length <= 1024 && /^[A-Za-z0-9+/]+={0,2}$/.test(w);
@@ -35,10 +37,11 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
       if (isBlocked(dm.user_a, dm.user_b)) return reply.code(403).send({ error: 'engelli DM' });
       const body = req.body as RewrapBody;
       const wrapped = body?.wrapped_keys;
+      if (Array.isArray(wrapped) && wrapped.some((w) => w.signer_id != null && !validSigner(w, req.user.id, members))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
       if (
         !Array.isArray(wrapped) ||
         wrapped.length === 0 ||
-        !wrapped.every((w) => members.has(w?.user_id) && validWrapped(w?.wrapped_key))
+        !wrapped.every((w) => members.has(w?.user_id) && validWrapped(w?.wrapped_key) && validSigner(w, req.user.id, members))
       ) {
         return reply.code(400).send({ error: 'geçersiz DM sarılı anahtarları' });
       }
@@ -49,9 +52,9 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
           if (w.user_id !== req.user.id) continue;
           const result = db
             .prepare(
-              'UPDATE dm_keys SET wrapped_key = ? WHERE channel_id = ? AND user_id = ? AND key_version = ?',
+              'UPDATE dm_keys SET wrapped_key = ?, signer_id = ?, signature = ? WHERE channel_id = ? AND user_id = ? AND key_version = ?',
             )
-            .run(w.wrapped_key, id, w.user_id, dm.key_version);
+            .run(w.wrapped_key, w.signer_id ?? null, w.signature ?? null, id, w.user_id, dm.key_version);
           if (result.changes !== 1) throw new Error('DM anahtar satırı bulunamadı');
         }
       });
@@ -73,11 +76,11 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
     }
     const row = db
       .prepare(
-        `SELECT key_version, wrapped_key FROM wrapped_channel_keys
+        `SELECT key_version, wrapped_key, signer_id, signature FROM wrapped_channel_keys
          WHERE channel_id = ? AND user_id = ? AND key_version = ?`,
       )
       .get(id, req.user.id, channel.key_version) as
-      | { key_version: number; wrapped_key: string }
+      | { key_version: number; wrapped_key: string; signer_id: string | null; signature: string | null }
       | undefined;
     if (!row) return reply.code(404).send({ error: 'anahtarın yok' });
     return row;
@@ -108,10 +111,11 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
     // strip the map and let the rekey fall back to the DH-only derivation
     const pqMap = body.pq_ciphertexts ? coveredPqMap(body.pq_ciphertexts, memberDeviceIds) : undefined;
     const wrapped = body?.wrapped_keys;
+    if (Array.isArray(wrapped) && wrapped.some((w) => w.signer_id != null && !validSigner(w, req.user.id, new Set(members.map((m) => m.user_id))))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
     if (
       !Array.isArray(wrapped) ||
       new Set(wrapped.map((w) => w.user_id)).size !== members.length ||
-      !members.every((m) => wrapped.some((w) => w.user_id === m.user_id && validWrapped(w.wrapped_key)))
+      !members.every((m) => wrapped.some((w) => w.user_id === m.user_id && validWrapped(w.wrapped_key) && validSigner(w, req.user.id, new Set(members.map((m) => m.user_id)))))
     ) {
       return reply.code(400).send({ error: 'sarılı anahtarlar tüm üyeleri kapsamalı' });
     }
@@ -120,8 +124,8 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
       db.prepare('UPDATE channels SET key_version = ?, needs_rekey = 0 WHERE id = ?').run(newVersion, id);
       for (const w of wrapped) {
         db.prepare(
-          'INSERT INTO wrapped_channel_keys(channel_id, user_id, key_version, wrapped_key) VALUES (?, ?, ?, ?)',
-        ).run(id, w.user_id, newVersion, w.wrapped_key);
+          'INSERT INTO wrapped_channel_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(id, w.user_id, newVersion, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
       }
       // old-version sealed sets can no longer be redeemed; owners regenerate them
       db.prepare('DELETE FROM invite_keys WHERE channel_id = ? AND key_version = ?').run(id, channel.key_version);

@@ -31,6 +31,8 @@ const validBinding = (clientId: unknown, sentAtClient: unknown): boolean =>
   Number.isInteger(sentAtClient) &&
   sentAtClient >= 0 &&
   sentAtClient <= SENT_AT_CLIENT_MAX;
+const validSigner = (w: { signer_id?: unknown; signature?: unknown }, me: string, members: Set<string>): boolean => w.signer_id == null || (w.signer_id === me && members.has(w.signer_id) && typeof w.signature === 'string' && w.signature.length > 0);
+
 const validWrapped = (w: unknown): w is string =>
   typeof w === 'string' && w.length >= 48 && w.length <= 1024 && B64_RE.test(w);
 
@@ -64,7 +66,7 @@ export function gdmPayload(userId: string): {
   creator_id: string;
   key_version: number;
   members: { id: string; nick: string; public_key: string }[];
-  my_wrapped_key: string | null;
+  my_wrapped_key: string | null; signer_id?: string | null; signature?: string | null;
   last_message_at: number | null;
 }[] {
   const rows = db
@@ -90,15 +92,15 @@ export function gdmPayload(userId: string): {
       )
       .all(r.id) as { id: string; nick: string; public_key: string }[];
     const key = db
-      .prepare('SELECT wrapped_key FROM gdm_keys WHERE channel_id = ? AND user_id = ? AND key_version = ?')
-      .get(r.id, userId, r.key_version) as { wrapped_key: string } | undefined;
+      .prepare('SELECT wrapped_key, signer_id, signature FROM gdm_keys WHERE channel_id = ? AND user_id = ? AND key_version = ?')
+      .get(r.id, userId, r.key_version) as { wrapped_key: string; signer_id: string | null; signature: string | null } | undefined;
     return {
       id: r.id,
       name: r.name,
       creator_id: r.creator_id,
       key_version: r.key_version,
       members,
-      my_wrapped_key: key?.wrapped_key ?? null,
+      my_wrapped_key: key?.wrapped_key ?? null, signer_id: key?.signer_id ?? null, signature: key?.signature ?? null,
       last_message_at: r.last_at,
     };
   });
@@ -106,7 +108,7 @@ export function gdmPayload(userId: string): {
 
 // a full-version wrapped-key set: every expected user exactly once, given version
 function fullKeySet(
-  wrapped: { user_id: string; wrapped_key: string }[] | undefined,
+  wrapped: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[] | undefined,
   expected: string[],
   version: number,
 ): boolean {
@@ -133,7 +135,7 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     const body = (req.body ?? {}) as {
       name?: string;
       member_ids?: string[];
-      wrapped_keys?: { user_id: string; wrapped_key: string }[];
+      wrapped_keys?: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
     };
     const name = typeof body.name === 'string' ? body.name.trim().slice(0, 64) : '';
     const members = Array.isArray(body.member_ids)
@@ -155,7 +157,8 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
       }
     }
     const all = [req.user.id, ...members];
-    if (!fullKeySet(body.wrapped_keys, all, 1)) {
+    if (body.wrapped_keys?.some((w) => w.signer_id != null && !validSigner(w, req.user.id, new Set(all)))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
+    if (!fullKeySet(body.wrapped_keys, all, 1) || body.wrapped_keys!.some((w) => !validSigner(w, req.user.id, new Set(all)))) {
       return reply.code(400).send({ error: 'sarılı anahtarlar tüm üyeleri kapsamalı' });
     }
     const id = `gdm_${crypto.randomUUID()}`;
@@ -172,8 +175,8 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
       }
       for (const w of body.wrapped_keys!) {
         db.prepare(
-          'INSERT INTO gdm_keys(channel_id, user_id, key_version, wrapped_key) VALUES (?, ?, 1, ?)',
-        ).run(id, w.user_id, w.wrapped_key);
+          'INSERT INTO gdm_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, 1, ?, ?, ?)',
+        ).run(id, w.user_id, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
       }
     });
     tx();
@@ -192,7 +195,7 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     if (!gdm) return reply.code(404).send({ error: 'grup bulunamadı' });
     const body = (req.body ?? {}) as {
       user_id?: string;
-      wrapped_keys?: { user_id: string; wrapped_key: string }[];
+      wrapped_keys?: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
       key_version?: number;
       pq_ciphertexts?: Record<string, string>;
     };
@@ -213,15 +216,15 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     const next = current.length + 1;
     if (next > 21) return reply.code(400).send({ error: 'en fazla 21 üye' });
     const pqMap = body.pq_ciphertexts ? gdmPqMap(body.pq_ciphertexts, [...current, newMember]) : undefined;
-    if (body.key_version !== gdm.key_version + 1 || !fullKeySet(body.wrapped_keys, [...current, newMember], body.key_version)) {
+    if (body.key_version !== gdm.key_version + 1 || !fullKeySet(body.wrapped_keys, [...current, newMember], body.key_version) || body.wrapped_keys!.some((w) => !validSigner(w, req.user.id, new Set(current)))) {
       return reply.code(400).send({ error: 'yeni sürüm anahtarlar tüm üyeleri kapsamalı' });
     }
     const tx = db.transaction(() => {
       db.prepare('UPDATE gdm_channels SET key_version = ? WHERE id = ?').run(body.key_version, id);
       for (const w of body.wrapped_keys!) {
         db.prepare(
-          'INSERT INTO gdm_keys(channel_id, user_id, key_version, wrapped_key) VALUES (?, ?, ?, ?)',
-        ).run(id, w.user_id, body.key_version!, w.wrapped_key);
+          'INSERT INTO gdm_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(id, w.user_id, body.key_version!, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
       }
       db.prepare('INSERT INTO gdm_members(channel_id, user_id, added_at) VALUES (?, ?, ?)').run(
         id,
@@ -246,13 +249,14 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     const gdm = getGdm(id, req.user.id);
     if (!gdm) return reply.code(404).send({ error: 'grup bulunamadı' });
     const body = (req.body ?? {}) as {
-      wrapped_keys?: { user_id: string; wrapped_key: string }[];
+      wrapped_keys?: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
       key_version?: number;
       pq_ciphertexts?: Record<string, string>;
     };
     const current = gdmMemberIds(id);
     const remaining = current.filter((m) => m !== req.user.id);
     const pqMap = body.pq_ciphertexts ? gdmPqMap(body.pq_ciphertexts, remaining) : undefined;
+    if (body.wrapped_keys?.some((w) => w.signer_id != null && !validSigner(w, req.user.id, new Set(current)))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
     const tx = db.transaction(() => {
       db.prepare('DELETE FROM gdm_members WHERE channel_id = ? AND user_id = ?').run(id, req.user.id);
       db.prepare('DELETE FROM gdm_keys WHERE channel_id = ? AND user_id = ?').run(id, req.user.id);
@@ -266,12 +270,13 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
         db.prepare('DELETE FROM gdm_channels WHERE id = ?').run(id);
         return;
       }
-      if (body.key_version === gdm.key_version + 1 && fullKeySet(body.wrapped_keys, remaining, body.key_version) && (body.pq_ciphertexts ? pqMap !== undefined : true)) {
+      if (body.wrapped_keys?.some((w) => w.signer_id != null && !validSigner(w, req.user.id, new Set(current)))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
+      if (body.key_version === gdm.key_version + 1 && fullKeySet(body.wrapped_keys, remaining, body.key_version) && body.wrapped_keys!.every((w) => validSigner(w, req.user.id, new Set(current))) && (body.pq_ciphertexts ? pqMap !== undefined : true)) {
         db.prepare('UPDATE gdm_channels SET key_version = ? WHERE id = ?').run(body.key_version, id);
         for (const w of body.wrapped_keys!) {
           db.prepare(
-            'INSERT INTO gdm_keys(channel_id, user_id, key_version, wrapped_key) VALUES (?, ?, ?, ?)',
-          ).run(id, w.user_id, body.key_version!, w.wrapped_key);
+            'INSERT INTO gdm_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, ?, ?, ?, ?)',
+          ).run(id, w.user_id, body.key_version!, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
         }
       }
       // without a valid rekey set the group stays on the old key — the leaver

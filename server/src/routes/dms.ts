@@ -30,6 +30,8 @@ const validBinding = (clientId: unknown, sentAtClient: unknown): boolean =>
   Number.isInteger(sentAtClient) &&
   sentAtClient >= 0 &&
   sentAtClient <= SENT_AT_CLIENT_MAX;
+const validSigner = (w: { signer_id?: unknown; signature?: unknown }, me: string, members: Set<string>): boolean => w.signer_id == null || (w.signer_id === me && members.has(w.signer_id) && typeof w.signature === 'string' && w.signature.length > 0);
+
 const validWrapped = (w: unknown): w is string =>
   typeof w === 'string' && w.length >= 48 && w.length <= 1024 && B64_RE.test(w);
 
@@ -37,7 +39,7 @@ export function dmsPayload(userId: string): {
   id: string;
   peer: { id: string; nick: string };
   key_version: number;
-  my_wrapped_key: string | null;
+  my_wrapped_key: string | null; signer_id?: string | null; signature?: string | null;
   last_message_at: number | null;
 }[] {
   const rows = db
@@ -60,17 +62,17 @@ export function dmsPayload(userId: string): {
   }[];
   const keys = db
     .prepare(
-      `SELECT k.channel_id, k.wrapped_key FROM dm_keys k
+      `SELECT k.channel_id, k.wrapped_key, k.signer_id, k.signature FROM dm_keys k
        JOIN dm_channels d ON d.id = k.channel_id
        WHERE k.user_id = ? AND k.key_version = d.key_version`,
     )
-    .all(userId) as { channel_id: string; wrapped_key: string }[];
-  const keyByDm = new Map(keys.map((k) => [k.channel_id, k.wrapped_key]));
+    .all(userId) as { channel_id: string; wrapped_key: string; signer_id: string | null; signature: string | null }[];
+  const keyByDm = new Map(keys.map((k) => [k.channel_id, k]));
   return rows.map((r) => ({
     id: r.id,
     peer: { id: r.peer_id, nick: r.peer_nick },
     key_version: r.key_version,
-    my_wrapped_key: keyByDm.get(r.id) ?? null,
+    my_wrapped_key: keyByDm.get(r.id)?.wrapped_key ?? null, signer_id: keyByDm.get(r.id)?.signer_id ?? null, signature: keyByDm.get(r.id)?.signature ?? null,
     last_message_at: r.last_at,
   }));
 }
@@ -80,7 +82,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
   app.post('/dms', async (req, reply) => {
     const body = (req.body ?? {}) as {
       user_id?: string;
-      wrapped_keys?: { user_id: string; wrapped_key: string }[];
+      wrapped_keys?: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
     };
     const peerId = body.user_id;
     if (!peerId || !db.prepare('SELECT 1 FROM users WHERE id = ?').get(peerId)) {
@@ -98,12 +100,13 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     if (existing) return { channel: { id: existing.id, existing: true } };
 
     const wrapped = body.wrapped_keys;
+    if (Array.isArray(wrapped) && wrapped.some((w) => w.signer_id != null && !validSigner(w, req.user.id, new Set([req.user.id, peerId])))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
     if (
       !Array.isArray(wrapped) ||
       !wrapped.every(
         (w) => [req.user.id, peerId].includes(w.user_id) && validWrapped(w.wrapped_key),
       ) ||
-      new Set(wrapped.map((w) => w.user_id)).size < 2
+      new Set(wrapped.map((w) => w.user_id)).size < 2 || wrapped.some((w) => !validSigner(w, req.user.id, new Set([req.user.id, peerId])))
     ) {
       return reply.code(400).send({ error: 'sarılı anahtarlar iki tarafı kapsamalı' });
     }
@@ -115,8 +118,8 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       ).run(id, a, b, Date.now());
       for (const w of wrapped) {
         db.prepare(
-          'INSERT INTO dm_keys(channel_id, user_id, key_version, wrapped_key) VALUES (?, ?, 1, ?)',
-        ).run(id, w.user_id, w.wrapped_key);
+          'INSERT INTO dm_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, 1, ?, ?, ?)',
+        ).run(id, w.user_id, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
       }
     });
     tx();
@@ -282,7 +285,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     if (!dm) return reply.code(404).send({ error: 'DM bulunamadı' });
     const row = db
       .prepare(
-        'SELECT key_version, wrapped_key FROM dm_keys WHERE channel_id = ? AND user_id = ? AND key_version = ?',
+        'SELECT key_version, wrapped_key, signer_id, signature FROM dm_keys WHERE channel_id = ? AND user_id = ? AND key_version = ?',
       )
       .get(id, req.user.id, dm.key_version) as { key_version: number; wrapped_key: string } | undefined;
     if (!row) return reply.code(404).send({ error: 'anahtarın yok' });

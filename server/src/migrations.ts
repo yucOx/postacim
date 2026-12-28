@@ -527,4 +527,18 @@ CREATE UNIQUE INDEX messages_capability_idx ON messages(capability) WHERE capabi
 CREATE UNIQUE INDEX dm_messages_capability_idx ON dm_messages(capability) WHERE capability IS NOT NULL;
 CREATE UNIQUE INDEX gdm_messages_capability_idx ON gdm_messages(capability) WHERE capability IS NOT NULL;
 `,
+  // v31 — optional per-entry Ed25519 signer attribution for wrapped keys.
+  // Nullable columns preserve legacy clients and rows.
+  `
+ALTER TABLE wrapped_channel_keys ADD COLUMN signer_id TEXT;
+ALTER TABLE wrapped_channel_keys ADD COLUMN signature TEXT;
+ALTER TABLE invite_keys ADD COLUMN signer_id TEXT;
+ALTER TABLE invite_keys ADD COLUMN signature TEXT;
+ALTER TABLE join_pw_keys ADD COLUMN signer_id TEXT;
+ALTER TABLE join_pw_keys ADD COLUMN signature TEXT;
+ALTER TABLE dm_keys ADD COLUMN signer_id TEXT;
+ALTER TABLE dm_keys ADD COLUMN signature TEXT;
+ALTER TABLE gdm_keys ADD COLUMN signer_id TEXT;
+ALTER TABLE gdm_keys ADD COLUMN signature TEXT;
+`,
 ];
