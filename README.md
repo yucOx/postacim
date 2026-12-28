@@ -261,7 +261,7 @@ Full specifications: [v5 message MAC](docs/faz5-v5-design.md) ·
 
 **What happens if the server is hacked?** Message content stays encrypted. For a fresh account, the CI-signed key-transparency checkpoint is verified out-of-band, so a swapped key on first connection fails closed. For existing accounts, consistency proofs against your last observed root detect rollback and key substitution. Live sessions and metadata remain exposed until the attacker is evicted.
 
-**What if my device is stolen?** Sessions are device-bound: revoking the device in Settings kills its sessions and live connections immediately and forces a rekey. Local secrets are wrapped under the device lock when your browser supports WebAuthn PRF.
+**What if my device is stolen?** Sessions are device-bound: revoking the device in Settings kills its sessions and live connections immediately. Channels managed by your staff account are rekeyed; owners refresh channels in other communities, and DM history remains on this device. Local secrets are wrapped under the device lock when your browser supports WebAuthn PRF.
 
 **What if the operator turns evil?** Message content is still unreadable. The operator sees the social graph and can serve malicious JavaScript to active sessions — the structural limit of web delivery. The desktop client pins its bundle to remove that surface.
 

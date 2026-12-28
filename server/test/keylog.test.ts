@@ -156,9 +156,11 @@ describe('GET /keys/log (anahtar defteri)', () => {
       sign_public_key: string;
       key_blob: string;
     };
+    const device = rowDb.prepare('SELECT ed25519_public_key FROM users_devices WHERE user_id = ? AND is_primary = 1').get(dave.userId) as { ed25519_public_key: string };
     rowDb.close();
     expect(u.sign_public_key).toBe(b64u(newSign.signPublicKey));
     expect(u.key_blob).toBe(newBlob);
+    expect(device.ed25519_public_key).toBe(b64u(newSign.signPublicKey));
   });
 
   it('key_log’a giden tek yazı yolu INSERT — UPDATE/DELETE kod yolu yok', () => {    const dir = path.resolve(__dirname, '../src');

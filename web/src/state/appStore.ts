@@ -93,6 +93,17 @@ export function highestKeyEpoch(epochs: Record<number, Uint8Array> | undefined):
   return key ? { version, key } : null;
 }
 
+export async function rekeyStaffTextChannels(
+  communities: { id: string; role: Role; channels: Pick<Channel, 'id' | 'type'>[] }[],
+  rotate: (communityId: string, channelIds: string[]) => Promise<void>,
+): Promise<void> {
+  for (const community of communities) {
+    if (community.role !== 'owner' && community.role !== 'admin') continue;
+    const channelIds = community.channels.filter((channel) => channel.type === 'text').map((channel) => channel.id);
+    if (channelIds.length) await rotate(community.id, channelIds);
+  }
+}
+
 // channelId -> key_version -> raw channel key; epochs kept so rotated history stays readable
 type KeyEpochs = Record<string, Record<number, Uint8Array>>;
 type PqWindowState = { establishedAt: number; messageCount: number; epochVersion?: number };
@@ -1258,7 +1269,21 @@ export const useAppStore = create<AppState>((set, get) => {
         const current = useAuthStore.getState().deviceId;
         if (current && b64(current) === d.device_id) useAuthStore.getState().expireSession();
       } else if (e.type === 'device:rekey_required') {
-        toast.info(t('settings.devices.rekeyRequired'));
+        const revoked = e as unknown as { device_id: string };
+        const current = useAuthStore.getState().deviceId;
+        // Server broadcasts to every session; only rotate when another device
+        // was revoked. Staff owns channel rotation, other communities wait for
+        // their owner/admin to take the next action.
+        if (!current || b64(current) !== revoked.device_id) {
+          void (async () => {
+            try {
+              await rekeyStaffTextChannels(get().communities, get().rekeyAffected);
+              toast.info(t('settings.devices.rekeyDone'));
+            } catch {
+              toast.info(t('settings.devices.rekeyRequired'));
+            }
+          })();
+        }
       }
     });
   },

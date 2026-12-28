@@ -178,6 +178,13 @@ export async function keyRoutes(app: FastifyInstance): Promise<void> {
         } else {
           db.prepare('UPDATE users SET sign_public_key = ? WHERE id = ?').run(body.sign_public_key, req.user.id);
         }
+        // Keep QR/device approval verification in sync with account sign key.
+        // Recovery-phrase sessions have no sessionDeviceId, so fall back to
+        // this account's active primary device.
+        const device = req.sessionDeviceId
+          ? db.prepare('SELECT id FROM users_devices WHERE id = ? AND user_id = ? AND revoked_at IS NULL').get(req.sessionDeviceId, req.user.id) as { id: string } | undefined
+          : db.prepare('SELECT id FROM users_devices WHERE user_id = ? AND is_primary = 1 AND revoked_at IS NULL ORDER BY linked_at LIMIT 1').get(req.user.id) as { id: string } | undefined;
+        if (device) db.prepare('UPDATE users_devices SET ed25519_public_key = ? WHERE id = ?').run(body.sign_public_key, device.id);
         appendKeyLog(req.user.id, row.public_key, body.sign_public_key);
       });
       tx();

@@ -2,7 +2,7 @@
 // işleyicisinin çağırdığı saf fonksiyon: ekleme, kapatma, boş kalan
 // yayıncı/kanal kaydının düşmesi ve referans kararlılığı.
 import { describe, expect, it } from 'vitest';
-import { applyStreamWatch } from './appStore';
+import { applyStreamWatch, rekeyStaffTextChannels } from './appStore';
 
 const on = (channel: string, streamer: string, watcher: string) => ({
   channel_id: channel,
@@ -16,6 +16,15 @@ const off = (channel: string, streamer: string, watcher: string) => ({
 });
 
 describe('applyStreamWatch', () => {
+  it('device revocation rotates every staff-managed text channel', async () => {
+    const calls: [string, string[]][] = [];
+    await rekeyStaffTextChannels([
+      { id: 'owned', role: 'owner', channels: [{ id: 'text-1', type: 'text' }, { id: 'voice-1', type: 'voice' }] },
+      { id: 'admin', role: 'admin', channels: [{ id: 'text-2', type: 'text' }] },
+      { id: 'member', role: 'member', channels: [{ id: 'text-3', type: 'text' }] },
+    ], async (communityId, channelIds) => { calls.push([communityId, channelIds]); });
+    expect(calls).toEqual([['owned', ['text-1']], ['admin', ['text-2']]]);
+  });
   it('izleyici ekler — kanal/yayıncı yuvaları gerekirse oluşur', () => {
     const m = applyStreamWatch({}, on('ch1', 'str1', 'w1'));
     expect(m).toEqual({ ch1: { str1: ['w1'] } });
