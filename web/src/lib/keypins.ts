@@ -38,6 +38,11 @@ export function checkPin(userId: string, publicKeyB64: string): PinStatus {
   return pinned === publicKeyB64 ? 'same' : 'changed';
 }
 
+/** Return key currently in use for user, if one has been pinned. */
+export function getPinnedKey(userId: string): string | undefined {
+  return load()[userId];
+}
+
 /** store/overwrite a pin. For a 'changed' key, call only after explicit user consent. */
 export function pinKey(userId: string, publicKeyB64: string): void {
   const pins = load();

@@ -1030,6 +1030,7 @@ new: 'yeni oturum açıldı: {label}, {time}',
     changed: 'Bu kişinin anahtarı değişti. Bu, hesap ele geçirme olabilir.',
     changedHint: 'yeni anahtarı başka bir kanaldan (yüz yüze, sesli) doğrulamadan iletişime güvenme.',
     trustAnyway: 'yine de güven',
+    compareConfirmed: 'karşılaştırdım, eşleşiyor',
     close: 'kapat',
     same:
       'bu 40 hane iki tarafın kimlik anahtarlarından üretilir — karşı tarafınkiyle aynı mı diye başka bir kanaldan karşılaştır; anahtar depoda ilk görüldüğü gibi sabit.',

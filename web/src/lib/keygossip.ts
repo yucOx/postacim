@@ -4,6 +4,8 @@
 // 4 durum makinesi (saf fonksiyon) + periyodik yayın (5dk + JIT).
 import { type KeyLogHead } from './keytransparency';
 import { wsSend } from '../ws/socket';
+import { b64, unb64 } from '../crypto/bytes';
+import { sodium } from '../crypto/sodium';
 
 export const GOSSIP_PERIOD_MS = 5 * 60_000; // 5 dakika — aktif kanallarda çatışma ~5dk içinde
 
@@ -14,6 +16,9 @@ export interface IncomingKeylogHead {
   id: number;
   hash: string;
   from: string;
+  signer_id?: string;
+  signature?: string;
+  communities?: string[];
 }
 
 export type GossipAction =
@@ -58,15 +63,18 @@ let myCommunities: () => string[] = () => [];
  *  için: store hazır olduğunda register edilir, biz tetikleyici olduğumuzda
  *  callback çağrılır */
 let getHead: () => KeyLogHead | null = () => null;
+let signPrivateKey: Uint8Array | null = null;
 
 export function registerGossipPublisher(opts: {
   userId: string;
   communities: () => string[];
   head: () => KeyLogHead | null;
+  signPrivateKey?: Uint8Array | null;
 }): void {
   myUserId = opts.userId;
   myCommunities = opts.communities;
   getHead = opts.head;
+  signPrivateKey = opts.signPrivateKey ?? null;
 }
 
 /** testler için: periyodik zamanlayıcıyı kur/iptal et. JIt tetikleyici
@@ -92,7 +100,22 @@ export function publishKeylogHead(): void {
   if (!head) return;
   const communities = myCommunities();
   if (communities.length === 0) return;
-  wsSend({ type: 'keylog_head', id: head.id, hash: head.entry_hash, communities });
+  const body = gossipPayload(head.id, head.entry_hash, communities);
+  const frame = { type: 'keylog_head' as const, id: head.id, hash: head.entry_hash, communities };
+  if (signPrivateKey) {
+    wsSend({ ...frame, signer_id: myUserId, signature: b64(sodium.crypto_sign_detached(body, signPrivateKey)) });
+  } else wsSend(frame);
+}
+
+export const gossipPayload = (id: number, hash: string, _communities: string[] = []): Uint8Array =>
+  new TextEncoder().encode(`pgv-keylog-gossip:v1|${id}|${hash}`);
+
+export function verifyGossipSignature(frame: IncomingKeylogHead, signKeys: Uint8Array[] | null): boolean {
+  if (!frame.signer_id || frame.signer_id !== frame.from || !frame.signature || !signKeys?.length) return false;
+  try {
+    const sig = unb64(frame.signature);
+    return signKeys.some((key) => sodium.crypto_sign_verify_detached(sig, gossipPayload(frame.id, frame.hash, frame.communities ?? (frame.community_id ? [frame.community_id] : [])), key));
+  } catch { return false; }
 }
 
 /** gelen frame'in yapısal geçerliliği — sunucu da doğrular ama istemci
@@ -110,6 +133,9 @@ export function isValidIncomingHead(e: unknown): e is IncomingKeylogHead {
     /^[0-9a-f]{64}$/.test(o.hash) &&
     typeof o.from === 'string' &&
     o.from.length > 0 &&
-    (o.community_id === undefined || typeof o.community_id === 'string')
+    (o.community_id === undefined || typeof o.community_id === 'string') &&
+    (o.signer_id === undefined || typeof o.signer_id === 'string') &&
+    (o.signature === undefined || typeof o.signature === 'string')
+    && (o.communities === undefined || (Array.isArray(o.communities) && o.communities.every((v) => typeof v === 'string')))
   );
 }

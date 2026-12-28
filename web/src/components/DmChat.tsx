@@ -19,13 +19,11 @@ import ReplyBar from './ReplyBar';
 import { deleteForEveryone, DeletedRow, HoverActions } from './MsgDelete';
 import Composer from './Composer';
 import Modal from './Modal';
-import SafetyModal from './SafetyModal';
 import { isExpired, useExpiryTick } from '../lib/ttl';
 import { ShieldCheck } from 'lucide-react';
 import { ensurePinned, isVerified, setVerified, verifiedKeyChanged } from '../lib/keypins';
 import KeyFingerprintModal from './KeyFingerprintModal';
 import { useT } from '../i18n/I18nProvider';
-import { useSecurityStore } from '../state/securityStore';
 import Avatar from './Avatar';
 import UserCard from './UserCard';
 import MessageContextMenu, { type MenuAnchor } from './MessageContextMenu';
@@ -132,7 +130,6 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
     document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   const [showLeave, setShowLeave] = useState(false);
-  const [safety, setSafety] = useState(false);
   // ── anahtar doğrulama durumu (Signal deseni) ──
   // TOFU: peer'in bugünkü anahtarı pin ile karşılaştırılır. Doğrulanmış bir
   // peer'de değişiklik yazışmayı kilitler (interstitial); diğerlerinde yalnız
@@ -292,7 +289,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
                 </>
               )}
               <button
-                onClick={() => setSafety(true)}
+                onClick={() => setFpOpen(true)}
                 className="ui-tool"
                 aria-label={t('dm.safety')}
                 title={t('dm.safety')}
@@ -544,7 +541,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
       )}
       {fpOpen && dm && (
         // anahtar-değişti balonu + interstitial'in zorla açtığı parmak izi modalı;
-        // onTrust = bant dışı karşılaştırma sonrası yeniden doğrulama
+        // onTrust = explicit key acceptance and DM key rewrap; verification is separate
         <KeyFingerprintModal
           peerId={dm.peer.id}
           peerNick={dm.peer.nick}
@@ -556,8 +553,6 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
             setKeyRecovering(true);
             try {
               await rewrapDmKeyFor(dm.id, dm.peer.id, peerKeyB64);
-              useSecurityStore.getState().reverifyIdentity(dm.peer.id);
-              setVerified(dm.peer.id, true);
               setKeyFlagged(false);
               setFpOpen(false);
             } catch {
@@ -568,9 +563,6 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
           }}
           onClose={() => setFpOpen(false)}
         />
-      )}
-      {safety && dm && (
-        <SafetyModal peerId={dm.peer.id} peerNick={dm.peer.nick} onClose={() => setSafety(false)} />
       )}
       {showLeave && gdm && (
         <ConfirmDialog

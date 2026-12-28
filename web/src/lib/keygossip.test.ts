@@ -2,7 +2,10 @@
 // Negatif + senaryo: fork tespiti, geride head, ileri head, sessiz eşleşme.
 // Hardening deseni: kendi yankısı, malformed frame, geçersiz hash reddi.
 import { describe, expect, it } from 'vitest';
-import { classifyKeylogHead, isValidIncomingHead, type IncomingKeylogHead } from './keygossip';
+import { classifyKeylogHead, gossipPayload, isValidIncomingHead, verifyGossipSignature, type IncomingKeylogHead } from './keygossip';
+import { generateSignIdentity } from '../crypto/identity';
+import { b64 } from '../crypto/bytes';
+import { sodium } from '../crypto/sodium';
 import type { KeyLogHead } from './keytransparency';
 
 const head = (id: number, suffix = 'abcd'): KeyLogHead => ({
@@ -89,5 +92,18 @@ describe('isValidIncomingHead — hardening (savunmacı ön kontrol)', () => {
     expect(isValidIncomingHead(null)).toBe(false);
     expect(isValidIncomingHead(undefined)).toBe(false);
     expect(isValidIncomingHead('foo')).toBe(false);
+  });
+});
+
+describe('signed gossip claims', () => {
+  it('accepts signature only for ledger-provided sender key', async () => {
+    await sodium;
+    const identity = generateSignIdentity();
+    const frame = incoming(7, 'c'.repeat(64), 'u_signed');
+    frame.signer_id = frame.from;
+    frame.communities = ['c_1'];
+    frame.signature = b64(sodium.crypto_sign_detached(gossipPayload(frame.id, frame.hash, frame.communities), identity.signPrivateKey));
+    expect(verifyGossipSignature(frame, [identity.signPublicKey])).toBe(true);
+    expect(verifyGossipSignature(frame, null)).toBe(false);
   });
 });

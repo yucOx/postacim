@@ -16,6 +16,7 @@ import {
   classifyKeylogHead,
   isValidIncomingHead,
   publishKeylogHead,
+  verifyGossipSignature,
   registerGossipPublisher,
   startGossipLoop,
 } from '../lib/keygossip';
@@ -1126,6 +1127,7 @@ export const useAppStore = create<AppState>((set, get) => {
         userId,
         communities: () => get().communities.map((c) => c.id),
         head: () => useSecurityStore.getState().keylogHead,
+        signPrivateKey: useAuthStore.getState().signPrivateKey,
       });
       startGossipLoop();
       // JIT: ilk publish bir sonraki periyotu beklemeden — boot senkronundan
@@ -1219,9 +1221,19 @@ export const useAppStore = create<AppState>((set, get) => {
         const myHead = sec.keylogHead;
         const action = classifyKeylogHead(myHead, e);
         if (action.kind === 'fork') {
-          sec.flagKeylogFork(
-            `id=${e.id} hash=${e.hash.slice(0, 8)}… görüldü: ${e.from}`,
-          );
+          // A fork claim is evidence only when signed by a key present in our
+          // verified key-log. Refetch own ledger before raising any alarm.
+          const verified = verifyGossipSignature(e, getSignKeys(e.from));
+          if (!verified) return;
+          const auth = useAuthStore.getState();
+          if (!auth.user || !auth.publicKey) return;
+          void (async () => {
+            await sec.runKeyLogCheck(auth.user!.id, auth.publicKey!, auth.signPublicKey);
+            const refreshed = useSecurityStore.getState().keylogHead;
+            if (refreshed && refreshed.id === e.id && refreshed.entry_hash !== e.hash) {
+              sec.flagKeylogFork(`id=${e.id} hash=${e.hash.slice(0, 8)}… görüldü: ${e.from}`);
+            }
+          })();
         } else if (action.kind === 'sync') {
           // gerideyiz → sessiz tetikleyici: yeni keylog çek, doğrula; eşleşirse
           // bant temizlenir, eşleşmezse syncKeyLog zaten kendi bandını kurar
@@ -1233,22 +1245,6 @@ export const useAppStore = create<AppState>((set, get) => {
       } else if (e.type === 'session:new') {
         const d = e as unknown as { label: string; time: number };
         toast.info(t('settings.sessions.new', { label: d.label, time: new Date(d.time).toLocaleString() }));
-      } else if (e.type === 'device:link_request') {
-        // Faz 7 — primary cihaza yeni cihaz bağlama isteği. Modal açar.
-        const d = e as unknown as { device_id: string; device_name: string; ephemeral_pub: string };
-        useDeviceStore.getState().setPendingLink({
-          device_id: d.device_id,
-          device_name: d.device_name,
-          ephemeral_pub: d.ephemeral_pub,
-          primary_device_id: (d as { primary_device_id?: string }).primary_device_id,
-          requested_device_id: (d as { requested_device_id?: string; device_id_b64?: string }).requested_device_id ?? (d as { device_id_b64?: string }).device_id_b64,
-        });
-      } else if (e.type === 'device:link_approved') {
-        // Joinee tarafında: approval geldi. finishLink UI tetikler.
-        // Burada yalnız kayıt → deviceStore tarafında ownLinkInProgress
-        // UI tarafından yönetilir; onay event'i UI'ı uyarır.
-        const d = e as unknown as { link_token: string; approval: string };
-        window.dispatchEvent(new CustomEvent('pgv:device-link-approved', { detail: d }));
       } else if (e.type === 'device:qr_claimed' || e.type === 'device:qr_approved') {
         window.dispatchEvent(new CustomEvent(`pgv:${e.type.replace(':', '-')}`, { detail: e }));
       } else if (e.type === 'device:link_completed') {

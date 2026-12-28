@@ -4,7 +4,7 @@ import { unb64 } from '../crypto/bytes';
 import { fingerprintPair, shortFingerprint } from '../crypto/fingerprint';
 import { sasEmojiPair } from '../lib/sas';
 import { getSignKeys } from '../lib/signkeys';
-import { ensurePinned, pinKey, type PinStatus } from '../lib/keypins';
+import { ensurePinned, getPinnedKey, pinKey, type PinStatus } from '../lib/keypins';
 import Modal from './Modal';
 import { toast } from './Toast';
 import { useT } from '../i18n/I18nProvider';
@@ -83,6 +83,7 @@ export default function KeyFingerprintModal({
   peerNick,
   peerPublicKeyB64,
   onTrust,
+  onVerified,
   onClose,
 }: {
   peerId: string;
@@ -94,7 +95,7 @@ export default function KeyFingerprintModal({
   /** peer bu cihazda bant dışı doğrulanmış mı — doğrulama göstergesi için */
   verified?: boolean;
   /** kullanıcı eşleşmeyi onayladı (bant dışı karşılaştırma) — çağıran kalıcı işareti atar */
-  onVerified?: () => void;
+  onVerified?: (keyB64: string) => void;
   onClose: () => void;
 }): ReactNode {
   const { t } = useT();
@@ -127,7 +128,8 @@ export default function KeyFingerprintModal({
         }
         // TOFU: first sighting is stored silently; a change keeps the old pin
         const pinStatus = ensurePinned(peerId, key);
-        const peerBytes = unb64(key);
+        const displayKey = getPinnedKey(peerId) ?? key;
+        const peerBytes = unb64(displayKey);
         // damga imza anahtarlarını da kapsar; karşı taraf birden çok yayınladıysa
         // (anahtar yenilemesi) en güncel olanı esas alınır
         const peerSign = getSignKeys(peerId)?.at(-1) ?? null;
@@ -157,6 +159,13 @@ export default function KeyFingerprintModal({
     pinKey(peerId, peerKeyB64); // overwrite only here, after explicit consent
     setStatus('same');
     onTrust?.();
+  };
+
+  const confirmCompared = (): void => {
+    if (!peerKeyB64) return;
+    pinKey(peerId, peerKeyB64);
+    setStatus('same');
+    onVerified?.(peerKeyB64);
   };
 
   return (
@@ -200,6 +209,9 @@ export default function KeyFingerprintModal({
               >
                 {t('fingerprint.trustAnyway')}
               </button>
+              <button onClick={confirmCompared} className="btn-lamp">
+                {t('fingerprint.compareConfirmed')}
+              </button>
               <button onClick={onClose} className="btn-lamp">
                 {t('fingerprint.close')}
               </button>
@@ -208,9 +220,13 @@ export default function KeyFingerprintModal({
         )}
 
         {status === 'same' && full && (
-          <p className="text-xs leading-relaxed text-paper-300">
-            {t('fingerprint.same')}
-          </p>
+          <>
+            <p className="text-xs leading-relaxed text-paper-300">{t('fingerprint.same')}</p>
+            <button onClick={confirmCompared} className="btn-lamp self-start">{t('fingerprint.compareConfirmed')}</button>
+          </>
+        )}
+        {status === 'new' && full && (
+          <button onClick={confirmCompared} className="btn-lamp self-start">{t('fingerprint.compareConfirmed')}</button>
         )}
         <span className="sealed-band self-start">{t('fingerprint.sealed')}</span>
       </div>

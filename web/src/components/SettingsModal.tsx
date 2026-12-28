@@ -939,8 +939,6 @@ function ActiveSessions(): React.ReactNode {
 function DevicesTab(): React.ReactNode {
   const { t } = useT();
   const devices = useDeviceStore((s) => s.devices);
-  const pendingLink = useDeviceStore((s) => s.pendingLink);
-  const ownLinkInProgress = useDeviceStore((s) => s.ownLinkInProgress);
   const loadDevices = useDeviceStore((s) => s.loadDevices);
   const revokeDevice = useDeviceStore((s) => s.revokeDevice);
   const authPrivateKey = useAuthStore((s) => s.privateKey);
@@ -1049,11 +1047,6 @@ function DevicesTab(): React.ReactNode {
     return () => { alive = false; };
   }, [devices.length, loadDevices, t]);
 
-  // primary onay/red modalı otomatik açılır
-  useEffect(() => {
-    if (pendingLink) setLinkMode(true);
-  }, [pendingLink]);
-
   return (
     <div className="flex flex-col gap-3">
       <ActiveSessions />
@@ -1097,10 +1090,10 @@ function DevicesTab(): React.ReactNode {
       <button
         type="button"
         onClick={() => setLinkMode(true)}
-        disabled={ownLinkInProgress || busy}
+        disabled={busy}
         className="btn-lamp !text-xs"
       >
-        {ownLinkInProgress ? t('settings.devices.linkInProgress') : t('settings.devices.linkBtn')}
+        {t('settings.devices.qrScan')}
       </button>
       <button type="button" className="btn-ghost !text-xs" disabled={qrBusy} onClick={() => void (async () => { setQrBusy(true); try { await startQrInvite(); } catch (e) { setError(e instanceof Error ? e.message : t('settings.devices.provisionFailed')); } finally { setQrBusy(false); } })()}>
         {t('settings.devices.qrCreate')}
@@ -1134,7 +1127,6 @@ function DevicesTab(): React.ReactNode {
         <LinkModal
           onClose={() => {
             setLinkMode(false);
-            useDeviceStore.getState().setPendingLink(null);
           }}
           onError={(e) => setError(e)}
         />
@@ -1196,37 +1188,13 @@ function DeviceRow({ device, onRevoke }: { device: DeviceInfo; onRevoke: (d: Dev
   );
 }
 
-// Primary cihazda: device:link_request WS event'i tetikler, bu modal otomatik
-// açılır (pendingLink state). Joinee tarafında: yeni cihaz butonu modal açar,
-// yeni keypair üretip sunucuya /devices/link/start gönderir, sonra
-// device:link_approved event'ini dinler.
+// Device linking modal — QR invite path only.
 function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: string) => void }): React.ReactNode {
   const { t } = useT();
-  const pendingLink = useDeviceStore((s) => s.pendingLink);
-  const approveLink = useDeviceStore((s) => s.approveLink);
-  const declineLink = useDeviceStore((s) => s.declineLink);
   const finishLink = useDeviceStore((s) => s.finishLink);
   const auth = useAuthStore.getState();
   const loadBootstrap = useAppStore((s) => s.loadBootstrap);
-  const [phase, setPhase] = useState<'idle' | 'starting' | 'waiting' | 'approved' | 'sas' | 'completed'>(
-    pendingLink ? 'approved' : 'idle',
-  );
-  const [linkToken, setLinkToken] = useState<string | null>(null);
-  const [approved, setApproved] = useState<{ link_token: string; approval: string | Record<string, unknown> } | null>(null);
-  const [completed, setCompleted] = useState<string | null>(null);
-  // SAS: her iki taraf aynı ephemeral pub'tan aynı 4 emojiyi üretir — iki
-  // ekran karşılaştırma deseni (Element çapraz imza doğrulaması gibi).
-  // primary için pendingLink.ephemeral_pub, joinee için kendi ürettiği pub.
-  const [ephPubB64, setEphPubB64] = useState<string | null>(() => {
-    // remount kurtarması: linking sürerken modal kapanıp açılırsa emoji kaybolmasın
-    try {
-      const st = sessionStorage.getItem('pgv:device-link');
-      return st ? ((JSON.parse(st) as { eph_pub?: string }).eph_pub ?? null) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [linkSas, setLinkSas] = useState<string[] | null>(null);
+  const [phase, setPhase] = useState<'idle' | 'waiting' | 'sas' | 'completed'>('idle');
   const [qrJoin, setQrJoin] = useState(false);
   const [qrCode, setQrCode] = useState('');
   const [qrStatus, setQrStatus] = useState<QrStatus | null>(null);
@@ -1236,73 +1204,6 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
   const qrVideo = useRef<HTMLVideoElement>(null);
   const scanAbort = useRef<AbortController | null>(null);
   useEffect(() => () => { scanAbort.current?.abort(); }, []);
-
-  // ortak SAS kaynağı: primary'de link isteğindeki pub, joinee'de kendi pub'ı
-  const sasSource = pendingLink?.ephemeral_pub ?? ephPubB64;
-  useEffect(() => {
-    if (!sasSource) {
-      setLinkSas(null);
-      return;
-    }
-    let alive = true;
-    void sasEmoji(sasSource, 4).then((e) => {
-      if (alive) setLinkSas(e);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [sasSource]);
-
-  // primary onay akışı: pendingLink göründüğünde otomatik onay butonu aç
-  if (pendingLink && phase === 'idle') setPhase('approved');
-
-  // joinee: başlat butonu
-  const start = async (): Promise<void> => {
-    setPhase('starting');
-    onError('');
-    try {
-      // 1) yeni cihaz keypair + deviceId üret
-      const id = generateIdentity();
-      const sign = generateSignIdentity();
-      const newDeviceId = window.crypto.getRandomValues(new Uint8Array(16));
-      // joinee'in kimliğini client-side üretiyoruz; sunucuya yalnız
-      // public key'leri + link_token yazacağız
-      // ephemeral keypair linking için
-      const eph = newDhEphemeral();
-      const r = await fetch('/api/devices/link/start', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${auth.user ? '' : ''}`, // cookie tabanlı
-        },
-        body: JSON.stringify({ name: 'new device', device_id: b64(newDeviceId), ephemeral_pub: b64(eph.publicKey) }),
-        credentials: 'same-origin',
-      });
-      if (!r.ok) throw new Error(`link start: ${r.status}`);
-      const j = (await r.json()) as { link_token: string };
-      setLinkToken(j.link_token);
-      setEphPubB64(b64(eph.publicKey));
-      // joinee'in kendi public key'lerini geçici sakla (finish'te kullanılacak)
-      sessionStorage.setItem(
-        'pgv:device-link',
-        JSON.stringify({
-          link_token: j.link_token,
-          x25519_pub: b64(id.publicKey),
-          ed25519_pub: b64(sign.signPublicKey),
-          x25519_priv: b64(id.privateKey),
-          ed25519_priv: b64(sign.signPrivateKey),
-          device_id: b64(newDeviceId),
-          eph_priv: b64(eph.privateKey),
-          eph_pub: b64(eph.publicKey),
-          user_id: auth.user?.id,
-        }),
-      );
-      setPhase('waiting');
-    } catch (e) {
-      onError(e instanceof Error ? e.message : 'link start failed');
-      setPhase('idle');
-    }
-  };
 
   const prepareQrJoinState = (userId?: string): { didB64: string; ephPubB64: string } => {
     const id = generateIdentity();
@@ -1392,173 +1293,12 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
     } catch (e) { onError(e instanceof Error ? e.message : t('settings.devices.provisionFailed')); setPhase('idle'); }
   };
 
-  // joinee: device:link_approved event'ini dinle
-  useEffect(() => {
-    if (phase !== 'waiting') return;
-    const handler = (ev: Event): void => {
-      const detail = (ev as CustomEvent<{ link_token: string; approval: string | Record<string, unknown> }>).detail;
-      setApproved(detail);
-      setPhase('approved');
-    };
-    window.addEventListener('pgv:device-link-approved', handler);
-    return () => window.removeEventListener('pgv:device-link-approved', handler);
-  }, [phase]);
-
-  // joinee: approval geldi → finishLink
-  useEffect(() => {
-    if (phase !== 'approved' || !approved || pendingLink) return;
-    void (async () => {
-      try {
-        const stored = sessionStorage.getItem('pgv:device-link');
-        if (!stored) throw new Error('link state lost');
-        const parsed = JSON.parse(stored) as {
-          link_token: string;
-          x25519_pub: string;
-          x25519_priv: string;
-          ed25519_pub: string;
-          ed25519_priv: string;
-          eph_pub: string;
-          eph_priv: string;
-          user_id?: string;
-        };
-        if (parsed.link_token !== approved.link_token) return;
-        let finishBody: Record<string, unknown> = {
-          link_token: approved.link_token,
-          x25519_public_key: parsed.x25519_pub,
-          ed25519_public_key: parsed.ed25519_pub,
-        };
-        if (typeof approved.approval === 'string') {
-          const [sigB64, signPubB64] = approved.approval.split('.');
-          if (!sigB64 || !signPubB64 || !sodium.crypto_sign_verify_detached(unb64(sigB64), new TextEncoder().encode(parsed.eph_pub), unb64(signPubB64))) throw new Error('invalid primary approval');
-        } else {
-          const envelope = approved.approval as Record<string, string | number>;
-          const userId = parsed.user_id ?? auth.user?.id;
-          if (!userId || envelope.version !== 1 || typeof envelope.envelope_aad !== 'string') throw new Error('invalid transfer approval');
-          const aad = unb64(envelope.envelope_aad);
-          const prefix = new TextEncoder().encode(userId + approved.link_token + envelope.primary_device_id + envelope.device_id);
-          const primaryPub = aad.slice(prefix.length + 32, prefix.length + 64);
-          const context: DeviceTransferContext = {
-            userId,
-            linkToken: approved.link_token,
-            primaryDeviceId: String(envelope.primary_device_id),
-            deviceId: String(envelope.device_id),
-            joineeEphemeralPublicKey: unb64(parsed.eph_pub),
-            primaryX25519PublicKey: primaryPub,
-            blobVersion: 1,
-          };
-          const secret = openDeviceTransfer(envelope as never, unb64(parsed.eph_priv), context);
-          const blob = sealLinkedIdentityBlob(secret, userId, context.deviceId, unb64(parsed.x25519_priv), unb64(parsed.ed25519_priv));
-          const authKey = deriveDeviceAuthKeypair(secret, userId, context.deviceId);
-          finishBody = {
-            ...finishBody,
-            device_id: context.deviceId,
-            identity_blob: blob,
-            identity_blob_version: 1,
-            device_auth_public_key: b64(authKey.publicKey),
-          };
-          await finishLink(finishBody);
-          await useAuthStore.getState().loginLinked(auth.user?.nick ?? '', userId, unb64(context.deviceId), secret);
-          setCompleted(context.deviceId);
-          setPhase('completed');
-          await loadBootstrap();
-          return;
-        }
-        const j = await finishLink(finishBody);
-        setCompleted(j.device_id);
-        setPhase('completed');
-        await loadBootstrap();
-      } catch (e) {
-        onError(e instanceof Error ? e.message : 'finish failed');
-        setPhase('idle');
-      }
-    })();
-  }, [phase, approved, pendingLink, finishLink, loadBootstrap, onError]);
-
-  // primary: pendingLink göründüğünde approval üret
-  const approve = async (): Promise<void> => {
-    if (!pendingLink) return;
-    // primary kendi X25519 private + joinee ephemeral pub → shared secret;
-    // Ed25519 imzasıyla approval üret. MVP: basit imza.
-    // (Production: shared secret'i HKDF ile türet, imzaya nonce ekle.)
-    try {
-      const mySign = auth.signPrivateKey;
-      if (!mySign) throw new Error('imza anahtarı yok');
-      const { sodium } = await import('../crypto/sodium');
-      await sodium;
-      // primary'ın kendi public key'ini de ekleyelim ki joinee DH'yi türetebilsin
-      const myPub = auth.publicKey;
-      if (!myPub) throw new Error('public key yok');
-      const requestedDeviceId = pendingLink.requested_device_id;
-      let approval: string | Record<string, unknown>;
-      if (requestedDeviceId && auth.privateKey && auth.user) {
-        const primaryDeviceId = pendingLink.primary_device_id ?? `legacy_${auth.user.id}`;
-        const context: DeviceTransferContext = {
-          userId: auth.user.id,
-          linkToken: pendingLink.device_id,
-          primaryDeviceId,
-          deviceId: requestedDeviceId,
-          joineeEphemeralPublicKey: unb64(pendingLink.ephemeral_pub),
-          primaryX25519PublicKey: myPub,
-          blobVersion: 1,
-        };
-        const envelope = sealDeviceTransfer(generateDeviceSecret(), auth.privateKey, context);
-        const transcript = [
-          'postacim/device-link/v1', pendingLink.device_id, primaryDeviceId, requestedDeviceId,
-          pendingLink.ephemeral_pub, envelope.envelope_nonce, envelope.envelope_ciphertext, envelope.envelope_aad,
-        ].join('\x00');
-        approval = { ...envelope, signature: b64(sodium.crypto_sign_detached(new TextEncoder().encode(transcript), mySign)) };
-      } else {
-        const sig = sodium.crypto_sign_detached(new TextEncoder().encode(pendingLink.ephemeral_pub), mySign);
-        approval = b64(sig) + '.' + b64(myPub);
-      }
-      await approveLink(pendingLink.device_id, approval);
-      onClose();
-    } catch (e) {
-      onError(e instanceof Error ? e.message : 'approve failed');
-    }
-  };
-
-  if (pendingLink) {
-    // primary onay modu
-    return (
-      <Modal title={t('settings.devices.linkRequestTitle')} onClose={onClose}>
-        <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
-          <p>{t('settings.devices.linkRequestBody', { name: pendingLink.device_name })}</p>
-          <p className="text-xs text-paper-400">{t('settings.devices.linkEmojiHint')}</p>
-          {linkSas && (
-            <div
-              aria-hidden
-              className="flex flex-wrap select-none justify-center gap-2 rounded border border-brass-700/40 bg-night-950 px-3 py-2 text-xl leading-none"
-            >
-              {linkSas.map((e, i) => (
-                <span key={i}>{e}</span>
-              ))}
-            </div>
-          )}
-          <div className="rounded border border-night-700 bg-night-950 px-3 py-2 font-mono text-xs text-lamp-300">
-            {shortFingerprint(unb64(pendingLink.ephemeral_pub))}
-          </div>
-          <div className="flex gap-2">
-            <button onClick={onClose} className="btn-ghost flex-1">{t('settings.devices.linkDecline')}</button>
-            <button
-              onClick={() => void approve()}
-              className="btn-lamp flex-1"
-            >
-              {t('settings.devices.linkApprove')}
-            </button>
-          </div>
-        </div>
-      </Modal>
-    );
-  }
-
   // joinee akışı
   if (phase === 'idle') {
     return (
       <Modal title={t('settings.devices.linkBtn')} onClose={onClose}>
         <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
           <p className="text-xs text-paper-400">{t('settings.devices.linkIntro')}</p>
-          <button onClick={() => void start()} className="btn-lamp">{t('settings.devices.linkBtn')}</button>
           <button onClick={() => setQrJoin(true)} className="btn-ghost">{t('settings.devices.qrScan')}</button>
           {qrJoin && <>
             {qrScanning ? (
@@ -1583,37 +1323,15 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
   if (phase === 'sas' && qrJoin) {
     return <Modal title={t('settings.devices.qrWaiting')} onClose={onClose}><div className="flex flex-col gap-4 text-center"><div className="text-4xl">{qrSas?.join(' ')}</div><button className="btn-lamp" onClick={() => void finishQrJoin()}>{t('settings.devices.qrLinked')}</button><button className="btn-ghost" onClick={() => { setQrSas(null); setQrStatus(null); setPhase('idle'); }}>{t('settings.devices.qrSasMismatch')}</button></div></Modal>;
   }
-  if (phase === 'starting' || phase === 'waiting') {
+  if (phase === 'waiting') {
     return (
-      <Modal title={t('settings.devices.linkBtn')} onClose={onClose}>
-        <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
-          <p>{t('settings.devices.linkInProgress')}…</p>
-          {linkSas && (
-            <>
-              <div
-                aria-hidden
-                className="flex flex-wrap select-none justify-center gap-2 rounded border border-brass-700/40 bg-night-950 px-3 py-2 text-xl leading-none"
-              >
-                {linkSas.map((e, i) => (
-                  <span key={i}>{e}</span>
-                ))}
-              </div>
-              <p className="text-xs text-paper-400">{t('settings.devices.linkCompareHint')}</p>
-            </>
-          )}
-        </div>
+      <Modal title={t('settings.devices.qrWaiting')} onClose={onClose}>
+        <p>{t('settings.devices.linkInProgress')}…</p>
       </Modal>
     );
   }
   if (phase === 'completed') {
-    return (
-      <Modal title={t('settings.devices.linkApprovedTitle')} onClose={onClose}>
-        <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
-          <p className="text-lamp-300">{t('settings.devices.linkApprovedBody', { name: 'new device' })}</p>
-          <button onClick={onClose} className="btn-lamp">{t('common.ok')}</button>
-        </div>
-      </Modal>
-    );
+    return <Modal title={t('settings.devices.linkApprovedTitle')} onClose={onClose}><button onClick={onClose} className="btn-lamp">{t('common.ok')}</button></Modal>;
   }
   return null;
 }

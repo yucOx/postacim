@@ -533,6 +533,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    try { sessionStorage.removeItem('pgv:device-link'); } catch { /* storage disabled */ }
     await removePersistentSession();
     localStorage.removeItem('pgv_keep_session');
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
@@ -548,6 +549,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   // oturum zaten ölü — sunucuya logout isteği anlamsız; RAM temizliği yeter
   expireSession: () => {
+    try { sessionStorage.removeItem('pgv:device-link'); } catch { /* storage disabled */ }
     clearDhKeyCaches();
     set({
       status: 'anonymous',
