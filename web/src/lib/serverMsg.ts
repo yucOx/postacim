@@ -35,6 +35,36 @@ const TABLE: Record<string, Trans> = {
     fr: "tu n'as pas de clé",
     es: 'no tienes clave',
   },
+  'anahtar az önce yenilendi': {
+    en: 'the key was just renewed',
+    de: 'der schlüssel wurde gerade erneuert',
+    fr: 'la clé vient d être renouvelée',
+    es: 'la clave se acaba de renovar',
+  },
+  'anahtar yenilemek için uygulamayı güncelle': {
+    en: 'update the app to renew the key',
+    de: 'aktualisiere die app, um den schlüssel zu erneuern',
+    fr: 'mets l application à jour pour renouveler la clé',
+    es: 'actualiza la app para renovar la clave',
+  },
+  'gruba kişi eklemek için uygulamayı güncelle': {
+    en: 'update the app to add someone to the group',
+    de: 'aktualisiere die app, um jemanden zur gruppe hinzuzufügen',
+    fr: 'mets l application à jour pour ajouter quelqu un au groupe',
+    es: 'actualiza la app para añadir a alguien al grupo',
+  },
+  'kanal kimliği kullanımda': {
+    en: 'channel id is already in use',
+    de: 'kanal-id wird bereits verwendet',
+    fr: 'identifiant du salon déjà utilisé',
+    es: 'el id del canal ya está en uso',
+  },
+  'sohbet anahtarı doğrulanamadı': {
+    en: 'the chat key could not be verified',
+    de: 'der chat-schlüssel konnte nicht überprüft werden',
+    fr: 'la clé de la conversation n a pas pu être vérifiée',
+    es: 'no se pudo verificar la clave del chat',
+  },
   'anahtar sürümü eski': {
     en: 'key version is outdated',
     de: 'schlüssel-version ist veraltet',

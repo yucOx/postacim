@@ -227,8 +227,8 @@ export default function UserCard({ userId, nick, onClose }: { userId: string; ni
           verified={isVerified(userId)}
           onVerified={() => setVerified(userId, true)}
           onTrust={() => {
-            // bant dışı karşılaştırma sonrası güven → kalıcı doğrulama işareti
-            setVerified(userId, true);
+            // karşılaştırmadan kabul: yeni anahtar kullanılır ama doğrulanmış sayılmaz
+            setVerified(userId, false);
           }}
           onClose={() => setFingerprint(false)}
         />

@@ -4,6 +4,9 @@
 // ephemeral, farklı DH pub başlığı.
 import { describe, expect, it, vi } from 'vitest';
 import { loadDhStep, saveDhStep, shouldDhStep } from '../crypto/dhratchet';
+import { sodiumReady } from '../crypto/sodium';
+
+await sodiumReady;
 
 describe('per-cihaz DH step (Faz 7)', () => {
   it('aynı channel/version farklı deviceId = ayrı adım sayacı', () => {

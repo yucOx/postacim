@@ -10,6 +10,7 @@ import {
   maxAttachmentBytes,
 } from '../lib/attachments.js';
 import { areFriends, findDmByPair, getDm, isBlocked, newDmChannelId } from '../lib/social.js';
+import { clientChannelId } from '../lib/keysig.js';
 import { reactionsFor } from '../lib/reactions.js';
 import { isExpired, parseExpiresAt } from '../lib/ttl.js';
 import { hub } from '../ws/hub.js';
@@ -81,6 +82,7 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
   // Open (or get) a DM. Idempotent: existing pair returns without touching keys.
   app.post('/dms', async (req, reply) => {
     const body = (req.body ?? {}) as {
+      channel_id?: string;
       user_id?: string;
       wrapped_keys?: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
     };
@@ -110,7 +112,12 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
     ) {
       return reply.code(400).send({ error: 'sarılı anahtarlar iki tarafı kapsamalı' });
     }
-    const id = newDmChannelId();
+    const requestedId = clientChannelId(body.channel_id, 'dm_');
+    if (requestedId === null) return reply.code(400).send({ error: 'geçersiz istek' });
+    if (requestedId && db.prepare('SELECT 1 FROM dm_channels WHERE id = ?').get(requestedId)) {
+      return reply.code(409).send({ error: 'kanal kimliği kullanımda' });
+    }
+    const id = requestedId ?? newDmChannelId();
     const [a, b] = req.user.id < peerId ? [req.user.id, peerId] : [peerId, req.user.id];
     const tx = db.transaction(() => {
       db.prepare(

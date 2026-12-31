@@ -40,6 +40,8 @@ export default function ChatView({ channelId, channelName }: { channelId: string
         .find((c) => c.id === s.activeCommunityId)
         ?.channels.find((ch) => ch.id === channelId)?.needs_rekey,
   );
+  // sunucudaki güncel anahtar denetimden geçmedi (K11): yazışma durur
+  const keyRejected = useAppStore((s) => !!s.untrustedKeys[channelId]);
   const isStaff =
     useAppStore((s) => s.communities.find((c) => c.id === s.activeCommunityId)?.role) !== 'member';
   const rekeyAffected = useAppStore((s) => s.rekeyAffected);
@@ -153,10 +155,10 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           onClose={() => setSearchOpen(false)}
         />
       )}
-      {needsRekey && (
+      {(needsRekey || keyRejected) && (
         <div className="flex flex-wrap items-center gap-2 border-b border-lamp-600/40 bg-lamp-100/70 px-4 py-2 text-xs text-lamp-300">
           <AlertTriangle size={14} className="shrink-0 text-lamp-500" />
-          <span>{t('chat.rekeyWarning')}</span>
+          <span>{t(needsRekey ? 'chat.rekeyWarning' : 'chat.keyRejected')}</span>
           {isStaff && communityId && (
             <button
               onClick={() => {
@@ -325,8 +327,8 @@ export default function ChatView({ channelId, channelName }: { channelId: string
         }
       />
       {fp && (
-        // anahtar-değişti balonunun açtığı parmak izi modalı — onTrust
-        // yeniden doğrulama + balonun düşürülmesi
+        // anahtar-değişti balonunun açtığı parmak izi modalı — onTrust yalnız
+        // yeni anahtarı kabul eder, karşılaştırılmadığı için doğrulama düşer
         <KeyFingerprintModal
           peerId={fp.id}
           peerNick={fp.nick}
@@ -334,7 +336,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
           verified={isVerified(fp.id)}
           onVerified={() => setVerified(fp.id, true)}
           onTrust={() => {
-            setVerified(fp.id, true);
+            setVerified(fp.id, false);
             setFlaggedMembers((prev) => prev.filter((x) => x.id !== fp.id));
           }}
           onClose={() => setFp(null)}

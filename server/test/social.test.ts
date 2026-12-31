@@ -1,6 +1,6 @@
 // Social graph: friends, 1:1 DM, group DM rekey-on-membership-change, WS push.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startServer, makeUser, type TestServer, type TestUser } from './helpers';
+import { startServer, makeUser, signedBy, type TestServer, type TestUser } from './helpers';
 import { signWrappedKey } from '../../web/src/lib/keyenvelopes';
 import { b64 } from '../../web/src/crypto/bytes';
 
@@ -201,12 +201,12 @@ describe('group DM (rekey on membership change)', () => {
     const add = await alice.call('POST', `/gdms/${gid}/members`, {
       user_id: f4.userId,
       key_version: 2,
-      wrapped_keys: [
+      wrapped_keys: signedBy(alice, [
         { user_id: alice.userId, wrapped_key: W('D') },
         { user_id: bob.userId, wrapped_key: W('E') },
         { user_id: carol.userId, wrapped_key: W('F') },
         { user_id: friend4.userId, wrapped_key: W('G') },
-      ],
+      ]),
     });
     expect(add.status).toBe(204);
     // old-epoch writes rejected for everyone

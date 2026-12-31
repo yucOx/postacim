@@ -6,7 +6,7 @@
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
+import { startServer, makeUser, inviteJoin, type TestServer, type TestUser, signedBy } from './helpers';
 
 let srv: TestServer;
 let alice: TestUser, bob: TestUser, carol: TestUser;
@@ -186,24 +186,24 @@ describe('blok: grup DM kapsamı', () => {
     const add = await alice.call('POST', `/gdms/${gid}/members`, {
       user_id: newcomer.userId,
       key_version: 2,
-      wrapped_keys: [
+      wrapped_keys: signedBy(alice, [
         { user_id: alice.userId, wrapped_key: W('D') },
         { user_id: bob.userId, wrapped_key: W('E') },
         { user_id: carol.userId, wrapped_key: W('F') },
         { user_id: newcomer.userId, wrapped_key: W('G') },
-      ],
+      ]),
     });
     expect(add.status).toBe(403);
     // carol (engelsiz) ekleyebilir
     const add2 = await carol.call('POST', `/gdms/${gid}/members`, {
       user_id: newcomer.userId,
       key_version: 2,
-      wrapped_keys: [
+      wrapped_keys: signedBy(carol, [
         { user_id: alice.userId, wrapped_key: W('D') },
         { user_id: bob.userId, wrapped_key: W('E') },
         { user_id: carol.userId, wrapped_key: W('F') },
         { user_id: newcomer.userId, wrapped_key: W('G') },
-      ],
+      ]),
     });
     expect(add2.status).toBe(204);
     expect((await newcomer.call('DELETE', `/users/${alice.userId}/block`)).status).toBe(204);

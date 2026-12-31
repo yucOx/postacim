@@ -553,6 +553,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
             setKeyRecovering(true);
             try {
               await rewrapDmKeyFor(dm.id, dm.peer.id, peerKeyB64);
+              setVerified(dm.peer.id, false);
               setKeyFlagged(false);
               setFpOpen(false);
             } catch {

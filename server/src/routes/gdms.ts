@@ -14,6 +14,7 @@ import { areFriends, isBlocked } from '../lib/social.js';
 import { reactionsFor } from '../lib/reactions.js';
 import { isExpired, parseExpiresAt } from '../lib/ttl.js';
 import { hub } from '../ws/hub.js';
+import { clientChannelId } from '../lib/keysig.js';
 import { coveredPqMap } from '../lib/pq.js';
 
 const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -141,6 +142,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS gdm_rotation_pending(
 export async function gdmRoutes(app: FastifyInstance): Promise<void> {
   app.post('/gdms', async (req, reply) => {
     const body = (req.body ?? {}) as {
+      channel_id?: string;
       name?: string;
       member_ids?: string[];
       wrapped_keys?: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
@@ -169,7 +171,12 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     if (!fullKeySet(body.wrapped_keys, all, 1) || body.wrapped_keys!.some((w) => !validSigner(w, req.user.id, new Set(all)))) {
       return reply.code(400).send({ error: 'sarılı anahtarlar tüm üyeleri kapsamalı' });
     }
-    const id = `gdm_${crypto.randomUUID()}`;
+    const requestedId = clientChannelId(body.channel_id, 'gdm_');
+    if (requestedId === null) return reply.code(400).send({ error: 'geçersiz istek' });
+    if (requestedId && db.prepare('SELECT 1 FROM gdm_channels WHERE id = ?').get(requestedId)) {
+      return reply.code(409).send({ error: 'kanal kimliği kullanımda' });
+    }
+    const id = requestedId ?? `gdm_${crypto.randomUUID()}`;
     const tx = db.transaction(() => {
       db.prepare(
         'INSERT INTO gdm_channels(id, name, creator_id, key_version, created_at) VALUES (?, ?, ?, 1, ?)',
@@ -224,6 +231,9 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
     const next = current.length + 1;
     if (next > 21) return reply.code(400).send({ error: 'en fazla 21 üye' });
     const pqMap = body.pq_ciphertexts ? gdmPqMap(body.pq_ciphertexts, [...current, newMember]) : undefined;
+    if (Array.isArray(body.wrapped_keys) && body.wrapped_keys.some((w) => !w?.signer_id || !w.signature)) {
+      return reply.code(426).send({ error: 'gruba kişi eklemek için uygulamayı güncelle' });
+    }
     if (body.key_version !== gdm.key_version + 1 || !fullKeySet(body.wrapped_keys, [...current, newMember], body.key_version) || body.wrapped_keys!.some((w) => !validSigner(w, req.user.id, new Set(current)))) {
       return reply.code(400).send({ error: 'yeni sürüm anahtarlar tüm üyeleri kapsamalı' });
     }

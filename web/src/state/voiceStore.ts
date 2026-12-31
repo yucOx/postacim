@@ -6,7 +6,6 @@ import { api } from '../api/client';
 import type { VoiceTokenResponse } from '../api/types';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
-import { unwrapMyKey } from '../crypto/identity';
 import { dhVoiceKeyAnchor, dhVoiceKeyDm } from '../crypto/dhratchet';
 import { unb64, toHex, fromHex } from '../crypto/bytes';
 import { sodium } from '../crypto/sodium';
@@ -1292,21 +1291,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     set({ error: null });
     try {
       const app = useAppStore.getState();
-      let key: Uint8Array | undefined = app.dmChannelKeys[dmId]?.[app.dms.find((d) => d.id === dmId)?.key_version ?? 1];
+      let key = app.currentDmKey(dmId)?.key;
       if (!key) {
-        // DM opened by peer first — fetch + unwrap our copy
+        // DM opened by peer first — tek yol bootstrap: imza denetimi orada (K11)
         await app.loadBootstrap();
-        const fresh = useAppStore.getState();
-        const dm = fresh.dms.find((d) => d.id === dmId);
-        key = dm ? fresh.dmChannelKeys[dmId]?.[dm.key_version] : undefined;
-        if (!key) {
-          const res = await api<{ key_version: number; wrapped_key: string }>(`/dms/${dmId}/my-key`, {
-            method: 'POST',
-          });
-          const { publicKey, privateKey } = useAuthStore.getState();
-          if (!publicKey || !privateKey) throw new Error(serverMsg('kimlik yok'));
-          key = unwrapMyKey(res.wrapped_key, publicKey, privateKey);
-        }
+        key = useAppStore.getState().currentDmKey(dmId)?.key;
       }
       if (!key) throw new Error(serverMsg('DM anahtarı yok'));
       // bekleyen gelen arama varsa red gönder — modal yok olur ama arayan
@@ -1412,13 +1401,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {  // full teardow
     try {
       wsSend({ type: 'call:accept', channel_id: call.channelId });
       const app = useAppStore.getState();
-      let key: Uint8Array | undefined = app.dmChannelKeys[call.channelId]?.[app.dms.find((d) => d.id === call.channelId)?.key_version ?? 1];
+      let key = app.currentDmKey(call.channelId)?.key;
       if (!key) {
         await app.loadBootstrap();
-        const fresh = useAppStore.getState();
-        const dm = fresh.dms.find((d) => d.id === call.channelId);
-        key = dm ? fresh.dmChannelKeys[call.channelId]?.[dm.key_version] : undefined;
-        if (!key) throw new Error(serverMsg('DM anahtarı yok'));
+        key = useAppStore.getState().currentDmKey(call.channelId)?.key;
       }
       if (!key) throw new Error(serverMsg('DM anahtarı yok'));
       const peerId = app.dms.find((d) => d.id === call.channelId)?.peer.id;

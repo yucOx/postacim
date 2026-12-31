@@ -7,6 +7,7 @@ import { coveredPqMap, validPqCiphertexts } from '../lib/pq.js';
 import { isBlocked } from '../lib/social.js';
 
 interface RotateBody {
+  key_version?: number;
   wrapped_keys: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
   pq_ciphertexts?: Record<string, string>;
 }
@@ -111,6 +112,11 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
     // strip the map and let the rekey fall back to the DH-only derivation
     const pqMap = body.pq_ciphertexts ? coveredPqMap(body.pq_ciphertexts, memberDeviceIds) : undefined;
     const wrapped = body?.wrapped_keys;
+    // K11: yeni sürüm imzasız kabul edilmez — güncel istemciler imzasız sürümü
+    // reddeder, eski istemcinin yenilemesi kanalı herkese kapatırdı
+    if (Array.isArray(wrapped) && wrapped.some((w) => !w?.signer_id || !w.signature)) {
+      return reply.code(426).send({ error: 'anahtar yenilemek için uygulamayı güncelle' });
+    }
     if (Array.isArray(wrapped) && wrapped.some((w) => w.signer_id != null && !validSigner(w, req.user.id, new Set(members.map((m) => m.user_id))))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
     if (
       !Array.isArray(wrapped) ||
@@ -119,7 +125,13 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
     ) {
       return reply.code(400).send({ error: 'sarılı anahtarlar tüm üyeleri kapsamalı' });
     }
-    const newVersion = channel.key_version + 1;
+    // İmza sürümü kapsar, bu yüzden sürümü istemci seçer. Geride kalan (araya
+    // başka bir yenileme girmiş) 409 alır. Atlamaya izin var: sunucu yedekten
+    // dönmüşse istemciler daha yeni bir sürüm biliyordur.
+    const newVersion = body.key_version;
+    if (typeof newVersion !== 'number' || !Number.isInteger(newVersion) || newVersion <= channel.key_version || newVersion > channel.key_version + 1000) {
+      return reply.code(409).send({ error: 'anahtar az önce yenilendi' });
+    }
     const tx = db.transaction(() => {
       db.prepare('UPDATE channels SET key_version = ?, needs_rekey = 0 WHERE id = ?').run(newVersion, id);
       for (const w of wrapped) {

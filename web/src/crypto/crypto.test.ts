@@ -236,6 +236,18 @@ describe('invite link', () => {
     const link = buildInviteLink('ABC234', randomBytes(32));
     const parsed = parseInviteLink(link);
     expect(parsed?.code).toBe('ABC234');
+    expect(parsed?.signPub).toBeNull();
+  });
+  it('carries the inviter sign key without breaking clients that ignore it', () => {
+    const eph = randomBytes(32);
+    const sign = randomBytes(32);
+    const link = buildInviteLink('ABC234', eph, sign);
+    expect(parseInviteLink(link)).toEqual({ code: 'ABC234', ephPriv: eph, signPub: sign });
+    expect(parseInviteLink(buildInviteLink('ABC234', undefined, sign))).toEqual({ code: 'ABC234', ephPriv: null, signPub: sign });
+    // v1.7.4 regex
+    const old = link.match(/#\/davet\/([A-Za-z0-9]+)(?:\/([A-Za-z0-9_-]+))?/)!;
+    expect(old[1]).toBe('ABC234');
+    expect(old[2]).toHaveLength(43);
   });
   it('non-invite / malformed links parse to null', () => {
     expect(parseInviteLink('https://x.example/')).toBeNull();

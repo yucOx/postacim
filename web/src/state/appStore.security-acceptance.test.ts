@@ -1,21 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
 import { b64, randomBytes } from '../crypto/bytes';
-import { generateIdentity, unwrapMyKey, wrapKeyFor } from '../crypto/identity';
+import { generateIdentity, generateSignIdentity, unwrapMyKey, wrapKeyFor } from '../crypto/identity';
 import { decryptText, encryptText, type MsgScope } from '../crypto/message';
 import { sodiumReady } from '../crypto/sodium';
+import { signWrappedKey } from '../lib/keyenvelopes';
+import { getSignKeys } from '../lib/signkeys';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
 
 vi.mock('../api/client', () => ({ api: vi.fn() }));
-vi.mock('../lib/signkeys', () => ({ refreshSignKeys: vi.fn() }));
+vi.mock('../lib/signkeys', () => ({ refreshSignKeys: vi.fn(), getSignKeys: vi.fn() }));
 vi.mock('../crypto/keyTransparency', () => ({
   verifyBootstrapPublicKeysDetailed: async () => ({ ok: true, verifiedPublicKeys: {}, unverifiedUserIds: [] }),
 }));
 
 await sodiumReady;
 const identity = generateIdentity();
+const peerSign = generateSignIdentity();
 const seal = (key: Uint8Array) => wrapKeyFor(key, b64(identity.publicKey));
+/** a new version only counts when another member signed it (K11) */
+const signedByPeer = (channelId: string, version: number, key: Uint8Array) => {
+  const { wrapped_key, signer_id, signature } = signWrappedKey(channelId, version, 'me', seal(key), 'peer', peerSign.signPrivateKey);
+  return { my_wrapped_key: wrapped_key, signer_id, signature };
+};
+const peerMember = { id: 'peer', nick: 'Peer', public_key: b64(generateIdentity().publicKey) };
 const initialApp = useAppStore.getState();
 const initialAuth = useAuthStore.getState();
 const bootstrap = () => ({
@@ -27,7 +36,8 @@ const bootstrap = () => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
-  useAuthStore.setState({ ...initialAuth, ...identity });
+  vi.mocked(getSignKeys).mockImplementation((userId) => (userId === 'peer' ? [peerSign.signPublicKey] : null));
+  useAuthStore.setState({ ...initialAuth, ...identity, user: { id: 'me', nick: 'Me', public_key: b64(identity.publicKey), key_blob: '' } });
   useAppStore.setState({ ...initialApp, ensurePqKey: vi.fn(async () => {}), rewrapSelfKey: vi.fn(async () => {}) });
 });
 afterEach(() => {
@@ -79,8 +89,9 @@ describe('bootstrap security acceptance', () => {
     const memory = randomBytes(32);
     const current = randomBytes(32);
     useAppStore.setState({ channelKeys: { ch_history: { 7: memory } }, dmChannelKeys: { gdm_history: { 7: memory } } });
-    data.communities[0]!.channels.push({ id: 'ch_history', name: 'History', type: 'text', key_version: 8, my_wrapped_key: seal(current) });
-    data.gdms.push({ id: 'gdm_history', name: 'History', members: [], key_version: 8, my_wrapped_key: seal(current) });
+    data.communities[0]!.members = [peerMember] as never;
+    data.communities[0]!.channels.push({ id: 'ch_history', name: 'History', type: 'text', key_version: 8, ...signedByPeer('ch_history', 8, current) });
+    data.gdms.push({ id: 'gdm_history', name: 'History', members: [peerMember], key_version: 8, ...signedByPeer('gdm_history', 8, current) });
     for (const id of ['ch_history', 'gdm_history']) {
       for (const version of [3, 7, 8]) data.my_key_history.push({ channel_id: id, key_version: version, wrapped_key: seal(history) });
     }

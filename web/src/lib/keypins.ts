@@ -38,11 +38,6 @@ export function checkPin(userId: string, publicKeyB64: string): PinStatus {
   return pinned === publicKeyB64 ? 'same' : 'changed';
 }
 
-/** Return key currently in use for user, if one has been pinned. */
-export function getPinnedKey(userId: string): string | undefined {
-  return load()[userId];
-}
-
 /** store/overwrite a pin. For a 'changed' key, call only after explicit user consent. */
 export function pinKey(userId: string, publicKeyB64: string): void {
   const pins = load();
@@ -117,24 +112,4 @@ export function verifiedKeyChanged(userId: string, publicKeyB64: string | undefi
 export function resetKeypinStorageStatus(): void {
   pinStorageFailed = false;
   verifiedStorageFailed = false;
-}
-
-const LEGACY_ENVELOPE_STORAGE_KEY = 'postacim.legacy-key-envelopes.v1';
-type LegacyEnvelopePins = Record<string, Record<string, string>>;
-function loadLegacyEnvelopePins(): LegacyEnvelopePins {
-  try { return JSON.parse(localStorage.getItem(LEGACY_ENVELOPE_STORAGE_KEY) ?? '{}') as LegacyEnvelopePins; } catch { return {}; }
-}
-/** Account-scoped TOFU baseline for unsigned wrapped keys. */
-export function pinLegacyEnvelope(accountId: string, channelId: string, version: number, wrappedKey: string): 'new' | 'same' | 'changed' {
-  const all = loadLegacyEnvelopePins();
-  const account = all[accountId] ?? {};
-  const key = `${channelId}:${version}`;
-  const old = account[key];
-  if (old === undefined) {
-    account[key] = wrappedKey;
-    all[accountId] = account;
-    try { localStorage.setItem(LEGACY_ENVELOPE_STORAGE_KEY, JSON.stringify(all)); } catch { /* best effort */ }
-    return 'new';
-  }
-  return old === wrappedKey ? 'same' : 'changed';
 }

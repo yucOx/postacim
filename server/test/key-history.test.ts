@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { inviteJoin, makeUser, startServer, type TestServer, type TestUser } from './helpers';
+import { inviteJoin, makeUser, signedBy, startServer, type TestServer, type TestUser } from './helpers';
 import { b64, randomBytes } from '../../web/src/crypto/bytes';
 import { wrapKeyFor } from '../../web/src/crypto/identity';
 
@@ -21,7 +21,8 @@ beforeAll(async () => {
 });
 afterAll(() => srv?.stop());
 
-function epoch(users: TestUser[], key = randomBytes(32)) {
+type Entry = { user_id: string; wrapped_key: string; signer_id?: string; signature?: string };
+function epoch(users: TestUser[], key = randomBytes(32)): Entry[] {
   return users.map((u) => ({ user_id: u.userId, wrapped_key: wrapKeyFor(key, b64(u.id.publicKey)) }));
 }
 async function bootstrap(user: TestUser): Promise<Bootstrap> {
@@ -33,7 +34,8 @@ function history(boot: Bootstrap, id: string) {
   return boot.my_key_history.filter((row) => row.channel_id === id).sort((a, b) => a.key_version - b.key_version);
 }
 function row(id: string, version: number, keys: ReturnType<typeof epoch>, user: TestUser): KeyRow {
-  return { channel_id: id, key_version: version, wrapped_key: keys.find((k) => k.user_id === user.userId)!.wrapped_key, signer_id: null, signature: null };
+  const own = keys.find((k) => k.user_id === user.userId)!;
+  return { channel_id: id, key_version: version, wrapped_key: own.wrapped_key, signer_id: own.signer_id ?? null, signature: own.signature ?? null };
 }
 function current(channel: Channel | undefined, id: string, version: number, keys: ReturnType<typeof epoch>, user: TestUser) {
   expect(channel).toMatchObject({ id, key_version: version, my_wrapped_key: row(id, version, keys, user).wrapped_key });
@@ -51,7 +53,8 @@ it('Y13/K13: channel returns only own old epochs, current key, and nothing after
   expect(history(await bootstrap(owner), id)).toEqual([]);
 
   const key2 = randomBytes(32);
-  const v2 = epoch([owner, early, late], key2);
+  // new versions must be signed (K11); the late member's own box arrives via invite
+  const v2 = [...signedBy(owner, epoch([owner, early], key2)), ...epoch([late], key2)];
   expect((await owner.call('POST', `/channels/${id}/rotate`, { key_version: 2, wrapped_keys: v2.slice(0, 2) })).status).toBe(204);
   // Late member gets only their v2 sealed box, never another member's v1 row.
   expect(await inviteJoin(owner, late, community.id, [{ channel_id: id, wrapped_key: v2[2]!.wrapped_key }])).toBe(204);
@@ -59,7 +62,7 @@ it('Y13/K13: channel returns only own old epochs, current key, and nothing after
   expect(history(lateAtJoin, id)).toEqual([]);
   current(lateAtJoin.communities.find((c) => c.id === community.id)?.channels.find((c) => c.id === id), id, 2, v2, late);
 
-  const v3 = epoch([owner, early, late]);
+  const v3 = signedBy(owner, epoch([owner, early, late]));
   expect((await owner.call('POST', `/channels/${id}/rotate`, { key_version: 3, wrapped_keys: v3 })).status).toBe(204);
   for (const user of [owner, early, late]) {
     const boot = await bootstrap(user);
@@ -85,12 +88,12 @@ it('Y13/K13: two GDM member-add rotations without PQ preserve only caller histor
   expect(created.status).toBe(201);
   const { channel: { id } } = await created.json() as { channel: { id: string } };
   expect(history(await bootstrap(owner), id)).toEqual([]);
-  const v2 = epoch([owner, early, late]);
+  const v2 = signedBy(owner, epoch([owner, early, late]));
   expect((await owner.call('POST', `/gdms/${id}/members`, { user_id: late.userId, key_version: 2, wrapped_keys: v2 })).status).toBe(204);
   const lateAtJoin = await bootstrap(late);
   expect(history(lateAtJoin, id)).toEqual([]);
   current(lateAtJoin.gdms.find((c) => c.id === id), id, 2, v2, late);
-  const v3 = epoch([owner, early, late, last]);
+  const v3 = signedBy(owner, epoch([owner, early, late, last]));
   expect((await owner.call('POST', `/gdms/${id}/members`, { user_id: last.userId, key_version: 3, wrapped_keys: v3 })).status).toBe(204);
   for (const user of [owner, early, late, last]) {
     const boot = await bootstrap(user);

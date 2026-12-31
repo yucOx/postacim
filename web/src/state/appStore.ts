@@ -8,7 +8,7 @@ import { b64, randomBytes } from '../crypto/bytes';
 import { deriveKeys, newKdfSaltHex } from '../crypto/argon2';
 import { generateIdentity, unwrapMyKey, wrapKeyFor, type VerifiedPublicKey } from '../crypto/identity';
 import { sealJoinKey } from '../crypto/joinpw';
-import { buildInviteLink } from '../crypto/invite';
+import { buildInviteLink, openInviteRecipient } from '../crypto/invite';
 import { onServerEvent } from '../ws/socket';
 import { getSignKeys, refreshSignKeys } from '../lib/signkeys';
 import { bandFromIngest, ingestDhUpdate } from '../lib/dhupdate';
@@ -30,8 +30,9 @@ import { encapsulateForDevices, generatePqKeyPair, pqPublicKeyB64, type PqKeyPai
 import { verifyBootstrapPublicKeysDetailed } from '../crypto/keyTransparency';
 import { fetchFullLog } from '../lib/keytransparency';
 import { observeVerifiedIdentityKeys } from '../lib/keyChange';
-import { isVerified, pinLegacyEnvelope } from '../lib/keypins';
-import { signWrappedKey, verifyWrappedKey, type WrappedKeyEnvelope } from '../lib/keyenvelopes';
+import { isVerified } from '../lib/keypins';
+import { signWrappedKey } from '../lib/keyenvelopes';
+import { openGate, type EnvelopeGate, type GateEnvelope } from '../lib/envelopeGate';
 import { createPqWindowGate, registerPqForceRekeyHandler, shouldRekeyWindow, type PqCompromiseSignal } from '../lib/pqWindowRekey';
 
 export interface Channel {
@@ -138,6 +139,8 @@ interface AppState {
   /** ek saklama süresi (gün; bootstrap'tan) — 0 = süresiz; kart yaş göstergesi */
   attachmentRetentionDays: number;
   dmChannelKeys: KeyEpochs;
+  /** sunucudaki güncel anahtarı kabul edilmeyen sohbetler: okunur, yazılmaz */
+  untrustedKeys: Record<string, true>;
   activeDmId: string | null;
   activeCommunityId: string | null;
   activeChannelId: string | null;
@@ -153,6 +156,8 @@ interface AppState {
   selectCommunity: (id: string) => void;
   selectChannel: (id: string) => void;
   currentKey: (channelId: string) => Uint8Array | null;
+  /** DM/grupta yeni içeriği şifreleyen anahtar; denetimden geçmediyse null */
+  currentDmKey: (id: string) => { version: number; key: Uint8Array } | null;
   ensureChannelKey: (channelId: string) => Promise<Uint8Array>;
   rekeyAffected: (communityId: string, channelIds: string[]) => Promise<void>;
   rewrapDmKeyFor: (dmId: string, peerId: string, peerNewPublicKeyB64: string) => Promise<void>;
@@ -201,13 +206,10 @@ const signedEnvelope = (channelId: string, version: number, recipient: string, w
   return signWrappedKey(channelId, version, recipient, wrappedKey, auth.user.id, auth.signPrivateKey);
 };
 
-const acceptedEnvelopeKeys = new Map<string, string>();
-const knownEnvelopeSigners = new Set<string>();
-const previouslyKnownMembers = new Set<string>();
 const announcedRenewals = new Set<string>();
 const gdmRotationInFlight = new Set<string>();
-const announceRenewal = (scope: 'channel' | 'gdm', id: string, nick: string): void => {
-  const key = `${scope}:${id}`;
+const announceRenewal = (scope: 'channel' | 'gdm', id: string, version: number, nick: string): void => {
+  const key = `${scope}:${id}:${version}`;
   if (announcedRenewals.has(key)) return;
   announcedRenewals.add(key);
   const text = t('chat.keyRenewed', { nick });
@@ -215,13 +217,6 @@ const announceRenewal = (scope: 'channel' | 'gdm', id: string, nick: string): vo
     const store = scope === 'channel' ? (mod as typeof import('./chatStore')).useChatStore : (mod as typeof import('./dmChatStore')).useDmChatStore;
     (store as { getState: () => { addSystemLine: (id: string, text: string) => void } }).getState().addSystemLine(id, text);
   });
-};
-const acceptEnvelopeBytes = (channelId: string, version: number, wrapped: string): boolean => {
-  const id = `${channelId}:${version}`;
-  const prior = acceptedEnvelopeKeys.get(id);
-  if (prior !== undefined) return prior === wrapped;
-  acceptedEnvelopeKeys.set(id, wrapped);
-  return true;
 };
 
 const setKeyEpoch = (keys: KeyEpochs, channelId: string, version: number, key: Uint8Array): KeyEpochs => ({
@@ -266,21 +261,79 @@ const tryUnwrap = (wrapped: string, pub: Uint8Array, priv: Uint8Array): Uint8Arr
   }
 };
 
-const envelopeValue = (value: unknown, signerId?: string | null, signature?: string | null): { wrapped_key: string; signer_id?: string | null; signature?: string | null } | null => {
-  if (typeof value === 'string') return { wrapped_key: value, signer_id: signerId, signature };
-  if (value && typeof value === 'object' && typeof (value as { wrapped_key?: unknown }).wrapped_key === 'string') return value as { wrapped_key: string; signer_id?: string | null; signature?: string | null };
-  return null;
-};
-
-const verifiedSignerKeys = (signerId: string | null | undefined): Uint8Array[] | null => {
+const signerKeysOf = (signerId: string | null | undefined): Uint8Array[] | null => {
   if (!signerId) return null;
   const auth = useAuthStore.getState();
-  if (signerId === auth.user?.id && auth.signPublicKey) return [auth.signPublicKey];
-  return getSignKeys(signerId);
+  const published = getSignKeys(signerId);
+  // kendi imzamız: eldeki anahtar + (yenilenmişse) defterdeki eskileri
+  if (signerId === auth.user?.id && auth.signPublicKey) return [auth.signPublicKey, ...(published ?? [])];
+  return published;
 };
 
+/** bootstrap satırındaki sarılı anahtar + imza alanları */
+type EnvelopeRow = { my_wrapped_key?: string | null; signer_id?: string | null; signature?: string | null };
+const envelopeOf = (row: EnvelopeRow): GateEnvelope | null =>
+  row.my_wrapped_key ? { wrapped_key: row.my_wrapped_key, signer_id: row.signer_id, signature: row.signature } : null;
+
+/** Tek kabul noktası: imza + sürüm denetiminden geçen anahtarı açar (envelopeGate). */
+function openEnvelope(gate: EnvelopeGate, o: {
+  channelId: string;
+  version: number;
+  envelope: GateEnvelope | null;
+  members: { id: string; nick: string }[];
+  dmPeerId?: string;
+  known: Record<number, Uint8Array> | undefined;
+  history?: boolean;
+  scope?: 'channel' | 'gdm';
+  /** sunucunun "güncel" dediği sürüm kabul edilmediğinde çağrılır */
+  onReject?: () => void;
+}): Uint8Array | null {
+  const { user, publicKey, privateKey } = useAuthStore.getState();
+  const reject = (): void => {
+    useSecurityStore.getState().flagKeylogWarning('güvenilmez sohbet anahtarı reddedildi');
+    o.onReject?.();
+  };
+  const latest = gate.latest(o.channelId, o.known);
+  // Geri sarma: eski sürümün anahtarı elimizde olabilir (geçmişi okumak için),
+  // ama yeni mesaj onunla şifrelenmez — atılan üye o anahtarı biliyor.
+  if (!o.history && latest !== null && o.version < latest) reject();
+  const held = o.known?.[o.version];
+  if (held) {
+    // Bu oturumda açılmış dönem sunucudan geleni ezmez. Sohbeti kuran ya da
+    // anahtarı yenileyen kişi zarfı hiç açmaz; onun kaydı burada tutulur.
+    gate.remember(o.channelId, o.version, held);
+    return held;
+  }
+  if (!o.envelope || !user || !publicKey || !privateKey) return null;
+  const key = tryUnwrap(o.envelope.wrapped_key, publicKey, privateKey);
+  if (!key) return null;
+  const verdict = gate.judge({
+    channelId: o.channelId,
+    version: o.version,
+    envelope: o.envelope,
+    key,
+    held: o.known,
+    memberIds: o.members.map((m) => m.id),
+    dmPeerId: o.dmPeerId,
+    signerKeys: signerKeysOf(o.envelope.signer_id),
+    history: o.history,
+  });
+  if (!verdict.ok) {
+    reject();
+    return null;
+  }
+  gate.remember(o.channelId, o.version, key);
+  if (verdict.advanced && o.scope && o.envelope.signer_id !== user.id) {
+    const signer = o.members.find((m) => m.id === o.envelope!.signer_id);
+    announceRenewal(o.scope, o.channelId, o.version, signer?.nick ?? '?');
+    if (verdict.unknownSigner) useSecurityStore.getState().flagKeylogWarning('yeni imzalayan doğrulanamadı');
+  }
+  return key;
+}
 
 function unwrapBootstrap(
+  gate: EnvelopeGate,
+  untrusted: Record<string, true>,
   communities: BootstrapCommunity[],
   existingKeys: KeyEpochs,
 ): { communities: Community[]; keys: KeyEpochs } {
@@ -291,27 +344,16 @@ function unwrapBootstrap(
   const out: Community[] = communities.map((c) => ({
     ...c,
     channels: c.channels.map((ch) => {
-      const env = envelopeValue(ch.my_wrapped_key, (ch as typeof ch & { signer_id?: string | null }).signer_id, (ch as typeof ch & { signature?: string | null }).signature);
-      const previous = highestKeyEpoch(keys[ch.id]);
-      const signerKeys = verifiedSignerKeys(env?.signer_id);
-      const verdict = env && (env.signer_id || env.signature)
-        ? verifyWrappedKey({ ...env, channel_id: ch.id, key_version: ch.key_version, recipient_user_id: useAuthStore.getState().user?.id }, { selfUserId: useAuthStore.getState().user?.id, memberIds: c.members.map((m) => m.id), verifiedSignKeys: signerKeys })
-        : 'legacy';
-      const accountId = useAuthStore.getState().user?.id ?? 'anonymous';
-      const legacyPin = env && verdict === 'legacy' ? pinLegacyEnvelope(accountId, ch.id, ch.key_version, env.wrapped_key) : 'same';
-      const sameOrNew = !previous || ch.key_version >= previous.version;
-      const allowed = sameOrNew && acceptEnvelopeBytes(ch.id, ch.key_version, env?.wrapped_key ?? '') && (verdict === 'valid' || (verdict === 'legacy' && (c.members.length === 0 || !previous || ch.key_version <= previous.version) && legacyPin !== 'changed'));
-      const k = allowed && env ? tryUnwrap(env.wrapped_key, publicKey, privateKey) : null;
-      if (k && (!previous || ch.key_version >= previous.version)) {
-        keys[ch.id] = { ...(keys[ch.id] ?? {}), [ch.key_version]: k };
-        if (previous && ch.key_version > previous.version && env?.signer_id) {
-          const signer = c.members.find((m) => m.id === env.signer_id);
-          if (signer) announceRenewal('channel', ch.id, signer.nick);
-          if (!previouslyKnownMembers.has(env.signer_id)) useSecurityStore.getState().flagKeylogWarning('yeni imzalayan doğrulanamadı');
-          knownEnvelopeSigners.add(env.signer_id);
-        }
-      }
-      else if (verdict === 'invalid' || (env && previous && ch.key_version > previous.version && verdict === 'legacy')) useSecurityStore.getState().flagKeylogWarning('güvenilmez sohbet anahtarı reddedildi');
+      const k = openEnvelope(gate, {
+        channelId: ch.id,
+        version: ch.key_version,
+        envelope: envelopeOf(ch as EnvelopeRow),
+        members: c.members,
+        known: keys[ch.id],
+        scope: 'channel',
+        onReject: () => { untrusted[ch.id] = true; },
+      });
+      if (k) keys[ch.id] = { ...(keys[ch.id] ?? {}), [ch.key_version]: k };
       return { ...ch, my_wrapped_key: undefined };
     }),
   }));
@@ -434,6 +476,7 @@ export const useAppStore = create<AppState>((set, get) => {
   torOnly: false,
   attachmentRetentionDays: 0,
   dmChannelKeys: {},
+  untrustedKeys: {},
   activeDmId: null,
   activeCommunityId: null,
   activeChannelId: null,
@@ -515,66 +558,66 @@ export const useAppStore = create<AppState>((set, get) => {
     // imza anahtarı haritası defterden beslenir — yeni üye/kayıt sonrası tazele
     await refreshSignKeys();
     if (data.devices) useDeviceStore.setState({ devices: data.devices });
-    const prior = get();
-    for (const c of prior.communities) for (const m of c.members) previouslyKnownMembers.add(m.id);
-    for (const g of prior.gdms) for (const m of g.members) previouslyKnownMembers.add(m.id);
-    for (const d of prior.dms) previouslyKnownMembers.add(d.peer.id);
-    const { communities, keys } = unwrapBootstrap(data.communities, get().channelKeys);
+    // buradan gate.commit()'e kadar await yok: kayıt tek seferde okunup yazılır
+    const gate = openGate(useAuthStore.getState().user?.id ?? 'anonymous');
+    const untrustedKeys: Record<string, true> = {};
+    const { communities, keys } = unwrapBootstrap(gate, untrustedKeys, data.communities, get().channelKeys);
     // DM/GDM keys: unwrap into a separate epoch map (ids never collide: dm_/gdm_ prefixes)
     const { publicKey, privateKey } = useAuthStore.getState();
     if (!publicKey || !privateKey) throw new Error(serverMsg('kimlik yok'));
     const dmKeys: KeyEpochs = { ...get().dmChannelKeys };
     const recoveredDmIds: string[] = [];
     const dms: DmInfo[] = (data.dms ?? []).map((d) => {
-      const env = envelopeValue(d.my_wrapped_key, (d as typeof d & { signer_id?: string | null }).signer_id, (d as typeof d & { signature?: string | null }).signature);
-      const signerKeys = verifiedSignerKeys(env?.signer_id);
-      const verdict = env && (env.signer_id || env.signature) ? verifyWrappedKey({ ...env, channel_id: d.id, key_version: d.key_version, recipient_user_id: useAuthStore.getState().user?.id }, { selfUserId: useAuthStore.getState().user?.id, memberIds: [useAuthStore.getState().user?.id ?? '', d.peer.id], dmPeerId: d.peer.id, verifiedSignKeys: signerKeys }) : 'legacy';
-      const previous = highestKeyEpoch(dmKeys[d.id]);
-      const legacyPin = env && verdict === 'legacy' ? pinLegacyEnvelope(useAuthStore.getState().user?.id ?? 'anonymous', d.id, d.key_version, env.wrapped_key) : 'same';
-      const allowed = env && acceptEnvelopeBytes(d.id, d.key_version, env.wrapped_key) && (verdict === 'valid' || (verdict === 'legacy' && (!previous || d.key_version <= previous.version) && legacyPin !== 'changed')) && (!previous || d.key_version >= previous.version);
-      const k = allowed ? tryUnwrap(env.wrapped_key, publicKey, privateKey) : null;
+      const fresh = !dmKeys[d.id]?.[d.key_version];
+      const k = openEnvelope(gate, {
+        channelId: d.id,
+        version: d.key_version,
+        envelope: envelopeOf(d as EnvelopeRow),
+        members: [],
+        dmPeerId: d.peer.id,
+        known: dmKeys[d.id],
+        onReject: () => { untrustedKeys[d.id] = true; },
+      });
       if (k) {
-        if (!dmKeys[d.id]?.[d.key_version]) recoveredDmIds.push(d.id);
+        if (fresh) recoveredDmIds.push(d.id);
         dmKeys[d.id] = { ...(dmKeys[d.id] ?? {}), [d.key_version]: k };
-      } else if (env && (verdict === 'invalid' || (previous && d.key_version > previous.version && verdict === 'legacy'))) useSecurityStore.getState().flagKeylogWarning('güvenilmez sohbet anahtarı reddedildi');
+      }
       return { ...d, my_wrapped_key: null };
     });
-    // older epochs of the caller; keys already in memory win
-
     const pubKeys = { ...data.public_keys };
     const gdms: GdmInfo[] = (data.gdms ?? []).map((g) => {
-      const env = envelopeValue(g.my_wrapped_key, (g as typeof g & { signer_id?: string | null }).signer_id, (g as typeof g & { signature?: string | null }).signature);
-      const signerKeys = verifiedSignerKeys(env?.signer_id);
-      const verdict = env && (env.signer_id || env.signature) ? verifyWrappedKey({ ...env, channel_id: g.id, key_version: g.key_version, recipient_user_id: useAuthStore.getState().user?.id }, { selfUserId: useAuthStore.getState().user?.id, memberIds: g.members.map((m) => m.id), verifiedSignKeys: signerKeys }) : 'legacy';
-      const previous = highestKeyEpoch(dmKeys[g.id]);
-      const legacyPin = env && verdict === 'legacy' ? pinLegacyEnvelope(useAuthStore.getState().user?.id ?? 'anonymous', g.id, g.key_version, env.wrapped_key) : 'same';
-      const allowed = env && acceptEnvelopeBytes(g.id, g.key_version, env.wrapped_key) && (verdict === 'valid' || (verdict === 'legacy' && (g.members.length === 0 || !previous || g.key_version <= previous.version) && legacyPin !== 'changed')) && (!previous || g.key_version >= previous.version);
-      const k = allowed ? tryUnwrap(env.wrapped_key, publicKey, privateKey) : null;
-      if (k) {
-        dmKeys[g.id] = { ...(dmKeys[g.id] ?? {}), [g.key_version]: k };
-        if (previous && g.key_version > previous.version && env?.signer_id) {
-          const signer = g.members.find((m) => m.id === env.signer_id);
-          if (signer) announceRenewal('gdm', g.id, signer.nick);
-          if (!previouslyKnownMembers.has(env.signer_id)) useSecurityStore.getState().flagKeylogWarning('yeni imzalayan doğrulanamadı');
-          knownEnvelopeSigners.add(env.signer_id);
-        }
-      } else if (env && (verdict === 'invalid' || (previous && g.key_version > previous.version && verdict === 'legacy'))) useSecurityStore.getState().flagKeylogWarning('güvenilmez sohbet anahtarı reddedildi');
+      const k = openEnvelope(gate, {
+        channelId: g.id,
+        version: g.key_version,
+        envelope: envelopeOf(g as EnvelopeRow),
+        members: g.members,
+        known: dmKeys[g.id],
+        scope: 'gdm',
+        onReject: () => { untrustedKeys[g.id] = true; },
+      });
+      if (k) dmKeys[g.id] = { ...(dmKeys[g.id] ?? {}), [g.key_version]: k };
       for (const m of g.members) pubKeys[m.id] ??= m.public_key;
       return { ...g, my_wrapped_key: null };
     });
+    // older epochs of the caller; keys already in memory win
     for (const h of data.my_key_history ?? []) {
-      const env = envelopeValue(h.wrapped_key, h.signer_id, h.signature);
-      const gdm = gdms.find((item) => item.id === h.channel_id);
-      const community = communities.find((item) => item.channels.some((ch) => ch.id === h.channel_id));
-      const members = gdm ? gdm.members.map((m) => m.id) : community?.members.map((m) => m.id) ?? [];
-      const verdict = env && (env.signer_id || env.signature)
-        ? verifyWrappedKey({ ...env, channel_id: h.channel_id, key_version: h.key_version, recipient_user_id: useAuthStore.getState().user?.id }, { selfUserId: useAuthStore.getState().user?.id, memberIds: members, dmPeerId: h.channel_id.startsWith('dm_') ? get().dms.find((d) => d.id === h.channel_id)?.peer.id : undefined, verifiedSignKeys: verifiedSignerKeys(env.signer_id) })
-        : 'legacy';
-      const k = env && verdict !== 'invalid' ? tryUnwrap(env.wrapped_key, publicKey, privateKey) : null;
       const map = h.channel_id.startsWith('gdm_') || h.channel_id.startsWith('dm_') ? dmKeys : keys;
-      if (k && acceptEnvelopeBytes(h.channel_id, h.key_version, env!.wrapped_key)) map[h.channel_id] = { [h.key_version]: k, ...(map[h.channel_id] ?? {}) };
-      else if (verdict === 'invalid') useSecurityStore.getState().flagKeylogWarning('güvenilmez sohbet anahtarı reddedildi');
+      const k = openEnvelope(gate, {
+        channelId: h.channel_id,
+        version: h.key_version,
+        envelope: h,
+        members: [],
+        known: map[h.channel_id],
+        history: true,
+      });
+      if (k) map[h.channel_id] = { ...(map[h.channel_id] ?? {}), [h.key_version]: k };
     }
+    gate.rememberPeople([
+      ...communities.flatMap((c) => c.members.map((m) => m.id)),
+      ...gdms.flatMap((g) => g.members.map((m) => m.id)),
+      ...dms.map((d) => d.peer.id),
+    ]);
+    gate.commit();
     for (const friend of data.friends.friends) pubKeys[friend.id] ??= friend.public_key;
     for (const community of communities) for (const member of community.members) {
       const candidate = (member as Member & { public_key?: string }).public_key;
@@ -647,6 +690,7 @@ export const useAppStore = create<AppState>((set, get) => {
       gdms,
       dmChannelKeys: dmKeys,
       channelKeys: keys,
+      untrustedKeys,
       presenceHidden: !!data.presence_hidden,
       torOnly: data.tor_only === true,
       attachmentRetentionDays: data.attachment_retention_days ?? 0,
@@ -655,8 +699,7 @@ export const useAppStore = create<AppState>((set, get) => {
     // First remaining member to bootstrap owns pending post-leave rotation.
     for (const gdm of gdms) {
       if (!gdm.rotation_pending || gdmRotationInFlight.has(gdm.id)) continue;
-      const oldKey = dmKeys[gdm.id]?.[gdm.key_version];
-      if (!oldKey) continue;
+      if (!get().currentDmKey(gdm.id)) continue;
       gdmRotationInFlight.add(gdm.id);
       void (async () => {
         try {
@@ -736,7 +779,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
   currentKey: (channelId) => {
     const epochs = get().channelKeys[channelId];
-    if (!epochs) return null;
+    if (!epochs || get().untrustedKeys[channelId]) return null;
     let version = -1;
     for (const ch of get().communities) {
       const found = ch.channels.find((c) => c.id === channelId);
@@ -745,16 +788,21 @@ export const useAppStore = create<AppState>((set, get) => {
     return epochs[version] ?? null;
   },
 
+  currentDmKey: (id) => {
+    const { dms, gdms, dmChannelKeys, untrustedKeys } = get();
+    const version = (dms.find((d) => d.id === id) ?? gdms.find((g) => g.id === id))?.key_version;
+    const key = version === undefined || untrustedKeys[id] ? undefined : dmChannelKeys[id]?.[version];
+    return key ? { version: version!, key } : null;
+  },
+
   ensureChannelKey: async (channelId) => {
     const existing = get().currentKey(channelId);
     if (existing) return existing;
-    const res = await api<{ key_version: number; wrapped_key: string }>(
-      `/channels/${channelId}/my-key`,
-    );
-    const { publicKey, privateKey } = useAuthStore.getState();
-    if (!publicKey || !privateKey) throw new Error(serverMsg('kimlik yok'));
-    const key = unwrapMyKey(res.wrapped_key, publicKey, privateKey);
-    set({ channelKeys: setKeyEpoch(get().channelKeys, channelId, res.key_version, key) });
+    // Tek yol bootstrap: imza ve sürüm denetimi orada. Ayrı uçtan ham anahtar
+    // almak reddedilmiş bir anahtarı geri kabul ettirirdi (K11).
+    await get().loadBootstrap();
+    const key = get().currentKey(channelId);
+    if (!key) throw new Error(serverMsg('sohbet anahtarı doğrulanamadı'));
     return key;
   },
 
@@ -763,23 +811,42 @@ export const useAppStore = create<AppState>((set, get) => {
   rekeyAffected: async (communityId, channelIds) => {
     await get().loadBootstrap();
     await get().ensurePqKey();
-    const { publicKeys, communities, pqPublicKeys } = get();
-    const com = communities.find((c) => c.id === communityId);
-    if (!com) return;
     for (const channelId of channelIds) {
-      const newKey = randomBytes(32);
-      const wrappedKeys = com.members.map((m) => {
-        const pk = publicKeys[m.id];
-        if (!pk) throw new Error(`${m.nick} için açık anahtar yok`);
-        return signedEnvelope(channelId, (com.channels.find((c) => c.id === channelId)?.key_version ?? 0) + 1, m.id, wrapKeyFor(newKey, pk));
-      });
-      const pqKeys = Object.fromEntries(
-        com.members.flatMap((m) => (pqPublicKeys[m.id] ?? []).map((d) => [d.device_id, d.pq_public_key] as const)),
-      );
-      await api(`/channels/${channelId}/rotate`, {
-        method: 'POST',
-        body: { wrapped_keys: wrappedKeys, ...(Object.keys(pqKeys).length ? { pq_ciphertexts: encapsulateForDevices(pqKeys) } : {}) },
-      });
+      // İmza sürüm numarasını kapsar; sunucu sürümü kendisi seçerse aynı anda
+      // yenileyen iki yetkilinin (ya da iki sekmenin) imzası tutmaz ve kanal
+      // herkese kapanır. Sürüm istekte gider, geride kalan 409 alır.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { publicKeys, communities, pqPublicKeys } = get();
+        const com = communities.find((c) => c.id === communityId);
+        const channel = com?.channels.find((c) => c.id === channelId);
+        if (!com || !channel) break;
+        // Sunucu yedekten dönmüşse cihazların bildiği sürümün de önüne geç;
+        // yoksa yeni anahtar "aynı sürüm, farklı anahtar" diye reddedilir.
+        const known = openGate(useAuthStore.getState().user?.id ?? 'anonymous').latest(channelId, get().channelKeys[channelId]) ?? 0;
+        const nextVersion = Math.max(channel.key_version, known) + 1;
+        const newKey = randomBytes(32);
+        const wrappedKeys = com.members.map((m) => {
+          const pk = publicKeys[m.id];
+          if (!pk) throw new Error(`${m.nick} için açık anahtar yok`);
+          return signedEnvelope(channelId, nextVersion, m.id, wrapKeyFor(newKey, pk));
+        });
+        const pqKeys = Object.fromEntries(
+          com.members.flatMap((m) => (pqPublicKeys[m.id] ?? []).map((d) => [d.device_id, d.pq_public_key] as const)),
+        );
+        try {
+          await api(`/channels/${channelId}/rotate`, {
+            method: 'POST',
+            body: { key_version: nextVersion, wrapped_keys: wrappedKeys, ...(Object.keys(pqKeys).length ? { pq_ciphertexts: encapsulateForDevices(pqKeys) } : {}) },
+          });
+          break;
+        } catch (err) {
+          if (!(err instanceof ApiError) || err.status !== 409) throw err;
+          await get().loadBootstrap();
+          const fresh = get().communities.find((c) => c.id === communityId)?.channels.find((c) => c.id === channelId);
+          // başkası bizden sonraki üyelik durumuyla yeniledi: kilit kalktıysa iş bitti
+          if (!fresh || !(fresh as { needs_rekey?: boolean }).needs_rekey) break;
+        }
+      }
       // own epoch map updates via the channel:rotated → loadBootstrap handler
     }
   },
@@ -791,7 +858,8 @@ export const useAppStore = create<AppState>((set, get) => {
       { name: 'genel', type: 'text' },
       { name: 'Genel Ses', type: 'voice' },
     ];
-    const generated = defaults.map((d) => ({ ...d, key: randomBytes(32) }));
+    // imza kanal kimliğini kapsar, bu yüzden kimliği istemci üretir
+    const generated = defaults.map((d) => ({ ...d, id: crypto.randomUUID(), key: randomBytes(32) }));
     const res = await api<{
       community: { id: string };
       channels: { id: string; key_version: number }[];
@@ -800,9 +868,10 @@ export const useAppStore = create<AppState>((set, get) => {
       body: {
         name,
         channels: generated.map((c) => ({
+          id: c.id,
           name: c.name,
           type: c.type,
-          ...signedEnvelope('pending', 1, useAuthStore.getState().user!.id, wrapKeyFor(c.key, b64(publicKey))),
+          ...signedEnvelope(c.id, 1, useAuthStore.getState().user!.id, wrapKeyFor(c.key, b64(publicKey))),
         })),
       },
     });
@@ -836,14 +905,15 @@ export const useAppStore = create<AppState>((set, get) => {
     const com = get().communities.find((c) => c.id === communityId);
     if (!com) throw new Error(serverMsg('topluluk bulunamadı'));
     const key = randomBytes(32);
+    const newId = crypto.randomUUID();
     const wrappedKeys = com.members.map((m) => {
       const pk = publicKeys[m.id];
       if (!pk) throw new Error(`${m.nick} için anahtar yok — sayfayı yenile`);
-      return signedEnvelope('pending', 1, m.id, wrapKeyFor(key, pk));
+      return signedEnvelope(newId, 1, m.id, wrapKeyFor(key, pk));
     });
     const res = await api<{ channel: { id: string; key_version: number } }>(
       `/communities/${communityId}/channels`,
-      { method: 'POST', body: { name, type, wrapped_keys: wrappedKeys } },
+      { method: 'POST', body: { channel_id: newId, name, type, wrapped_keys: wrappedKeys } },
     );
     set({ channelKeys: setKeyEpoch(get().channelKeys, res.channel.id, res.channel.key_version, key) });
     await get().loadBootstrap();
@@ -945,7 +1015,7 @@ export const useAppStore = create<AppState>((set, get) => {
     for (const ch of com.channels) {
       const key = await get().ensureChannelKey(ch.id);
       const sealTo = eph ? b64(eph.publicKey) : target!.public_key;
-      wrappedKeys.push({ channel_id: ch.id, key_version: ch.key_version, ...signedEnvelope(ch.id, ch.key_version, useAuthStore.getState().user?.id ?? 'invite', wrapKeyFor(key, sealTo)) });
+      wrappedKeys.push({ channel_id: ch.id, key_version: ch.key_version, ...signedEnvelope(ch.id, ch.key_version, eph ? openInviteRecipient(eph.publicKey) : target!.id, wrapKeyFor(key, sealTo)) });
     }
     const res = await api<{ invite: { id: string; code: string } }>(
       `/communities/${communityId}/invites`,
@@ -959,7 +1029,7 @@ export const useAppStore = create<AppState>((set, get) => {
         },
       },
     );
-    const link = buildInviteLink(res.invite.code, eph ? eph.privateKey : undefined);
+    const link = buildInviteLink(res.invite.code, eph ? eph.privateKey : undefined, useAuthStore.getState().signPublicKey ?? undefined);
     // only the client can rebuild open-invite links; keep them per-browser
     const stored = JSON.parse(localStorage.getItem('pgv_invite_links') ?? '{}') as Record<string, string>;
     stored[res.invite.id] = link;
@@ -1057,13 +1127,15 @@ export const useAppStore = create<AppState>((set, get) => {
     const verifiedFriendKey = await get().verifiedKeyFor(friend.id, friend.public_key);
     if (!verifiedFriendKey) throw new Error('arkadaş anahtarı doğrulanamadı');
     const key = randomBytes(32);
+    const newId = `dm_${crypto.randomUUID()}`;
     const res = await api<{ channel: { id: string; existing: boolean } }>('/dms', {
       method: 'POST',
       body: {
+        channel_id: newId,
         user_id: userId,
         wrapped_keys: [
-          signedEnvelope('pending', 1, userId, wrapKeyFor(key, verifiedFriendKey)),
-          signedEnvelope('pending', 1, useAuthStore.getState().user!.id, wrapKeyFor(key, b64(publicKey))),
+          signedEnvelope(newId, 1, userId, wrapKeyFor(key, verifiedFriendKey)),
+          signedEnvelope(newId, 1, useAuthStore.getState().user!.id, wrapKeyFor(key, b64(publicKey))),
         ],
       },
     });
@@ -1083,11 +1155,12 @@ export const useAppStore = create<AppState>((set, get) => {
     const key = randomBytes(32);
     const verifiedFriends = await Promise.all(friends.map(async (f) => ({ f, key: await get().verifiedKeyFor(f.id, f.public_key) })));
     if (verifiedFriends.some((x) => !x.key)) throw new Error('arkadaş anahtarı doğrulanamadı');
-    const wrappedKeys = verifiedFriends.map(({ f, key: verifiedKey }) => signedEnvelope('pending', 1, f.id, wrapKeyFor(key, verifiedKey!)));
-    wrappedKeys.push(signedEnvelope('pending', 1, me, wrapKeyFor(key, b64(publicKey))));
+    const newId = `gdm_${crypto.randomUUID()}`;
+    const wrappedKeys = verifiedFriends.map(({ f, key: verifiedKey }) => signedEnvelope(newId, 1, f.id, wrapKeyFor(key, verifiedKey!)));
+    wrappedKeys.push(signedEnvelope(newId, 1, me, wrapKeyFor(key, b64(publicKey))));
     const res = await api<{ channel: { id: string } }>('/gdms', {
       method: 'POST',
-      body: { name, member_ids: memberIds, wrapped_keys: wrappedKeys },
+      body: { channel_id: newId, name, member_ids: memberIds, wrapped_keys: wrappedKeys },
     });
     set({ dmChannelKeys: setKeyEpoch(get().dmChannelKeys, res.channel.id, 1, key) });
     await get().loadBootstrap();
@@ -1099,8 +1172,7 @@ export const useAppStore = create<AppState>((set, get) => {
     const gdm = get().gdms.find((g) => g.id === gdmId);
     const friend = get().friends.find((f) => f.id === userId);
     if (!gdm || !friend) throw new Error(serverMsg('grup/arkadaş bulunamadı'));
-    const oldKey = get().dmChannelKeys[gdmId]?.[gdm.key_version];
-    if (!oldKey) throw new Error(serverMsg('grup anahtarı yok'));
+    if (!get().currentDmKey(gdmId)) throw new Error(serverMsg('grup anahtarı yok'));
     const newKey = randomBytes(32);
     const nextVersion = gdm.key_version + 1;
     const all = [...gdm.members.map((m) => ({ id: m.id, pub: m.public_key })), { id: friend.id, pub: friend.public_key }];

@@ -38,7 +38,9 @@ describe('encrypted backup archive', () => {
   it('rejects tampered ciphertext, nonce, header and metadata MAC', async () => {
     const archive = JSON.parse(await sealBackup(payload(), 'correct horse battery staple')) as Record<string, unknown>;
     for (const field of ['ciphertext', 'nonce', 'created_at', 'metadata_mac']) {
-      const copy = { ...archive, [field]: field === 'created_at' ? 1 : `${String(archive[field]).slice(0, -1)}A` };
+      // ilk harf kesin değişsin: sona sabit 'A' yazmak, harf zaten 'A' ise hiçbir şeyi bozmuyordu
+      const value = String(archive[field]);
+      const copy = { ...archive, [field]: field === 'created_at' ? 1 : `${value[0] === 'A' ? 'B' : 'A'}${value.slice(1)}` };
       await expect(openBackup(JSON.stringify(copy), 'correct horse battery staple')).rejects.toThrow();
     }
   });

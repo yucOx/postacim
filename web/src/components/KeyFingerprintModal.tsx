@@ -4,7 +4,7 @@ import { unb64 } from '../crypto/bytes';
 import { fingerprintPair, shortFingerprint } from '../crypto/fingerprint';
 import { sasEmojiPair } from '../lib/sas';
 import { getSignKeys } from '../lib/signkeys';
-import { ensurePinned, getPinnedKey, pinKey, type PinStatus } from '../lib/keypins';
+import { ensurePinned, pinKey, type PinStatus } from '../lib/keypins';
 import Modal from './Modal';
 import { toast } from './Toast';
 import { useT } from '../i18n/I18nProvider';
@@ -128,8 +128,10 @@ export default function KeyFingerprintModal({
         }
         // TOFU: first sighting is stored silently; a change keeps the old pin
         const pinStatus = ensurePinned(peerId, key);
-        const displayKey = getPinnedKey(peerId) ?? key;
-        const peerBytes = unb64(displayKey);
+        // Ekrandaki numara, düğmelerin onaylayacağı anahtarın numarasıdır. Anahtar
+        // değiştiyse YENİ anahtar gösterilir: eskisi gösterilseydi saldırıda
+        // numaralar tutar, kullanıcı saldırganın anahtarını onaylamış olurdu.
+        const peerBytes = unb64(key);
         // damga imza anahtarlarını da kapsar; karşı taraf birden çok yayınladıysa
         // (anahtar yenilemesi) en güncel olanı esas alınır
         const peerSign = getSignKeys(peerId)?.at(-1) ?? null;

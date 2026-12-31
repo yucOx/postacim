@@ -1,10 +1,12 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../api/client';
 import { deriveKeys } from '../crypto/argon2';
-import { randomBytes } from '../crypto/bytes';
-import { generateIdentity, unwrapMyKey } from '../crypto/identity';
+import { b64, randomBytes } from '../crypto/bytes';
+import { generateIdentity, generateSignIdentity, unwrapMyKey, wrapKeyFor } from '../crypto/identity';
+import { openInviteRecipient } from '../crypto/invite';
 import { sealJoinKey } from '../crypto/joinpw';
 import { sodiumReady } from '../crypto/sodium';
+import { signWrappedKey } from '../lib/keyenvelopes';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
 import { useJoinStore } from './joinStore';
@@ -58,15 +60,41 @@ it('K9: password redemption stores proof and completes with opened keys and empt
   expect(useJoinStore.getState().joinProof).toBeNull();
 });
 
-it('rejects invite envelope when inviter fingerprint does not match signed key', async () => {
+describe('invite envelopes', () => {
   const identity = generateIdentity();
-  useAuthStore.setState({ ...identity, user: { id: 'me', nick: 'Me', public_key: '', key_blob: '' } });
-  vi.mocked(api).mockResolvedValueOnce({
-    community: { id: 'community', name: 'Test' }, requires_password: false,
-    inviter_sign_key_fingerprint: 'dead beef',
-    wrapped_keys: [{ channel_id: 'channel', key_version: 1, wrapped_key: 'legacy', signer_id: 'inviter', signature: 'bad' }],
+  const inviter = generateSignIdentity();
+  const eph = generateIdentity();
+  const epochKey = randomBytes(32);
+  const sealed = wrapKeyFor(epochKey, b64(eph.publicKey));
+  const signed = { channel_id: 'channel', key_version: 1, ...signWrappedKey('channel', 1, openInviteRecipient(eph.publicKey), sealed, 'inviter', inviter.signPrivateKey) };
+  const peek = async (key: object, signPub: Uint8Array | null) => {
+    useJoinStore.getState().reset();
+    useAuthStore.setState({ ...identity, user: { id: 'me', nick: 'Me', public_key: '', key_blob: '' } });
+    vi.mocked(api).mockImplementation(async (url) => {
+      if (url === '/invites/code') return { community: { id: 'community', name: 'Test' }, requires_password: false, wrapped_keys: [key] };
+      throw new Error(`unexpected API route: ${url}`);
+    });
+    await useJoinStore.getState().start('code', eph.privateKey, signPub);
+    return useJoinStore.getState();
+  };
+
+  it('accepts keys signed by the inviter named in the link', async () => {
+    expect(await peek(signed, inviter.signPublicKey)).toMatchObject({ status: 'ready', error: null });
   });
-  await useJoinStore.getState().start('signed-invite', null);
-  expect(useJoinStore.getState().status).toBe('idle');
-  expect(useJoinStore.getState().error).toContain('davet imza anahtarı');
+
+  it('refuses a swapped key, a stripped signature or another signer', async () => {
+    const swapped = wrapKeyFor(randomBytes(32), b64(eph.publicKey));
+    const ghost = generateSignIdentity();
+    for (const key of [
+      { ...signed, wrapped_key: swapped },
+      { channel_id: 'channel', key_version: 1, wrapped_key: swapped },
+      { channel_id: 'channel', key_version: 1, ...signWrappedKey('channel', 1, openInviteRecipient(eph.publicKey), swapped, 'inviter', ghost.signPrivateKey) },
+    ]) {
+      expect(await peek(key, inviter.signPublicKey)).toMatchObject({ status: 'idle', error: expect.stringContaining('davet imza anahtarı') });
+    }
+  });
+
+  it('still opens links created before signatures existed', async () => {
+    expect(await peek({ channel_id: 'channel', key_version: 1, wrapped_key: sealed }, null)).toMatchObject({ status: 'ready', error: null });
+  });
 });

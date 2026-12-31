@@ -131,6 +131,11 @@ export async function makeUser(baseUrl: string, nickPrefix: string) {
 
 export type TestUser = Awaited<ReturnType<typeof makeUser>>;
 
+/** K11: sunucu imzayı doğrulamaz (istemci doğrular), biçimine ve kimin adına
+ *  olduğuna bakar. Gerçek imzalı akışlar client-flows.test.ts içinde. */
+export const signedBy = <T extends object>(signer: TestUser, rows: T[]) =>
+  rows.map((row) => ({ ...row, signer_id: signer.userId, signature: 'A'.repeat(86) + '==' }));
+
 export async function authMaterialFor(u: TestUser): Promise<string> {
   const { deriveKeys } = await import('../../web/src/crypto/argon2');
   const { b64 } = await import('../../web/src/crypto/bytes');

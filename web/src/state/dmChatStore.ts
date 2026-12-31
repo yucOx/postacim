@@ -48,13 +48,7 @@ const kindOf = (channelId: string): MsgScope => (channelId.startsWith('gdm_') ? 
 const baseOf = (channelId: string): string => (kindOf(channelId) === 'gdm' ? '/gdms' : '/dms');
 
 function keyFor(channelId: string): { version: number; key: Uint8Array } | null {
-  const app = useAppStore.getState();
-  const info =
-    app.dms.find((d) => d.id === channelId) ??
-    app.gdms.find((g) => g.id === channelId);
-  if (!info) return null;
-  const key = app.dmChannelKeys[channelId]?.[info.key_version];
-  return key ? { version: info.key_version, key } : null;
+  return useAppStore.getState().currentDmKey(channelId);
 }
 
 export interface DmDisplayMessage {

@@ -1,6 +1,6 @@
 // Moderation: roles, kick→freeze→rotate cycle, bans, resource caps.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
+import { startServer, makeUser, inviteJoin, signedBy, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
 let owner: TestUser, admin: TestUser, member: TestUser, mallory: TestUser;
@@ -112,11 +112,12 @@ describe('kick → freeze → rotate cycle', () => {
       'POST',
       `/channels/${textChannel}/rotate`,
       {
-        wrapped_keys: [
+        key_version: before + 1,
+        wrapped_keys: signedBy(admin, [
           { user_id: owner.userId, wrapped_key: 'A'.repeat(48) },
           { user_id: admin.userId, wrapped_key: 'B'.repeat(48) },
           { user_id: member.userId, wrapped_key: 'C'.repeat(48) },
-        ],
+        ]),
       },
     );
     expect(rot.status).toBe(204);

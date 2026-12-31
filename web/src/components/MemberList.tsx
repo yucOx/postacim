@@ -226,8 +226,8 @@ export default function MemberList() {
           verified={isVerified(fingerprint.id)}
           onVerified={() => setVerified(fingerprint.id, true)}
           onTrust={() => {
-            // bant dışı karşılaştırma sonrası güven → kalıcı doğrulama işareti
-            setVerified(fingerprint.id, true);
+            // karşılaştırmadan kabul: yeni anahtar kullanılır ama doğrulanmış sayılmaz
+            setVerified(fingerprint.id, false);
             setKeyFlagged((prev) => {
               if (!prev.has(fingerprint.id)) return prev;
               const next = new Set(prev);

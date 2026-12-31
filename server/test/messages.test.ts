@@ -1,7 +1,7 @@
 // Message surface: history pagination cursor, per-user (not per-IP) rate
 // bucket on send, and rotate roster validation.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
+import { startServer, makeUser, inviteJoin, signedBy, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
 let owner: TestUser;
@@ -151,26 +151,29 @@ describe('rotate roster validation', () => {
     const stranger = await makeUser(srv.baseUrl, 'ms');
     // missing member (member not covered)
     const miss = await owner.call('POST', `/channels/${chId}/rotate`, {
-      wrapped_keys: [{ user_id: owner.userId, wrapped_key: 'R'.repeat(48) }],
+      key_version: 2,
+      wrapped_keys: signedBy(owner, [{ user_id: owner.userId, wrapped_key: 'R'.repeat(48) }]),
     });
     expect(miss.status).toBe(400);
     // stranger included
     const extra = await owner.call('POST', `/channels/${chId}/rotate`, {
-      wrapped_keys: [
+      key_version: 2,
+      wrapped_keys: signedBy(owner, [
         { user_id: owner.userId, wrapped_key: 'R'.repeat(48) },
         { user_id: member.userId, wrapped_key: 'R'.repeat(48) },
         { user_id: stranger.userId, wrapped_key: 'R'.repeat(48) },
-      ],
+      ]),
     });
     expect(extra.status).toBe(400);
   });
 
   it('exact roster succeeds and bumps the epoch', async () => {
     const ok = await owner.call('POST', `/channels/${chId}/rotate`, {
-      wrapped_keys: [
+      key_version: 2,
+      wrapped_keys: signedBy(owner, [
         { user_id: owner.userId, wrapped_key: 'R'.repeat(48) },
         { user_id: member.userId, wrapped_key: 'R'.repeat(48) },
-      ],
+      ]),
     });
     expect(ok.status).toBe(204);
     const boot = await member.call('GET', '/bootstrap');

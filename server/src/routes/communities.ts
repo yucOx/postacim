@@ -16,19 +16,21 @@ import { hub } from '../ws/hub.js';
 import { genCode } from './invites.js';
 import { detectImageMime } from './auth.js';
 import { isBlocked } from '../lib/social.js';
+import { clientChannelId, signerOk, type SignerFields } from '../lib/keysig.js';
 
 interface CreateCommunityBody {
   name: string;
-  channels: { name: string; type: 'text' | 'voice'; wrapped_key: string }[];
+  channels: ({ id?: string; name: string; type: 'text' | 'voice'; wrapped_key: string } & SignerFields)[];
 }
 interface CreateChannelBody {
+  channel_id?: string;
   name: string;
   type: 'text' | 'voice';
-  wrapped_keys: { user_id: string; wrapped_key: string }[];
+  wrapped_keys: ({ user_id: string; wrapped_key: string } & SignerFields)[];
 }
 interface AddMemberBody {
   user_id: string;
-  wrapped_keys: { channel_id: string; wrapped_key: string }[];
+  wrapped_keys: ({ channel_id: string; wrapped_key: string } & SignerFields)[];
 }
 
 const NAME_MAX = 64;
@@ -38,6 +40,8 @@ const validName = (n: unknown): n is string =>
 const validType = (t: unknown): t is 'text' | 'voice' => t === 'text' || t === 'voice';
 const validWrapped = (w: unknown): w is string =>
   typeof w === 'string' && w.length >= 48 && w.length <= 1024 && /^[A-Za-z0-9+/]+={0,2}$/.test(w);
+
+const channelExists = (id: string): boolean => !!db.prepare('SELECT 1 FROM channels WHERE id = ?').get(id);
 
 // Removal tail shared by kick and ban: freeze channels until rekey (the
 // removed user holds the raw keys), kill outstanding invites (they hand out
@@ -69,9 +73,19 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: `en fazla ${CHANNELS_MAX} kanal` });
     }
     for (const ch of body.channels) {
-      if (!validName(ch?.name) || !validType(ch?.type) || !validWrapped(ch?.wrapped_key)) {
+      if (
+        !validName(ch?.name) ||
+        !validType(ch?.type) ||
+        !validWrapped(ch?.wrapped_key) ||
+        !signerOk(ch, req.user.id) ||
+        clientChannelId(ch.id) === null
+      ) {
         return reply.code(400).send({ error: 'geçersiz kanal verisi' });
       }
+    }
+    const channelIds = body.channels.map((ch) => clientChannelId(ch.id) ?? crypto.randomUUID());
+    if (new Set(channelIds).size !== channelIds.length || channelIds.some((cid) => channelExists(cid))) {
+      return reply.code(409).send({ error: 'kanal kimliği kullanımda' });
     }
     const id = crypto.randomUUID();
     const now = Date.now();
@@ -82,14 +96,14 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
       db.prepare(
         'INSERT INTO members(community_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)',
       ).run(id, req.user.id, 'owner', now);
-      const channels = body.channels.map((ch) => {
-        const chId = crypto.randomUUID();
+      const channels = body.channels.map((ch, i) => {
+        const chId = channelIds[i]!;
         db.prepare(
           'INSERT INTO channels(id, community_id, name, type, key_version, created_at) VALUES (?, ?, ?, ?, 1, ?)',
         ).run(chId, id, ch.name.trim(), ch.type, now);
         db.prepare(
-          'INSERT INTO wrapped_channel_keys(channel_id, user_id, key_version, wrapped_key) VALUES (?, ?, 1, ?)',
-        ).run(chId, req.user.id, ch.wrapped_key);
+          'INSERT INTO wrapped_channel_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, 1, ?, ?, ?)',
+        ).run(chId, req.user.id, ch.wrapped_key, ch.signer_id ?? null, ch.signature ?? null);
         return { id: chId, name: ch.name.trim(), type: ch.type, key_version: 1 };
       });
       return channels;
@@ -198,19 +212,24 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
     if (
       !Array.isArray(body?.wrapped_keys) ||
       new Set(body.wrapped_keys.map((w) => w.user_id)).size !== members.length ||
-      !body.wrapped_keys.every((w) => members.some((m) => m.id === w.user_id) && validWrapped(w.wrapped_key))
+      !body.wrapped_keys.every(
+        (w) => members.some((m) => m.id === w.user_id) && validWrapped(w.wrapped_key) && signerOk(w, req.user.id),
+      )
     ) {
       return reply.code(400).send({ error: 'sarılı anahtarlar tüm üyeleri kapsamalı' });
     }
-    const chId = crypto.randomUUID();
+    const requestedId = clientChannelId(body.channel_id);
+    if (requestedId === null) return reply.code(400).send({ error: 'geçersiz kanal verisi' });
+    if (requestedId && channelExists(requestedId)) return reply.code(409).send({ error: 'kanal kimliği kullanımda' });
+    const chId = requestedId ?? crypto.randomUUID();
     const tx = db.transaction(() => {
       db.prepare(
         'INSERT INTO channels(id, community_id, name, type, key_version, created_at) VALUES (?, ?, ?, ?, 1, ?)',
       ).run(chId, id, body.name.trim(), body.type, Date.now());
       for (const w of body.wrapped_keys) {
         db.prepare(
-          'INSERT INTO wrapped_channel_keys(channel_id, user_id, key_version, wrapped_key) VALUES (?, ?, 1, ?)',
-        ).run(chId, w.user_id, w.wrapped_key);
+          'INSERT INTO wrapped_channel_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, 1, ?, ?, ?)',
+        ).run(chId, w.user_id, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
       }
     });
     try {
@@ -273,7 +292,9 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
     if (
       !Array.isArray(wrapped) ||
       new Set(wrapped.map((w) => w.channel_id)).size !== channels.length ||
-      !channels.every((ch) => wrapped.some((w) => w.channel_id === ch.id && validWrapped(w.wrapped_key)))
+      !channels.every((ch) =>
+        wrapped.some((w) => w.channel_id === ch.id && validWrapped(w.wrapped_key) && signerOk(w, req.user.id)),
+      )
     ) {
       return reply.code(400).send({ error: 'sarılı anahtarlar tüm kanalları kapsamalı' });
     }
@@ -290,8 +311,8 @@ export async function communityRoutes(app: FastifyInstance): Promise<void> {
       for (const w of wrapped) {
         const ch = channels.find((c) => c.id === w.channel_id)!;
         db.prepare(
-          'INSERT INTO invite_keys(invite_id, channel_id, key_version, wrapped_key) VALUES (?, ?, ?, ?)',
-        ).run(inviteId, w.channel_id, ch.key_version, w.wrapped_key);
+          'INSERT INTO invite_keys(invite_id, channel_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(inviteId, w.channel_id, ch.key_version, w.wrapped_key, w.signer_id ?? null, w.signature ?? null);
       }
     });
     tx();

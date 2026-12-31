@@ -17,7 +17,7 @@ export default function JoinScreen({ invite }: { invite: ParsedInvite }) {
   const [pwBusy, setPwBusy] = useState(false);
 
   useEffect(() => {
-    void start(invite.code, invite.ephPriv);
+    void start(invite.code, invite.ephPriv, invite.signPub);
   }, [invite, start]);
 
   useEffect(() => {

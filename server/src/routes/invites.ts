@@ -27,7 +27,6 @@ export function genCode(len = 10): string {
 }
 
 const validSigner = (w: { signer_id?: unknown; signature?: unknown }, me: string): boolean => w.signer_id == null || (w.signer_id === me && typeof w.signature === 'string' && w.signature.length > 0);
-const signFingerprint = (value: string | null): string | null => { if (!value) return null; const b = Buffer.from(value, 'base64'); return b.subarray(0, 8).toString('hex').replace(/(.{4})(?=.)/g, '$1 '); };
 
 const validWrapped = (w: unknown): w is string =>
   typeof w === 'string' && w.length >= 48 && w.length <= 1024 && /^[A-Za-z0-9+/]+={0,2}$/.test(w);
@@ -63,7 +62,6 @@ function inviteUsable(invite: InviteRow, userId: string): RedeemError | null {
 }
 
 export async function inviteRoutes(app: FastifyInstance): Promise<void> {
-  const inviterFingerprint = (invite: InviteRow): string | null => signFingerprint((db.prepare('SELECT sign_public_key FROM users WHERE id = ?').get(invite.created_by) as { sign_public_key: string | null } | undefined)?.sign_public_key ?? null);
   db.exec(`CREATE TABLE IF NOT EXISTS invite_join_proofs (
     invite_id TEXT NOT NULL REFERENCES invites(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -200,7 +198,6 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
           .get(invite.community_id) as { join_kdf_salt: string };
         return {
           community: { id: community.id, name: community.name },
-          inviter_sign_key_fingerprint: inviterFingerprint(invite),
           requires_password: true,
           join_kdf_salt: salt.join_kdf_salt,
         };
@@ -210,7 +207,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
           `SELECT channel_id, key_version, wrapped_key, signer_id, signature FROM invite_keys WHERE invite_id = ?`,
         )
         .all(invite.id);
-      return { community: { id: community.id, name: community.name }, inviter_sign_key_fingerprint: inviterFingerprint(invite), requires_password: false, wrapped_keys: keys };
+      return { community: { id: community.id, name: community.name }, requires_password: false, wrapped_keys: keys };
     },
   );
 
@@ -255,7 +252,7 @@ export async function inviteRoutes(app: FastifyInstance): Promise<void> {
       db.prepare('INSERT INTO invite_join_proofs(invite_id, user_id, proof_hash, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT(invite_id, user_id) DO UPDATE SET proof_hash = excluded.proof_hash, expires_at = excluded.expires_at').run(
         invite.id, req.user.id, crypto.createHash('sha256').update(proof).digest('hex'), Date.now() + 10 * 60_000,
       );
-      return { community: { id: community.id, name: community.name }, inviter_sign_key_fingerprint: inviterFingerprint(invite), wrapped_keys: keys, join_proof: proof };
+      return { community: { id: community.id, name: community.name }, wrapped_keys: keys, join_proof: proof };
     },
   );
 
