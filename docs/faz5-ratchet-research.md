@@ -17,7 +17,7 @@
 |---|---|
 | (a) OpenMLS (Rust→WASM) | Spec'e en sadık, FS+PCS tam — ama tarayıcı hikâyesi 2026 itibarıyla deneysel: wasm hedefi "desteklenmiyor, yalnız CI'da derleniyor", resmî JS binding yok (openmls-wasm 0.1.0, tek sürüm), grup state'i baştan yazılır. |
 | (b) Kendi X3DH + Double Ratchet (libsodium) | En yüksek kripto kazanç teorisinde ama iki resmî spec'in de test vektörü YOK ve libsignal dış kullanımı Signal tarafından desteklenmiyor → doğrulanabilirlik üç seçenekten en zayıf. |
-| (c) Hafif çift-DH ratchet (Signal alt kümesi) | Mevcut message.ts katmanına en az invaziv: DM'ye iki yönlü DH adımı, kanal/gdm'ye gönderici DH-rekey — FS tam, PCS sınırlı; RFC 9420'un kendi uyarısıyla bilinen bedeli dürüstçe taşınır. |
+| (c) Hafif çift-DH ratchet | DM için iki yönlü DH adımı, kanal ve grup için gönderici anahtarı yenileme. Eski epoklar hesap anahtarına sarılı kalır. |
 
 **Öneri: (c).** Gerekçesi ve alt faz bölünmesi §6'da. (a) 2026'da
 tarayıcıyı production hedefi yapacak olgunlukta değil; (b)'nin DM çekirdeği
@@ -53,7 +53,7 @@ Mevcut model (v2/v3):
   Faz 5'te hangi seçenek seçilirse seçilsin geriye dönük yeniden sarma YOK
   (roadmap değişmezi).
 
-Dürüst boşluk (README threat model maddesi): **"Forward secrecy kısmi"** —
+Önceki tasarımın sınırı —
 zincir kökü/msg_key sızarsa geçmiş korunur (geri türetim yok); ama
 (i) epoch anahtarı sızarsa zincir baştan türetilebilir ve
 (ii) **gelecek korunmaz**: çalınan güncel zincir state'i, epoch rotasyonuna
@@ -220,13 +220,7 @@ ve alıcı tarama penceresi DH adımlarını bilir. İki alt yapı:
 
 ### 4.2 Ne kazandırır, neyi kapatır (dürüst)
 
-- **FS tam olur**: çalınan güncel zincir state'i, bir sonraki DH adımından
-  itibaren geleceği üretemez — DR spec'in tanımladığı birinci özellik:
-  her mesaj için yeni anahtar türetilir ve DH public değerleri türetime
-  karışır ([DR spec](https://signal.org/docs/specifications/doubleratchet/)
-  §1). README "Forward secrecy
-  kısmi" maddesi DM'de tam kapanır; kanal'da epoch + DH-rekey frekansıyla
-  sınırlanmış olarak kapanır.
+- **DH adımının sınırı** — Yeni DH adımı zincir durumunu değiştirir. Hesap anahtarı sızarsa sunucuda saklanan eski epoklar açılabilir.
 - **PCS YOK** — bilinen, dürüst bedel. RFC 9420'un giriş bölümü tam bunu
   anlatır: sender-key tarzı tasarımlarda FS vardır ama compromise'dan
   toparlanma **O(n²) update trafiği** gerektirir ve çalınan gönderici
@@ -257,7 +251,7 @@ bir modül; (b)'de tüm protokol, (a)'da Rust+wasm+binding üç katman.
 | Test edilebilirlik (vektör erişimi) | İyi — OpenMLS interop/compat testleri (kendi içlerinde) | En zayıf — resmî vektör yok, libsignal dış kullanım unsupported | Orta — resmî vektör yok ama yüzey küçük, kendi KAT yeterli |
 | Spec'e sadakat | Tam RFC 9420 (interop'lu) | Signal DR spec alt kümesi, "parite" iddiası en savunmasız | Bilinçli alt küme; iddia "Signal tarzı DH ratchet, MLS/PCS dışında" |
 | Bağımlılık riski | Rust+wasm+binding kendi bakımımız; kütüphane aktif ama wasm tier unsupported; 2026'da kritik güvenlik yamaları geçmişi | Yalnız kendi kodumuz — ama o kodun doğruluğu kanıtsız | Yalnız kendi kodumuz + libsodium (zaten var) |
-| FS / PCS kazancı | FS+PCS tam (TreeKEM Update) | DM: FS+PCS tam; kanal: (c) ile aynı | FS tam (DM) / epoch-frekanslı (kanal); PCS yok |
+| Anahtar yenileme | TreeKEM Update | DM için çift ratchet, kanal için (c) | Hesap anahtarı değişmez |
 | postacim ölçeğine (12–150) uygunluk | Aşırı — log(N) kazancı ölçekte anlamsız, maliyet sabit | DM'de ölçekli; kanal tarafı yine sender-key kalır | Ölçekli — mevcut modelin üstüne biner |
 | Faz 7 (çoklu cihaz) uyumu | Doğal (her cihaz leaf) | Per-cihaz ratchet state elle | Per-cihaz state elle (MLS'ten emekli yol) |
 
@@ -267,9 +261,7 @@ bir modül; (b)'de tüm protokol, (a)'da Rust+wasm+binding üç katman.
 
 **Öneri: (c) — hafif çift-DH ratchet.** Gerekçe:
 
-1. Kapatmak istediği boşluk tam olarak README'deki madde:
-   "gelecek korunmaz" → DH adımıyla FS tam. PCS dışında kalan hiçbir
-   Signal özelliği 12–150 üyeli grup ölçeğinde kayba dönüşmüyor.
+1. DH adımları mesaj anahtarı türetimini değiştirir. Hesap anahtarı sızarsa eski epoklar risk altındadır.
 2. 2026 itibarıyla OpenMLS'in tarayıcı yolu production'da yok:
    wasm tier resmî destekli değil, resmî npm paketi yok, tek deneysel
    binding (0.1.0, tek sürüm, 2025-10) mevcut; IndexedDB storage yolu
@@ -305,14 +297,9 @@ Alt fazlar (roadmap 5a-5d):
 
 Seçenek ne olursa olsun değişen madde: *"MLS yok (simetrik ratchet var,
 DH ratchet yok — çıkarılan üye öncesi mesajları zaten görmüşse okur)"* ve
-threat model *"Forward secrecy kısmi"* maddesi.
+hesap anahtarı sızıntısında geçmişin korunması maddesi.
 
-- **(c) seçilirse:** madde şuna iner — *"PCS yok: MLS değil, DH ratchet'li
-  sender-key tasarım; compromised state'ten toparlanma periyodik rekey
-  sınırlarıyla"* + *"çıkarılan üye öncesi mesajları görmüşse okur"*
-  kalır (sender-key yapısının doğası). Threat model FS maddesi
-  "kısmi"→"tam (DM) / epoch+rekey sınırlı (kanal)" yazar, PCS yeni
-  dürüst madde olur.
+- **(c) seçilirse** eski epoklar hesap anahtarına sarılı kaldığından geçmiş mesajlar hesap anahtarının sızmasına karşı korunmaz.
 - **(a) seçilirse:** MLS maddesi kalkar, yerine *"tarayıcı wasm bindings
   deneysel (openmls-wasm 0.1.0), wasm tier resmî destekli değil"* dürüst
   maddesi eklenir; FS+PCS tam.
@@ -327,7 +314,7 @@ threat model *"Forward secrecy kısmi"* maddesi.
 | Şimdi hangisi? | (c) — 5a tasarım onayı ile başla |
 | (a) ne zaman? | openmls-wasm stabil sürüm + storage dokümantasyonu çıkarsa Faz 7 öncesi yeniden değerlendir |
 | (b) neden değil? | Resmî test vektörü yok + libsignal dış kullanım desteklemiyor + DM dışı kazanımı (c) ile aynı |
-| Bu fazın README kazancı | "Forward secrecy kısmi" → "forward secrecy tam (DM), kanal epoch+rekey; PCS yok (dürüst)" |
+| Geçmiş mesajların korunması | Eski epoklar hesap anahtarına sarılı kaldıkça hesap anahtarının sızması geçmişi açığa çıkarabilir. |
 
 ---
 

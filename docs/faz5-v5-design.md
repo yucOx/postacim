@@ -58,22 +58,9 @@ rekey transcript in later rollout work, so a peer cannot force downgrade.
 
 ## PQ implementation status
 
-v5-2 adds epoch-level X25519 + ML-KEM-768 hybrid setup with a domain-separated
-dual-input KDF. Web client uses `@noble/post-quantum` 0.2.x through
+The experimental module tests an X25519 + ML-KEM-768 KDF. It uses
 `@noble/post-quantum/ml-kem` (about 16 KB package code). Local benchmark results
 are keygen p50 0.39 ms, encaps p50 0.43 ms and decaps p50 0.47 ms, with all
-three p95 values below 0.75 ms. PQ is carried once per epoch, never per
-message. Per-message PQ ratcheting remains a separate design gate.
+three p95 values below 0.75 ms. These measurements cover the module alone.
 
-Each active device stores its ML-KEM public key in `users_devices.pq_public_key`.
-It is distributed through the requester-scoped `bootstrap.pq_public_keys` field,
-outside `key_log`, which remains the identity and safety-number ledger. Rekey
-frames carry `pq_ciphertexts` as an opaque device-id map. `coveredPqMap` guards
-coverage during client handling. A partial map is stripped and the client uses
-the existing DH-only path, so a PQ-less device never becomes locked out.
-
-PQ secret material is wrapped with the existing device KEK when a PRF-backed
-device unlock is available. Without PRF, the client uses an in-memory,
-session-only keypair and re-registers its public key on the next session. The
-registration endpoint is rate limited to 5 requests per hour. This leaves a
-deliberate persistence boundary for browsers without PRF support.
+The server accepts optional device keys and ciphertext maps for experiments. The production client neither registers ML-KEM keys nor sends ciphertext maps. Epoch keys have no PQ contribution.

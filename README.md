@@ -5,7 +5,7 @@
 
 English · **[Türkçe](README.tr.md)**
 
-Self-hosted chat with end-to-end encrypted messages, voice, video and screen sharing, plus concrete security layers for deniability, post-quantum key agreement, encrypted device sessions and key transparency. Create a community with text and voice channels, or start a direct or group conversation. Registration takes a nickname and password. Store your 12 recovery words offline.
+Self-hosted chat with end-to-end encrypted messages, voice, video and screen sharing, plus concrete security layers for deniability, encrypted device sessions and key transparency. Create a community with text and voice channels, or start a direct or group conversation. Registration takes a nickname and password. Store your 12 recovery words offline.
 
 ## Documentation
 
@@ -109,18 +109,16 @@ Self-hosted chat with end-to-end encrypted messages, voice, video and screen sha
 
 - Register without an email address or phone number.
 - Recover access with your 12 words. Keep them separate from your password.
-- Approve new devices from your primary device and revoke lost devices in Settings.
+- Review devices and revoke lost devices in Settings.
 - Linked devices receive a persistent encrypted identity blob and an independent device-bound session. Revoking a device clears its blob, revokes its sessions and closes its live connections immediately.
-- QR linking lets devices join asynchronously, so both devices do not need to be online at the same time. Primary-device approval and four-emoji SAS comparison are mandatory. Browsers without camera scanning can use the manual invite code.
 - Browsers without WebAuthn PRF can use a linked session for its current lifetime, but cannot persist the device secret for reload restore.
 - Compare device fingerprints over a separate trusted channel.
 
 ### Security and privacy
 
 - **Persistent linked devices.** Linked devices carry an encrypted identity blob and an independent device-bound session. Revoking a device removes its blob, closes its sessions and cuts live connections immediately.
-- **Asynchronous QR linking.** A device can claim a QR invitation later, so both devices do not need to be online together. Primary approval and a mandatory four-emoji SAS comparison protect the handoff, with camera and manual-code fallback.
 - **Message deniability.** New v5 messages use a participant MAC instead of a public sender signature. Verification combines conversation-shared MAC key material with the server's recorded sender; a malicious server colluding with a member can make a valid MAC and attribute a message to another member. A captured message still does not provide third-party proof that it came from you.
-- **Post-quantum epochs.** ML-KEM-768 is combined with classical DH when an epoch is established. This protects new epoch setup without claiming that every historical message or every media frame is post-quantum.
+- **Experimental cryptography.** The ML-KEM-768 module is isolated from production epoch setup.
 - **Encrypted client backups.** `.pgvbackup` exports identity material, device secrets and wrapped keys. Restore can target the current server or a fresh register on a new server, including offline identity rewrap, while message history is intentionally excluded.
 - **Key transparency.** An RFC 6962 Merkle key log, inclusion and consistency proofs, and a CI-signed checkpoint help detect altered key history. The checkpoint remains tied to the operator's repository when both are controlled by one operator.
 - **Registration lock.** An optional PIN protects sensitive account deletion and recovery flows without entering message or identity key derivation.
@@ -217,23 +215,12 @@ skipped-key cache lifetime and is never persisted. Out-of-order delivery is
 covered by a bounded per-sender skipped-key cache (100 keys / sender / step,
 24 h TTL).
 
-**Post-quantum epochs.** Epoch keys combine X25519 and ML-KEM-768 with a
-domain-separated dual-input KDF:
-
-```text
-epoch_key = BLAKE2b("postacim/epoch-kdf/v5", X25519_out ‖ ML-KEM768_shared ‖
-                    channel_id ‖ epoch ‖ device bindings)
-```
-
-Each epoch rekey encapsulates the PQ secret once per member device
-(1088 B ML-KEM-768 ciphertexts in an opaque relay map); a coverage guard
-falls back to DH-only when any device lacks PQ keys. Measured on Node 22:
-encaps/decaps **p95 < 0.75 ms**, package overhead 16 KB.
+**Epoch keys.** The client wraps a fresh random key for each remaining member. The experimental ML-KEM module does not contribute to these keys. Retained wraps can expose past messages if the account private key leaks.
 
 **Device provisioning.** `device_secret` (random 32 B) is sealed under a
 transfer KEK derived from `X25519(primary_priv, joinee_ephemeral)` and
 opened only by the joinee. Domain-separated derivations split it into the
-blob KEK, a separate Ed25519 device-auth keypair and the PQ secret. Primary
+blob KEK and a separate Ed25519 device-auth keypair. Primary
 approval is an Ed25519 signature over a versioned transcript that binds the
 entire provision envelope.
 
@@ -261,11 +248,11 @@ Full specifications: [v5 message MAC](docs/faz5-v5-design.md) ·
 
 **What happens if the server is hacked?** Message content stays encrypted. For a fresh account, the CI-signed key-transparency checkpoint is verified out-of-band, so a swapped key on first connection fails closed. For existing accounts, consistency proofs against your last observed root detect rollback and key substitution. Live sessions and metadata remain exposed until the attacker is evicted.
 
-**What if my device is stolen?** Revoking the device in Settings immediately closes its session and live connections, rekeys channels you manage, and leaves DM history on this device while owners refresh channels in other communities. If the device was compromised while unlocked, treat your account key as compromised too.
+**What if my device is stolen?** Revoke it in Settings to close its sessions and live connections. If it was unlocked, assume the account key was exposed. The recovery phrase restores the same private key. A new account is the only solution today.
 
 **What if the operator turns evil?** Message content is still unreadable. The operator sees the social graph and can serve malicious JavaScript to active sessions — the structural limit of web delivery. The desktop client pins its bundle to remove that surface.
 
-**Are old messages post-quantum safe?** New epochs mix ML-KEM-768 with classical DH. Historical messages encrypted before this release remain classical-only — re-encrypting history is not possible by design.
+**Are old messages post-quantum safe?** No. Neither historical nor new messages have post-quantum protection.
 
 **Can you prove I sent a message?** No — that is deliberate. New messages verify with conversation-shared MAC key material plus the server's recorded sender, so a captured ciphertext is not third-party proof of authorship; a malicious server colluding with a member can forge a valid MAC and attribution to another member.
 
@@ -280,7 +267,7 @@ Full specifications: [v5 message MAC](docs/faz5-v5-design.md) ·
 | Channel access | Sealed boxes | Wraps a channel key for each authorized member |
 | Message encryption | XChaCha20-Poly1305 | Authenticates the ciphertext together with the conversation context and key version |
 | Participant verification | Group MAC in v5; Ed25519 v4 history | MAC preserves deniability; Ed25519 remains for v4 history, voice attest and safety numbers |
-| Post-quantum epoch | ML-KEM-768 hybrid | Combined with classical DH during epoch setup using a domain-separated KDF; PQ is not carried in every message |
+| Post-quantum protection | Experimental ML-KEM-768 module | Unused in production epoch setup |
 | Message keys | Per-sender ratchet and X25519 | Derives distinct keys as the conversation advances |
 | Media encryption | SFrame | Protects audio, camera and screen frames before forwarding |
 | Key transparency | RFC 6962 Merkle log, inclusion/consistency proofs and CI-cosigned checkpoint | Clients verify key history, TOFU progression and signed out-of-band roots; operator-controlled server and repository still share one trust boundary |

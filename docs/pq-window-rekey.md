@@ -2,26 +2,25 @@
 
 ## Scope
 
-Postacim already combines classical DH and ML-KEM-768 when an epoch is established. This document narrows PQ exposure window without introducing a second message format or a per-message KEM ratchet.
+The scheduler rotates ordinary channel keys. ML-KEM-768 remains experimental and contributes nothing to production epochs.
 
-A channel, GDM, or DM window is due for rekey when either condition holds:
+The scheduler checks these thresholds on successful sends. Only community channels managed by the sender can rotate automatically.
 
 - one hour has elapsed since epoch establishment
 - 100 successfully sent messages have consumed the window
 
-Existing rekey broadcast and opaque `pq_ciphertexts` map remain authoritative. Scheduler only calls existing rekey paths. It does not derive a new key structure, alter v5 MAC, or change offline rejoin/synchronization behavior.
+The scheduler calls the existing rekey path. The client sends signed key wraps without a PQ ciphertext map.
 
 ## PCS boundary
 
 | Layer | Current behavior | Window behavior |
 |---|---|---|
-| Classical DH | Per-message ratchet and message forward secrecy | unchanged |
-| PQ contribution | Stable for current epoch | regenerated at each window rekey |
-| PQ secret compromise | Affects current epoch PQ contribution | recovery interval bounded by window, after successful rekey |
+| Classical DH | Per-sender message key derivation | unchanged |
+| PQ contribution | None | None |
 | Historical v3/v4 messages | Classical-only | unchanged |
 | Per-message PQ | Not implemented | explicitly out of scope |
 
-Window rekey improves epoch-granularity PQ recovery. It is not a per-message PQ ratchet and does not claim SPQR-level semantics.
+Window rotation provides no post-quantum protection.
 
 ## Trigger and failure behavior
 
@@ -46,14 +45,14 @@ The current tree exposes a generic rotate endpoint for staff-owned community cha
 
 ## PQ-less devices
 
-Existing coverage behavior remains unchanged. A partial PQ map is stripped by the server and the channel follows its established DH-only fallback. PQ-less devices are not locked out by this scheduler, but they do not receive PQ protection for that epoch.
+All production clients use the same classical key path, even when bootstrap advertises experimental device keys.
 
 ## Cost
 
-Each PQ-capable member receives an ML-KEM-768 ciphertext of approximately 1088 bytes in the opaque rekey map. A group with `n` devices therefore adds approximately `n × 1088` bytes before framing overhead. Rekey CPU cost uses existing encapsulation benchmarks.
+The experimental module produces 1088-byte ML-KEM-768 ciphertexts. Production requests incur no encapsulation or ciphertext overhead.
 
 ## Research boundary
 
 Per-window rekey is a bounded engineering step. Per-message PQ requires a separate protocol design for KEM ratchets, skipped state, out-of-order delivery, replay handling, migration, and independent review.
 
-Verification update (2026-12-25, operator-performed live web check): Signal deployed the Sparse Post-Quantum Ratchet (SPQR) to production starting 2025-10-02 (signal.org/blog/spqr), with a formal analysis published at CCS 2026. Signal therefore ships PQ ratcheting at a finer granularity than this window-rekey design. Postacim stays at epoch/window granularity — per-window rekey (this document) narrows PQ exposure without new message formats; an SPQR-inspired sparse KEM ratchet is tracked as a separate backlog item behind its own design gate, since it changes crypto semantics and wire formats.
+Signal’s Sparse Post-Quantum Ratchet (SPQR) is a separate protocol. Postacim does not implement it.

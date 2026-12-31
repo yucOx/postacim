@@ -34,12 +34,7 @@
   and read; if they were in a voice room, their live connection is dropped.
 - **Password change** — identity blob is re-wrapped, channel keys untouched;
   changing it **drops every session** (including stolen tokens)
-- **Multi-device** (Phase 7) — each device has an independent
-  X25519+Ed25519 keypair (identity blob v3, `device_id`); Settings →
-  Devices lists devices, linking is WS-based (primary approval), revoking
-  a device forces a rekey. Per-device DH step: different devices of the
-  same user keep separate step counters — a state leak on one device does
-  not affect the other
+- **Devices** — Settings lists devices and lets you revoke sessions. If a device was compromised while unlocked, assume the account key was exposed. Recovery restores the same private key. For a stolen device, the only solution today is a new account.
 - **Screen sharing** — over the same E2EE path; **Go Live dialog**:
   resolution × fps × source type (screen/window/tab) × tab/system audio,
   bitrate table matched to Discord's Go Live targets. Browser limit: window
@@ -215,11 +210,11 @@ can". What the SFU sees: bytes. Not what is said, not what is shared.
 | Channel key | 32B random; wrapped to members with `crypto_box_seal` (sealed box) |
 | Messages | XChaCha20-Poly1305, AAD = `ch:<channel>:v<epoch>` (relocation-resistant) |
 | Participant verification | v5 messages use a group MAC bound to sender/device/step/context, so participants reject a forged `sender_id` without creating third-party proof. Ed25519-signed v4 history remains readable; post-cutover v4/unsigned messages are rejected |
-| DH ratchet (v4, all scopes) | Every message carries an ephemeral X25519 public; the DH output mixes into the chain, stepping every 100 messages / 24 h, ephemeral private discarded → **a stolen current chain state cannot produce the future from the next step on** (forward secrecy). In DMs the anchor derives from the deterministically-ordered (me, peer) identity pair (`dhAnchor` — 5b hotfix; our own messages decrypt too); channels/group DMs use a group DH anchor derived from the epoch key — all members derive the same pair and receivers stay stateless: the chain can be re-derived from message headers (natural for pagination/localStorage loss). Pre-fix v4 DMs are unreadable (one-time format break) |
+| DH ratchet (v4, all scopes) | The DH step changes every 100 messages or 24 hours. Old epoch keys remain wrapped to the account key, so account compromise can expose history. |
 | Voice/video | The SFrame key derives from the channel key's DH chain (5d): `H(step_root ‖ 'voice')` — channel voice binds to the epoch DH anchor's X25519, DM calls bind to the two parties' static identity DH; fixed per epoch, rotates on rekey. The SFU sees opaque bytes. Voice JWTs last 2 minutes. Removal, channel deletion, or rekey drops voice presence and blocks rejoin until a fresh key is installed |
 | Key epochs | `key_version`; old epochs are kept → history before a rotation stays readable |
 | Per-sender ratchet | `msg_key_i` chain rooted at `H(epoch key ‖ 'ratchet' ‖ sender_id)`; leaking the current chain root leaves the past protected (no backward derivation). All scopes merge this root with the v4 DH step (row above) |
-| DH-rekey broadcast + self-update | On membership change, rotate wraps the new epoch to remaining members — a removed member cannot derive future message keys even holding the old epoch (key + anchor + all headers). A victim replacing a compromised device publishes a new DH public as an Ed25519-signed `dh_update` announcement (WS relay — the server passes it through opaquely, never stores it); receivers verify against the key log and TOFU-pin the valid one. One-click announcement in Settings → Security (5d); announcements failing signature verification trigger a red security banner — junk frames (malformed/unknown sender) are silently dropped |
+| Membership changes | Rotation wraps a fresh epoch key for remaining members. Revoking a device leaves the account private key unchanged. |
 | Message padding | plaintext is rounded into size buckets (256 B / 1 KiB / 4 KiB / 4 KiB-steps) — the server cannot infer content from message length |
 | Dummy traffic | a logged-in client POSTs a meaningless 32 B–4 KiB blob at random 1–10 min intervals (/api/noise, not stored) — message-send timing alone is not distinguishable |
 | Device lock (opt.) | Device KEK derived from the WebAuthn PRF keeps the blob in IndexedDB — Phase 5 keeps the fingerprint/password fallback flow |
@@ -524,7 +519,7 @@ Releases are published from CI as AppImage + deb + exe + dmg under the
 The full, honestly classified threat model — actors (malicious-server,
 passive/active network, on-device attacker), the fate of the six roadmap
 gaps (sender attribution, disappearing messages, IP metadata, web JS trust,
-forward secrecy, anti-forking) with CLOSED/PARTIAL/SAME/FUTURE labels and
+history exposure after key compromise, anti-forking) with CLOSED/PARTIAL/SAME/FUTURE labels and
 the evidence for each — plus the remaining structural limits (metadata,
 censorship/ordering, rate-limit anonymization, voice sender attribution,
 WebRTC vs Tor, no formal MLS, observational key transparency, MVP device

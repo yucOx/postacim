@@ -26,7 +26,7 @@ import { playSound } from '../lib/sound';
 import { toast } from '../components/Toast';
 import { translate as t } from '../lib/translate';
 import { serverMsg } from '../lib/serverMsg';
-import { encapsulateForDevices, generatePqKeyPair, pqPublicKeyB64, type PqKeyPair } from '../crypto/pqEpoch';
+import type { PqKeyPair } from '../crypto/pqEpoch';
 import { verifyBootstrapPublicKeysDetailed } from '../crypto/keyTransparency';
 import { fetchFullLog } from '../lib/keytransparency';
 import { observeVerifiedIdentityKeys } from '../lib/keyChange';
@@ -150,7 +150,6 @@ interface AppState {
   pendingInvite: { code: string; communityName: string; fromNick: string } | null;
   setPendingInvite: (v: { code: string; communityName: string; fromNick: string } | null) => void;
   loadBootstrap: () => Promise<void>;
-  ensurePqKey: () => Promise<void>;
   activeCommunity: () => Community | null;
   activeChannel: () => Channel | null;
   selectCommunity: (id: string) => void;
@@ -722,7 +721,6 @@ export const useAppStore = create<AppState>((set, get) => {
     }
     redecryptPending();
     for (const dmId of recoveredDmIds) void get().rewrapSelfKey(dmId).catch(() => undefined);
-    void get().ensurePqKey();
     // keep selection if still valid, otherwise pick first text channel of first
     // community — yalnız kullanıcı DAHA ÖNCE bir kanal seçtiyse: DM-öncelikli
     // kullanıcının seçimi (null) her bootstrap'ta hayali toplulukla
@@ -735,20 +733,6 @@ export const useAppStore = create<AppState>((set, get) => {
     } else if (prevActiveChannel && stillThere && !get().activeCommunityId) {
       const com = communities.find((c) => c.channels.some((ch) => ch.id === prevActiveChannel));
       set({ activeCommunityId: com?.id ?? null });
-    }
-  },
-
-  ensurePqKey: async () => {
-    if (get().pqKeyPair) return;
-    const auth = useAuthStore.getState();
-    const deviceId = auth.deviceId;
-    if (!deviceId || !auth.user) return;
-    const pair = generatePqKeyPair();
-    try {
-      await api('/devices/me/pq-key', { method: 'POST', body: { pq_public_key: pqPublicKeyB64(pair) } });
-      set({ pqKeyPair: pair });
-    } catch {
-      // Legacy/unsupported server keeps existing DH-only rekey behavior.
     }
   },
 
@@ -810,13 +794,12 @@ export const useAppStore = create<AppState>((set, get) => {
   // fresh key per affected channel to every remaining member.
   rekeyAffected: async (communityId, channelIds) => {
     await get().loadBootstrap();
-    await get().ensurePqKey();
     for (const channelId of channelIds) {
       // İmza sürüm numarasını kapsar; sunucu sürümü kendisi seçerse aynı anda
       // yenileyen iki yetkilinin (ya da iki sekmenin) imzası tutmaz ve kanal
       // herkese kapanır. Sürüm istekte gider, geride kalan 409 alır.
       for (let attempt = 0; attempt < 3; attempt++) {
-        const { publicKeys, communities, pqPublicKeys } = get();
+        const { publicKeys, communities } = get();
         const com = communities.find((c) => c.id === communityId);
         const channel = com?.channels.find((c) => c.id === channelId);
         if (!com || !channel) break;
@@ -830,13 +813,10 @@ export const useAppStore = create<AppState>((set, get) => {
           if (!pk) throw new Error(`${m.nick} için açık anahtar yok`);
           return signedEnvelope(channelId, nextVersion, m.id, wrapKeyFor(newKey, pk));
         });
-        const pqKeys = Object.fromEntries(
-          com.members.flatMap((m) => (pqPublicKeys[m.id] ?? []).map((d) => [d.device_id, d.pq_public_key] as const)),
-        );
         try {
           await api(`/channels/${channelId}/rotate`, {
             method: 'POST',
-            body: { key_version: nextVersion, wrapped_keys: wrappedKeys, ...(Object.keys(pqKeys).length ? { pq_ciphertexts: encapsulateForDevices(pqKeys) } : {}) },
+            body: { key_version: nextVersion, wrapped_keys: wrappedKeys },
           });
           break;
         } catch (err) {
@@ -1179,13 +1159,9 @@ export const useAppStore = create<AppState>((set, get) => {
     const verifiedAll = await Promise.all(all.map(async (m) => ({ ...m, verified: await get().verifiedKeyFor(m.id, m.pub) })));
     if (verifiedAll.some((m) => !m.verified)) throw new Error('grup üyesi anahtarı doğrulanamadı');
     const wrappedKeys = verifiedAll.map((m) => signedEnvelope(gdmId, nextVersion, m.id, wrapKeyFor(newKey, m.verified!)));
-    await get().ensurePqKey();
-    const pqKeys = Object.fromEntries(
-      all.flatMap((m) => (get().pqPublicKeys[m.id] ?? []).map((d) => [d.device_id, d.pq_public_key] as const)),
-    );
     await api(`/gdms/${gdmId}/members`, {
       method: 'POST',
-      body: { user_id: userId, key_version: nextVersion, wrapped_keys: wrappedKeys, ...(Object.keys(pqKeys).length ? { pq_ciphertexts: encapsulateForDevices(pqKeys) } : {}) },
+      body: { user_id: userId, key_version: nextVersion, wrapped_keys: wrappedKeys },
     });
     set({ dmChannelKeys: setKeyEpoch(get().dmChannelKeys, gdmId, nextVersion, newKey) });
     await get().loadBootstrap();

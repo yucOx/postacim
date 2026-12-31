@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(getSignKeys).mockImplementation((userId) => (userId === 'peer' ? [peerSign.signPublicKey] : null));
   useAuthStore.setState({ ...initialAuth, ...identity, user: { id: 'me', nick: 'Me', public_key: b64(identity.publicKey), key_blob: '' } });
-  useAppStore.setState({ ...initialApp, ensurePqKey: vi.fn(async () => {}), rewrapSelfKey: vi.fn(async () => {}) });
+  useAppStore.setState({ ...initialApp, rewrapSelfKey: vi.fn(async () => {}) });
 });
 afterEach(() => {
   useAppStore.setState(initialApp, true);

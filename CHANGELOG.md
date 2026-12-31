@@ -532,9 +532,8 @@ tasarım-sözleşmesi onarımları, auth/DM yeniden kompozisyonu.
   karşılaştırabilir (`2d1f8c2`)
 - **Faz 5b — DH ratchet (v4), DM yolu**: per-gönderici X25519 DH zinciri —
   ephemeral public mesaj başlığında açık taşınır, adım 100 mesajda / 24
-  saatte bir yenilenir; gönderici state'i sızsa bile önceki adımlar ve
-  bir sonraki adımdan itibaren gelecek korunur (DM'de forward secrecy tam,
-  PCS yok — dürüst sınırlar README'de). Alıcı stateless: mesaj başlığından
+  saatte bir yenilenir. Bugün DM geçmişi için forward secrecy yok
+  (PCS yok — dürüst sınırlar README'de). Alıcı stateless: mesaj başlığından
   zincir yeniden türetilebilir; v1/v2/v3 geçmiş aynen okunur (resarmlama
   yok). KAT vektörleri + FS/PCS-lite sızıntı simülasyonu testleri
   (`f8e8989`, `474a72f`)

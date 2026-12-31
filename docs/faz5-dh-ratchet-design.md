@@ -2,7 +2,7 @@
 
 > SECURITY-ROADMAP.md Faz 5'in (c+) kararının ilk uygulama etabı. Karar:
 > kendi implementasyon, libsodium primitifler; PCS-formel DEĞİL — per-sender
-> DH zinciri (tam FS) + periyodik DH rekey (PCS-lite penceresi) + self-update
+> DH zinciri, DH adımları ve self-update
 > (yalnız tasarım, 5c). Bu doküman byte-seviyesi spec'tir; implementasyon
 > bundan önce commit edilir (yol haritası akış kuralı 2).
 >
@@ -65,11 +65,7 @@ msg_key_{j,l} = H(root_{j,l} ‖ 'msg')                             // v2 'msg' 
   `X25519base(H(epoch‖'dh-anchor'))` çapası bu sorunu çözmüştü; DM için
   eşdeğer çapa eksikti. Bu hotfix sıralı çifti anchor materyali olarak
   kullanır — kimlik X25519 public'ine başvurmaz, sunucu değişikliği yok.
-- **FS tam (gönderici tarafı)**: `eph_priv_j` adım sonunda atılır. Eski adımın
-  `dh_out_j`'sini bilmenin yolu `eph_priv_j` (silindi) veya alıcının
-  `anchor_dm.privateKey`'ıdır (sadece bu iki kişi türetebilir). Göndericinin
-  TÜM durumu (epoch anahtarı + sayaçlar + güncel adım ephemeral'ı) sızsa bile
-  önceki adımların mesajları çözülemez.
+- **Adım anahtarının silinmesi** — Adım sonunda `eph_priv_j` atılır. Hesap anahtarını ele geçiren biri, saklanan eski epoklardan ve mesaj başlıklarından geçmişi yeniden okuyabilir.
 - **Adım içi backward secrecy korunur**: `root_{j,l}` ileri zincirlenir —
   güncel `root_{j,l}` sızarsa aynı adımın `l' > l` anahtarları türetilir ama
   `l' < l` türetilemez (v2 garantisiyle aynı, gerileme yok).
@@ -195,8 +191,8 @@ bilinçli bir sertliktir (gönderici M'de rotasyonu ZORUNLU kılar).
 > türetildiğinden atılan/çıkarılan taraf yeni adımları türetemez.
 
 Kanal/gdm tarafında (5c) gönderici DH-rekey broadcast'i üye başına sarma ile
-yapılır. Buradaki "self-update" bileşeni: ele geçirilen cihazın DH anahtarı
-hâlâ defterdeyken kurban, YENİ bir DH anahtarı duyurup geleceği kurtarır:
+yapılır. Aşağıdaki duyuru hesap anahtarını yenilemez ve bu anahtarı
+ele geçiren birinin yeni epokları açmasını engellemez.
 
 - **Duyuru kanonu**: `utf8('postacim/dh-update/v1') ‖ utf8(channel_id) ‖
   u32LE(epoch_version) ‖ yeni_dh_pub (32B)`.
@@ -237,9 +233,7 @@ ses anahtarını da türetemez). DM'de karşı tarafın kimlik anahtarı
 bulunamazsa eski türetimde kalınır (tek eski-istemci uyum durumu; türetim
 aksi halde iki tarafta deterministiktir).
 
-Aynı bölümün 5c uygulaması — self-update: duyuru yayını Ayarlar →
-Güvenlik'e taşındı (`SettingsModal` DhIdBlock: tek taze ephemeral tüm
-DM/gdm/kanal bağlamlarına, private asla kaydedilmez); alıcı tarafında
+DH duyurusu hesap anahtarını değiştirmez. Bugün çalınan cihaz için tek çözüm yeni hesaptır. Alıcı tarafında
 **imza reddi** (`bad-signature`) kırmızı güvenlik bandı tetikler
 (`bandFromIngest`) — `malformed`/`unknown-sender` çöp frame sessiz
 düşer, bant spam'lenmez.

@@ -41,10 +41,7 @@ Burada denetçi için ana hatlar:
   varyantı rehberle anlatılır.
 - **Network active** (MITM): TLS + tarayıcı CA deposu; onion varyantı için
   HTTPS-onion önerisi.
-- **Compromised peer device**: ele geçirilen cihaz mevcut hesabı
-  kullanabilir; kurbanın çıkışı self-update (`dh_update`) + cihaz iptali
-  (= rekey zorunlu) ile sınırlı toparlanma. Tam PCS-formel yok
-  (tetikleyici: openmls-wasm stabil).
+- **Ele geçirilen cihaz** — İptal oturumu kapatır. Cihazın kilidi açıksa hesap anahtarının da sızdığını varsay. Kurtarma ifadesi aynı özel anahtarı geri getirir. Bugün çalınan cihaz için tek çözüm yeni hesaptır.
 
 ### Roadmap boşluklarının akıbeti
 
@@ -80,8 +77,7 @@ Audit kapsamına Faz 7 sonrası şu yüzeyler eklendi:
   enforcement. PIN hiçbir mesaj veya kimlik anahtarına girmez.
 - Encrypted client backup: Argon2id + domain-separated AEAD/MAC `.pgvbackup`,
   same-server/fresh-register restore ve G-3b offline identity rewrap.
-- v5 participant MAC deniability ve v4 history compatibility; epoch kurulumunda
-  ML-KEM-768 + DH hybrid KDF.
+- v5 katılımcı MAC ve v4 geçmiş uyumluluğu. Deneysel ML-KEM-768 + DH KDF üretimde epok anahtarı türetmez.
 
 Önerilen sıra iki aşamalıdır. İlk aşama v4/v5 protokolü, ratchet, PQ epoch ve
 anahtar yaşam döngüsü için bağımsız cryptographic design review. İkinci aşama

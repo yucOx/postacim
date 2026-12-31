@@ -13,7 +13,6 @@ import {
   MonitorUp,
   Monitor,
   Play,
-  RefreshCcw,
   ShieldCheck,
   Trash2,
   User,
@@ -43,9 +42,7 @@ import { api } from '../api/client';
 import { useSecurityStore } from '../state/securityStore';
 import { useDeviceStore, parseQrInvitePayload, type DeviceInfo, type QrClaim, type QrInvite, type QrStatus } from '../state/deviceStore';
 import { useBackupStore } from '../state/backupStore';
-import { wsSend } from '../ws/socket';
 import { newDhEphemeral } from '../crypto/dhratchet';
-import { encodeDhUpdatePayload } from '../lib/dhupdate';
 import { generateMnemonic, quizPositions } from '../crypto/bip39';
 import { deviceUnlockSupported, hasDeviceUnlock } from '../crypto/devicekey';
 import { sasEmoji } from '../lib/sas';
@@ -264,7 +261,6 @@ function SecurityTab(): React.ReactNode {
       <MessageDelayBlock />
       <ProfileCoalesceBlock />
       <hr className="border-night-700" />
-      <DhIdBlock />
       <BlockedBlock />
       <button
         type="button"
@@ -536,105 +532,6 @@ function AccountLockBlock(): React.ReactNode {
         <div className="flex gap-2"><button type="submit" disabled={busy} className="btn-lamp flex-1 !text-xs">{busy ? t('settings.security.accountLockBusy') : t('settings.security.accountLockSubmit')}</button><button type="button" className="btn-ghost !text-xs" onClick={() => { setMode(null); setError(null); }}>{t('call.cancel')}</button></div>
       </form>}
     </div>
-  );
-}
-
-// Faz 5d — self-update: ele geçirilme şüphesinde yeni bir DH anahtarı üretilip
-// tüm DM/grup DM/kanal bağlamlarına Ed25519 imzalı dh_update duyurusu olarak
-// yayınlanır (WS opak relay). Alıcılar doğrulayıp TOFU pin'ler — duyuru
-// sonrasındaki DH adımları eski (ele geçirilmiş) cihazın anahtarına bağlı kalmaz.
-function DhIdBlock(): React.ReactNode {
-  const { t } = useT();
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const publish = (): void => {
-    setBusy(true);
-    setError(null);
-    try {
-      const auth = useAuthStore.getState();
-      if (!auth.user || !auth.signPrivateKey) throw new Error(t('settings.security.dhIdNoSignKey'));
-      const app = useAppStore.getState();
-      const targets = [
-        ...app.dms.map((d) => ({ id: d.id, version: d.key_version })),
-        ...app.gdms.map((g) => ({ id: g.id, version: g.key_version })),
-        ...app.communities.flatMap((c) => c.channels.map((ch) => ({ id: ch.id, version: ch.key_version }))),
-      ];
-      // tek taze ephemeral, tüm bağlamlarda aynı kimlik — karşı tarafın pin'i
-      // tutarlı olur; private yarım duyurulan an atılır (asla kaydedilmez)
-      const pub = newDhEphemeral().publicKey;
-      const updateCounter = Number(localStorage.getItem('pgv.dhupdate.counter') ?? '0') + 1;
-      localStorage.setItem('pgv.dhupdate.counter', String(updateCounter));
-      for (const tg of targets) {
-        wsSend({
-          type: 'dh_update',
-          channel_id: tg.id,
-          payload: encodeDhUpdatePayload(
-            tg.id,
-            tg.version,
-            pub,
-            auth.signPrivateKey,
-            auth.deviceId ? { senderId: auth.user.id, deviceId: auth.deviceId, counter: updateCounter } : undefined,
-          ),
-        });
-      }
-      setSent(targets.length);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('settings.security.dhIdFail'));
-    } finally {
-      setBusy(false);
-      setConfirming(false);
-    }
-  };
-
-  return (
-    <div className="rounded-xl border border-night-700 bg-night-850 p-3">
-      <div className="flex items-start gap-2.5">
-        <RefreshCcw size={18} className="mt-0.5 shrink-0 text-lamp-500" />
-        <div className="flex-1">
-          <div className="text-sm text-paper-100">{t('settings.security.dhIdTitle')}</div>
-          <p className="mt-0.5 text-xs text-paper-400">{t('settings.security.dhIdHint')}</p>
-        </div>
-      </div>
-      {sent != null && (
-        <p className="mt-2 rounded border border-lamp-500/60 bg-lamp-100/40 px-2 py-1 text-xs text-lamp-300">
-          {t('settings.security.dhIdDone', { count: sent })}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-2 rounded border border-stamp-500/60 bg-stamp-100 px-2 py-1 text-xs text-red-300">
-          {error}
-        </p>
-      )}
-      <button type="button" onClick={() => setConfirming(true)} disabled={busy} className="btn-ghost mt-3 !text-xs">
-        {t('settings.security.dhIdBtn')}
-      </button>
-      {confirming && (
-        <DhIdConfirm
-          onConfirm={publish}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
-    </div>
-  );
-}
-
-// hedef sayısı onay metninde görünür — ne yayinlanacağı onaydan önce bellidir
-function DhIdConfirm({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }): React.ReactNode {
-  const { t } = useT();
-  const app = useAppStore.getState();
-  const count =
-    app.dms.length + app.gdms.length + app.communities.reduce((n, c) => n + c.channels.length, 0);
-  return (
-    <ConfirmDialog
-      title={t('settings.security.dhIdConfirmTitle')}
-      message={t('settings.security.dhIdConfirmMsg', { count })}
-      confirmLabel={t('settings.security.dhIdBtn')}
-      onConfirm={onConfirm}
-      onCancel={onCancel}
-    />
   );
 }
 
@@ -943,14 +840,12 @@ function DevicesTab(): React.ReactNode {
   const revokeDevice = useDeviceStore((s) => s.revokeDevice);
   const authPrivateKey = useAuthStore((s) => s.privateKey);
   const authSignPrivateKey = useAuthStore((s) => s.signPrivateKey);
-  const startQrInvite = useDeviceStore((s) => s.startQrInvite);
   const qrInvite = useDeviceStore((s) => s.qrInvite);
   const [linkMode, setLinkMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<DeviceInfo | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [qrBusy, setQrBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [qrClaim, setQrClaim] = useState<QrClaim | null>(null);
   const [qrSasEmojis, setQrSasEmojis] = useState<string[] | null>(null);
@@ -1087,17 +982,7 @@ function DevicesTab(): React.ReactNode {
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={() => setLinkMode(true)}
-        disabled={busy}
-        className="btn-lamp !text-xs"
-      >
-        {t('settings.devices.qrScan')}
-      </button>
-      <button type="button" className="btn-ghost !text-xs" disabled={qrBusy} onClick={() => void (async () => { setQrBusy(true); try { await startQrInvite(); } catch (e) { setError(e instanceof Error ? e.message : t('settings.devices.provisionFailed')); } finally { setQrBusy(false); } })()}>
-        {t('settings.devices.qrCreate')}
-      </button>
+      {/* Y24: QR entry points stay hidden until devices have separate keys. */}
       {qrInvite && <div className="rounded border border-night-700 bg-night-900 p-3 text-xs text-paper-300">
         <p>{t('settings.devices.qrWaiting')}</p>
         <QrMatrix value={JSON.stringify(qrInvite)} />
@@ -1299,7 +1184,6 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
       <Modal title={t('settings.devices.linkBtn')} onClose={onClose}>
         <div className="flex w-full min-w-0 flex-col gap-3 text-sm text-paper-200">
           <p className="text-xs text-paper-400">{t('settings.devices.linkIntro')}</p>
-          <button onClick={() => setQrJoin(true)} className="btn-ghost">{t('settings.devices.qrScan')}</button>
           {qrJoin && <>
             {qrScanning ? (
               <>
@@ -1311,7 +1195,6 @@ function LinkModal({ onClose, onError }: { onClose: () => void; onError: (e: str
               <>
                 <input className="input" value={qrCode} onChange={(e) => setQrCode(e.target.value)} placeholder={t('settings.devices.qrManual')} />
                 <button className="btn-lamp" onClick={() => void beginQrJoin(qrCode)}>{t('settings.devices.qrManual')}</button>
-                <button className="btn-ghost" onClick={beginQrCamera}>{t('settings.devices.qrScan')}</button>
               </>
             )}
           </>}
