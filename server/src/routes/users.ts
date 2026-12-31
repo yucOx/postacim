@@ -5,6 +5,9 @@ import { revokeAllSessions } from '../auth/sessions.js';
 import { areFriends, removeFriend } from '../lib/social.js';
 import { hub } from '../ws/hub.js';
 import { verifyAccountPin } from '../auth/accountLock.js';
+import { communityChannels } from '../lib/access.js';
+import { closeVoiceRoom } from '../livekit.js';
+import { gdmMemberIds } from './gdms.js';
 
 export async function userRoutes(app: FastifyInstance): Promise<void> {
   // aktiflik tercihi (Discord "görünmez"): hidden=true iken sunucu bu
@@ -146,6 +149,15 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         db.prepare(`DELETE FROM attachments WHERE scope = 'dm' AND channel_id IN (${dmIds})`).run(uid, uid);
         db.prepare('DELETE FROM dm_channels WHERE user_a = ? OR user_b = ?').run(uid, uid);
 
+        // Capture current versions before membership is removed. Empty groups
+        // cascade their pending row when deleted below.
+        const groups = db.prepare(`
+          INSERT OR REPLACE INTO gdm_rotation_pending(channel_id, key_version, departed_user_id)
+          SELECT g.id, g.key_version, m.user_id FROM gdm_channels g
+          JOIN gdm_members m ON m.channel_id = g.id WHERE m.user_id = ?
+          RETURNING channel_id
+        `).all(uid) as { channel_id: string }[];
+
         // group DMs: drop membership + keys; groups they created hand the
         // creator role to the earliest remaining member (or die with them)
         db.prepare('DELETE FROM gdm_keys WHERE user_id = ?').run(uid);
@@ -175,6 +187,13 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         // messages, bans, invites and all wrapped/join keys cascade)
         db.prepare('DELETE FROM communities WHERE owner_id = ?').run(uid);
 
+        // As on member removal, freeze surviving channels and retire invites
+        // carrying the old keys before user deletion cascades memberships.
+        const joined = 'SELECT community_id FROM members WHERE user_id = ?';
+        const communities = db.prepare(joined).all(uid) as { community_id: string }[];
+        db.prepare(`UPDATE channels SET needs_rekey = 1 WHERE community_id IN (${joined})`).run(uid);
+        db.prepare(`DELETE FROM invites WHERE community_id IN (${joined})`).run(uid);
+
         // tepkiler message_id FK'suz (scope'lu id'ler tablolar arası çakışır) —
         // yukarıda hard-silinen mesajlara takılı kalan yetim satırları süpür.
         // Kullanıcının kendi tepkileri user_id FK cascade'i ile zaten gider.
@@ -192,8 +211,28 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         // ban/join-request/session rows cascade from here)
         revokeAllSessions(uid);
         db.prepare('DELETE FROM users WHERE id = ?').run(uid);
+        return { groups, communities };
       });
-      del();
+      // Only wake connected members after the new bootstrap state commits.
+      const { groups, communities } = del();
+      for (const { channel_id } of groups) {
+        for (const member of gdmMemberIds(channel_id)) {
+          hub.sendToUser(member, { type: 'gdm:updated', channel_id });
+        }
+      }
+      for (const { community_id } of communities) {
+        const channels = communityChannels(community_id);
+        hub.leaveCommunity(uid, community_id);
+        for (const channel of channels) {
+          if (channel.type !== 'voice') continue;
+          hub.broadcast(community_id, { type: 'voice:frozen', channel_id: channel.id });
+          void closeVoiceRoom(channel);
+        }
+        hub.broadcast(community_id, {
+          type: 'community:member_removed', community_id, user_id: uid,
+          affected_channel_ids: channels.map((channel) => channel.id),
+        });
+      }
       return { ok: true };
     },
   );

@@ -50,3 +50,23 @@ it('K4/O6: recoverLogin preserves recovered signing identity in memory and passw
   ]); // No replacement signing-key registration.
   expect(refreshDeviceUnlockAm).toHaveBeenCalledOnce();
 });
+
+it('password login sets no recovery marker', async () => {
+  const identity = generateIdentity();
+  const kek = randomBytes(32);
+  vi.mocked(deriveKeys).mockResolvedValue({ kek, authMaterial: randomBytes(32) });
+  vi.mocked(api).mockResolvedValueOnce({ kdf_salt: 'ab'.repeat(16) }).mockResolvedValueOnce({ user: {
+    id: 'login-user', nick: 'Login', public_key: b64(identity.publicKey),
+    key_blob: sealIdentityBlob(identity.privateKey, kek, generateSignIdentity().signPrivateKey, generateDeviceId()),
+  } });
+  const setItem = vi.fn();
+  vi.stubGlobal('localStorage', { setItem });
+  vi.stubGlobal('window', new EventTarget());
+  try {
+    await useAuthStore.getState().login('Login', 'test-only-password');
+    expect(useAuthStore.getState().status).toBe('authed');
+    expect(setItem).not.toHaveBeenCalledWith('postacim.recovered:login-user', expect.anything());
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

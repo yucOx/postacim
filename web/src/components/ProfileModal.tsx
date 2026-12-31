@@ -7,9 +7,80 @@ import { deviceUnlockSupported, hasDeviceUnlock } from '../crypto/devicekey';
 import { useSecurityStore } from '../state/securityStore';
 import Avatar from './Avatar';
 import Modal from './Modal';
-import ConfirmDialog from './ConfirmDialog';
+import { deriveKeys } from '../crypto/argon2';
+import { b64 } from '../crypto/bytes';
+import { serverMsg } from '../lib/serverMsg';
 import { SponsorNote } from './SponsorNote';
 import { useT } from '../i18n/I18nProvider';
+
+export function DeleteAccountDialog({ nick, onCancel, onDeleted }: {
+  nick: string;
+  onCancel: () => void;
+  onDeleted: () => Promise<void>;
+}) {
+  const { t } = useT();
+  const [password, setPassword] = useState('');
+  const [pin, setPin] = useState('');
+  const [needsPin, setNeedsPin] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const canSubmit = !busy && password.length > 0 && (!needsPin || /^\d{6,8}$/.test(pin));
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!canSubmit) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { kdf_salt } = await api<{ kdf_salt: string }>(`/auth/kdf-params?nick=${encodeURIComponent(nick)}`);
+      const { authMaterial } = await deriveKeys(password, kdf_salt);
+      await api('/users/me', {
+        method: 'DELETE',
+        body: { auth_material: b64(authMaterial), ...(needsPin ? { pin } : {}) },
+      });
+      await onDeleted();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && err.message.includes('kimlik bilgisi')) {
+        setError(serverMsg('şifre doğrulanamadı'));
+        setPassword('');
+        setPin('');
+      } else if (err instanceof ApiError && err.status === 403 && err.message === 'PIN gerekli') {
+        setNeedsPin(true);
+        if (pin) setError(t('settings.security.accountLockWrong'));
+        setPin('');
+      } else {
+        setError(err instanceof Error ? err.message : t('common.failed'));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={t('profile.deleteTitle')} onClose={() => { if (!busy) onCancel(); }}>
+      <form className="space-y-4" onSubmit={submit}>
+        <p className="text-sm text-paper-300">{t('profile.deleteMessage')}</p>
+        <label className="block text-sm">
+          {t('settings.security.accountLockPassword')}
+          <input className="input mt-1 w-full" type="password" autoComplete="current-password"
+            required autoFocus disabled={busy} value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {needsPin && (
+          <label className="block text-sm">
+            {t('settings.security.accountLockDeletePrompt')}
+            <input className="input mt-1 w-full" type="password" inputMode="numeric" autoComplete="off"
+              required autoFocus disabled={busy} minLength={6} maxLength={8} value={pin} onChange={(e) => setPin(e.target.value)} />
+          </label>
+        )}
+        {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-ghost" disabled={busy} onClick={onCancel}>{t('confirm.cancel')}</button>
+          <button type="submit" className="btn-stamp" disabled={!canSubmit}>{t('profile.deleteConfirm')}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 export default function ProfileModal({ onClose }: { onClose: () => void }): React.ReactNode {
   const { t } = useT();
@@ -28,8 +99,6 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
   const [previewBytes, setPreviewBytes] = useState<number>(0);
   const [hasAvatar, setHasAvatar] = useState<boolean>(user?.avatar_updated_at != null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteNeedsPin, setDeleteNeedsPin] = useState(false);
-  const [deletePin, setDeletePin] = useState('');
   // cihaz kilidi: destek yoksa bölüm hiç render edilmez
   const [deviceSupported, setDeviceSupported] = useState(false);
   const [deviceActive, setDeviceActive] = useState<boolean | null>(null);
@@ -63,22 +132,6 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
   };
 
   if (!user) return null;
-
-  const onDeleteAccount = async (pin?: string): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api('/users/me', { method: 'DELETE', ...(pin ? { body: { pin } } : {}) });
-      await logout();
-      onClose();
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) setDeleteNeedsPin(true);
-      if (err instanceof ApiError && err.status === 429) setError(t('settings.security.accountLockCooldown', { seconds: 30 }));
-      setConfirmDelete(false);
-      setError(err instanceof Error ? err.message : t('common.failed'));
-      setBusy(false);
-    }
-  };
 
   const onPick = (): void => fileRef.current?.click();
 
@@ -262,20 +315,14 @@ export default function ProfileModal({ onClose }: { onClose: () => void }): Reac
           {t('profile.deleteAccount')}
         </button>
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-        {deleteNeedsPin && (
-          <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void onDeleteAccount(deletePin); }}>
-            <input className="input min-w-0 flex-1" type="password" inputMode="numeric" minLength={6} maxLength={8} value={deletePin} onChange={(e) => setDeletePin(e.target.value)} placeholder={t('settings.security.accountLockDeletePrompt')} autoFocus />
-            <button type="submit" disabled={busy || deletePin.length < 6} className="btn-lamp !text-xs">{t('profile.deleteConfirm')}</button>
-          </form>
-        )}
         {confirmDelete && (
-          <ConfirmDialog
-            title={t('profile.deleteTitle')}
-            danger
-            confirmLabel={t('profile.deleteConfirm')}
-            message={t('profile.deleteMessage')}
-            onConfirm={() => void onDeleteAccount()}
+          <DeleteAccountDialog
+            nick={user.nick}
             onCancel={() => setConfirmDelete(false)}
+            onDeleted={async () => {
+              await logout();
+              onClose();
+            }}
           />
         )}
         <div className="mt-2 border-t border-night-700 pt-3">

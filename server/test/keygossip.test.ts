@@ -1,6 +1,7 @@
 // Faz 6 — WS keylog_head opak relay: üye duyurusu topluluk kitleye gider,
 // üye olmayan almaz, sığ sınır dışı düşer, payload saklanmaz (hardening
 // deseni: plaintext invariant — server için tablo bile yok).
+import { generateKeyPairSync, sign } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startServer, makeUser, inviteJoin, type TestServer, type TestUser } from './helpers';
@@ -67,6 +68,24 @@ const settle = () => new Promise((r) => setTimeout(r, 300));
 const headsOf = (events: Ev[]): Ev[] => events.filter((e) => e.type === 'keylog_head');
 
 describe('keylog_head relay — topluluk kitleye', () => {
+  it('forwards the authenticated member signature intact', async () => {
+    const sender = await wsCollect(member.token);
+    const listener = await wsCollect(owner.token);
+    try {
+      const { privateKey } = generateKeyPairSync('ed25519');
+      const signature = sign(null, Buffer.from(`pgv-keylog-gossip:v1|42|${HASH}`), privateKey).toString('base64');
+      sender.send({ type: 'keylog_head', id: 42, hash: HASH, communities: [comId], signer_id: member.userId, signature });
+      await settle();
+      expect(headsOf(listener.events)).toEqual([{
+        type: 'keylog_head', community_id: comId, id: 42, hash: HASH,
+        from: member.userId, signer_id: member.userId, signature,
+      }]);
+    } finally {
+      sender.close();
+      listener.close();
+    }
+  });
+
   it('üye duyurusu üye olan kitleye iletilir, üye olmayan almaz', async () => {
     const sender = await wsCollect(member.token);
     const listener = await wsCollect(owner.token);

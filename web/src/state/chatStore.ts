@@ -67,6 +67,7 @@ export interface DisplayMessage {
   sealedSender?: boolean;
   senderUnverified?: boolean;
   system?: boolean;
+  renewalOwner?: string;
 }
 
 interface ChatState {
@@ -75,6 +76,7 @@ interface ChatState {
   sending: boolean;
   /** message id -> arrival time (own messages only); drives the fresh-postmark stamp */
   sealAt: Record<number, number>;
+  addSystemLine: (channelId: string, body: string) => void;
   loadHistory: (channelId: string) => Promise<void>;
   loadOlder: (channelId: string) => Promise<void>;
   send: (channelId: string, body: string, replyTo?: number) => Promise<void>;
@@ -230,11 +232,55 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
   }
 }
 
+// Persist only local renewal events. Never serialize decrypted chat history.
+type Renewal = Pick<DisplayMessage, 'id' | 'sentAt' | 'body'>;
+
+function renewalKey(channelId: string, account?: string) {
+  return account ? `postacim.renewals.v1:${account}:${channelId}` : null;
+}
+
+function renewalLines(channelId: string, current: DisplayMessage[]) {
+  const renewalOwner = useAuthStore.getState().user?.id;
+  const key = renewalKey(channelId, renewalOwner);
+  const lines = new Map<number, DisplayMessage>();
+  if (key) {
+    try {
+      const stored: Renewal[] = JSON.parse(localStorage.getItem(key) ?? '[]');
+      for (const { id, sentAt, body } of stored) {
+        if (!Number.isSafeInteger(id) || id >= 0 || !Number.isFinite(sentAt) || typeof body !== 'string') continue;
+        lines.set(id, { id, channelId, renewalOwner, senderId: '', nick: '', sentAt, body, reactions: [], system: true });
+      }
+    } catch { /* blocked or malformed storage: retain in-memory lines */ }
+  }
+  for (const line of current) if (line.system && line.renewalOwner === renewalOwner) lines.set(line.id, line);
+  return [...lines.values()];
+}
+
+export function mergeRenewals(channelId: string, history: DisplayMessage[], current: DisplayMessage[]) {
+  const lines = renewalLines(channelId, current);
+  return lines.length ? [...history, ...lines].sort((a, b) => a.sentAt - b.sentAt) : history;
+}
+
+export function addRenewal(channelId: string, body: string, current: DisplayMessage[]) {
+  const lines = renewalLines(channelId, current);
+  const renewalOwner = useAuthStore.getState().user?.id;
+  const sentAt = Date.now();
+  const id = lines.reduce((next, line) => Math.min(next, line.id - 1), -sentAt);
+  const line = { id, channelId, renewalOwner, senderId: '', nick: '', sentAt, body, reactions: [], system: true };
+  const key = renewalKey(channelId, renewalOwner);
+  if (key) {
+    try {
+      localStorage.setItem(key, JSON.stringify([...lines, line].map(({ id, sentAt, body }) => ({ id, sentAt, body }))));
+    } catch { /* quota or private browsing: retain in memory */ }
+  }
+  return [...current, line];
+}
+
 const insertSorted = (list: DisplayMessage[], m: DisplayMessage): DisplayMessage[] => {
   if (list.some((x) => x.id === m.id)) return list;
   if (list.length === 0 || m.id > (list[list.length - 1]!.id)) return [...list, m];
   const next = [...list, m];
-  next.sort((a, b) => a.id - b.id);
+  next.sort((a, b) => a.sentAt - b.sentAt || a.id - b.id);
   return next;
 };
 
@@ -253,11 +299,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
   hasMore: {},
   sending: false,
   sealAt: {},
-  addSystemLine: (channelId: string, body: string) => set((s) => {
-    const id = -Date.now();
-    const line = { id, channelId, senderId: '', nick: '', sentAt: Date.now(), body, reactions: [], system: true };
-    return { messages: { ...s.messages, [channelId]: insertSorted(s.messages[channelId] ?? [], line) } };
-  }),
+  addSystemLine: (channelId, body) => set((s) => ({
+    messages: { ...s.messages, [channelId]: addRenewal(channelId, body, s.messages[channelId] ?? []) },
+  })),
 
   loadHistory: async (channelId) => {
     const res = await api<{ messages: ChatMessage[]; has_more: boolean }>(
@@ -271,7 +315,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set((s) => ({
       messages: {
         ...s.messages,
-        [channelId]: display,
+        [channelId]: mergeRenewals(channelId, display, s.messages[channelId] ?? []),
       },
       hasMore: { ...s.hasMore, [channelId]: res.has_more },
     }));
@@ -280,7 +324,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   loadOlder: async (channelId) => {
     if (loadingOlder.has(channelId)) return;
     const list = get().messages[channelId] ?? [];
-    const oldest = list[0]?.id;
+    const oldest = list.find((m) => !m.system)?.id;
     if (!oldest) return;
     loadingOlder.add(channelId);
     try {
@@ -292,7 +336,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set((s) => ({
         messages: {
           ...s.messages,
-          [channelId]: [...older, ...(s.messages[channelId] ?? [])],
+          [channelId]: [...older, ...(s.messages[channelId] ?? [])].sort((a, b) => a.sentAt - b.sentAt),
         },
         hasMore: { ...s.hasMore, [channelId]: res.has_more },
       }));

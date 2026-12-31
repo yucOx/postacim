@@ -118,7 +118,19 @@ const readChannel = async (c: Client, channel: string) => {
   await as(c).chat.getState().loadHistory(channel);
   return lines(c.mods.chat.getState().messages[channel] as Row[]);
 };
-const warning = (c: Client) => c.mods.sec.getState().keylogWarning;
+const warning = (c: Client) => {
+  const { keylogWarning, untrustedKeyWarning } = c.mods.sec.getState();
+  return keylogWarning ?? untrustedKeyWarning;
+};
+const expectNoWarnings = (c: Client) => {
+  const { keylogWarning, untrustedKeyWarning } = c.mods.sec.getState();
+  expect(keylogWarning).toBeNull();
+  expect(untrustedKeyWarning).toBeNull();
+};
+const expectUntrustedEnvelope = (c: Client) => {
+  expect(c.mods.sec.getState().keylogWarning).toBeNull();
+  expect(warning(c)).toBe('güvenilmez sohbet anahtarı reddedildi');
+};
 
 beforeAll(async () => {
   await sodiumReady;
@@ -181,7 +193,7 @@ describe('iki gerçek istemci yazışıyor', () => {
     for (const c of [await reload(ada), await reload(bora)]) {
       expect(await readDm(c, dm)).toEqual(['ada: selam', 'bora: merhaba']);
       expect(await readDm(c, group)).toEqual(['ada: gruba selam', 'cem: buradayım']);
-      expect(warning(c)).toBeNull();
+      expectNoWarnings(c);
     }
   }, 60_000);
 
@@ -208,7 +220,7 @@ describe('iki gerçek istemci yazışıyor', () => {
     // 2. dönemin anahtarını imzalayan artık üye değil; mesajlar yine de açılmalı
     const tazelenmis = await reload(eski);
     expect(await readDm(tazelenmis, group)).toEqual(['kuran: bir', 'kuran: iki', 'yeniuye: üç']);
-    expect(warning(tazelenmis)).toBeNull();
+    expectNoWarnings(tazelenmis);
   }, 60_000);
 });
 
@@ -235,7 +247,7 @@ describe('topluluk', () => {
     await as(sahip).chat.getState().send(com.text, 'atıldıktan sonra');
     const tazelenmis = await reload(uye);
     expect(await readChannel(tazelenmis, com.text)).toEqual(['uyebir: atılmadan önce', 'sahip: atıldıktan sonra']);
-    expect(warning(tazelenmis)).toBeNull();
+    expectNoWarnings(tazelenmis);
   }, 60_000);
 
   it('iki sekme aynı anda yenilerse kanal kimseye kapanmaz', async () => {
@@ -277,7 +289,7 @@ describe('topluluk', () => {
     await sync(sahip, sekme, uye);
     await as(uye).chat.getState().send(com.text, 'hâlâ açık');
     expect(await readChannel(sekme, com.text)).toEqual(['uyeiki: hâlâ açık']);
-    expect(warning(uye)).toBeNull();
+    expectNoWarnings(uye);
   }, 60_000);
 });
 
@@ -312,7 +324,7 @@ describe('kötü sunucu', () => {
         expect(held(kurban)).toBe(false);
         const fresh = await reload(kurban);
         expect(held(fresh)).toBe(false);
-        expect(warning(fresh)).toBeTruthy();
+        expectUntrustedEnvelope(fresh);
         // reddedilen anahtar /my-key üzerinden de geri gelmemeli
         await expect(as(fresh).chat.getState().send(com.text, 'gizli')).rejects.toThrow();
         await expect(as(fresh).dm.getState().send(dm, 'gizli')).rejects.toThrow();
@@ -349,7 +361,7 @@ describe('kötü sunucu', () => {
           await sync(fresh);
         }
         await expect(as(fresh).chat.getState().send(com.text, 'gizli')).rejects.toThrow(/doğrulanamadı|could not be verified/);
-        expect(warning(fresh)).toBeTruthy();
+        expectUntrustedEnvelope(fresh);
       } finally {
         tamper = null;
       }
@@ -403,5 +415,5 @@ it('aynı hesabın eski sürümü DM anahtarını imzasız yeniden paketlerse ye
   expect(res.status).toBe(204);
   const fresh = await reload(ben);
   expect(await readDm(fresh, dm)).toEqual(['karsitaraf: okunuyor mu']);
-  expect(warning(fresh)).toBeNull();
+  expectNoWarnings(fresh);
 }, 60_000);

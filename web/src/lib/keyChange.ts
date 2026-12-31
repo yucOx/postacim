@@ -10,6 +10,8 @@ export interface IdentityChange {
   userId: string;
   old: string;
   new: string;
+  encryptionKey?: string;
+  encryptionOnly?: boolean;
 }
 
 type IdentityEntry = Pick<KeyLogEntry, 'user_id' | 'sign_public_key'> & { public_key?: string | null };
@@ -27,9 +29,13 @@ export function detectIdentityChanges(
   const out: IdentityChange[] = [];
   for (const [userId, peer] of Object.entries(pinnedPeers)) {
     const current = latest.get(userId);
-    const encryptionChanged = peer.publicKey && latestEncryption.get(userId) && latestEncryption.get(userId) !== peer.publicKey;
-    if (peer.verified && ((peer.signPublicKey && current && current !== peer.signPublicKey) || encryptionChanged)) {
-      out.push({ userId, old: peer.signPublicKey ?? peer.publicKey!, new: current ?? latestEncryption.get(userId)! });
+    if (!peer.verified) continue;
+    const encryption = latestEncryption.get(userId);
+    const changed = peer.publicKey && encryption && encryption !== peer.publicKey;
+    if (peer.signPublicKey && current && current !== peer.signPublicKey) {
+      out.push({ userId, old: peer.signPublicKey, new: current, ...(changed && { encryptionKey: encryption }) });
+    } else if (changed) {
+      out.push({ userId, old: peer.publicKey!, new: encryption, encryptionKey: encryption, encryptionOnly: true });
     }
   }
   return out;
@@ -63,18 +69,19 @@ export function shouldBlockIdentityCall(peerId: string, changedPeers: ReadonlySe
 }
 
 const STORAGE_KEY = 'postacim.identity-key-pins.v1';
+const ENCRYPTION_STORAGE = 'postacim.identity-encryption-pins.v1';
 const APPROVED_SIGN_STORAGE = 'postacim.approved-sign-keys.v1';
 const DISMISSED_SIGN_STORAGE = 'postacim.dismissed-sign-keys.v1';
 
-function readPins(): Record<string, string> {
+function readPins(storage = STORAGE_KEY): Record<string, string> {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storage);
     return raw ? (JSON.parse(raw) as Record<string, string>) : {};
   } catch { return {}; }
 }
 
-function writePins(pins: Record<string, string>): void {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(pins)); } catch { /* state remains fail-closed in SecurityStore */ }
+function writePins(pins: Record<string, string>, storage = STORAGE_KEY): void {
+  try { localStorage.setItem(storage, JSON.stringify(pins)); } catch { /* state remains fail-closed in SecurityStore */ }
 }
 
 function approvedSignKeys(accountId: string): string[] {
@@ -115,10 +122,17 @@ export function recoverySignKeyAlarm(
   return { alarm: true, changedKey: own };
 }
 
-export function acceptIdentityChange(userId: string, newSignPublicKey: string): void {
-  const pins = readPins();
-  pins[userId] = newSignPublicKey;
-  writePins(pins);
+export function acceptIdentityChange(change: IdentityChange): void {
+  if (change.encryptionKey) {
+    const pins = readPins(ENCRYPTION_STORAGE);
+    pins[change.userId] = change.encryptionKey;
+    writePins(pins, ENCRYPTION_STORAGE);
+  }
+  if (!change.encryptionOnly) {
+    const pins = readPins();
+    pins[change.userId] = change.new;
+    writePins(pins);
+  }
 }
 
 /** Record first verified key. Later boots compare against this saved baseline. */
@@ -126,21 +140,16 @@ export function observeVerifiedIdentityKeys(
   entries: IdentityEntry[],
   verifiedUserIds: ReadonlySet<string>,
 ): IdentityChange[] {
-  const latest = new Map<string, string>();
-  const first = new Map<string, string>();
-  const encryption = new Map<string, string>();
-  for (const entry of entries) {
-    if (entry.public_key) encryption.set(entry.user_id, entry.public_key);
-    if (!entry.sign_public_key || !verifiedUserIds.has(entry.user_id)) continue;
-    first.set(entry.user_id, first.get(entry.user_id) ?? entry.sign_public_key);
-    latest.set(entry.user_id, entry.sign_public_key);
-  }
   const pins = readPins();
+  const encryption = readPins(ENCRYPTION_STORAGE);
   const pinnedPeers: Record<string, PinnedPeer> = {};
-  for (const [userId, signPublicKey] of latest) {
-    if (pins[userId] === undefined) pins[userId] = first.get(userId) ?? signPublicKey;
-    pinnedPeers[userId] = { signPublicKey: pins[userId]!, verified: true, publicKey: encryption.get(userId) };
+  for (const { user_id, sign_public_key, public_key } of entries) {
+    if (!verifiedUserIds.has(user_id)) continue;
+    if (sign_public_key) pins[user_id] ??= sign_public_key;
+    if (public_key) encryption[user_id] ??= public_key;
+    pinnedPeers[user_id] = { signPublicKey: pins[user_id] ?? null, verified: true, publicKey: encryption[user_id] };
   }
   writePins(pins);
+  writePins(encryption, ENCRYPTION_STORAGE);
   return detectIdentityChanges(entries, pinnedPeers);
 }

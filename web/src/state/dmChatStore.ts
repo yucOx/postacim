@@ -1,3 +1,4 @@
+import { addRenewal, mergeRenewals } from './chatStore';
 import type { FileDraft } from '../lib/fileshare';
 import { create } from 'zustand';
 import { api, apiMultipart } from '../api/client';
@@ -324,7 +325,7 @@ const insertSorted = (list: DmDisplayMessage[], m: DmDisplayMessage): DmDisplayM
   if (list.some((x) => x.id === m.id)) return list;
   if (list.length === 0 || m.id > (list[list.length - 1]!.id)) return [...list, m];
   const next = [...list, m];
-  next.sort((a, b) => a.id - b.id);
+  next.sort((a, b) => a.sentAt - b.sentAt || a.id - b.id);
   return next;
 };
 
@@ -343,11 +344,9 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
   hasMore: {},
   decrypting: {},
   sending: false,
-  addSystemLine: (dmId, body) => set((s) => {
-    const id = -Date.now();
-    const line = { id, channelId: dmId, senderId: '', nick: '', sentAt: Date.now(), body, reactions: [], system: true };
-    return { messages: { ...s.messages, [dmId]: [...(s.messages[dmId] ?? []), line] } };
-  }),
+  addSystemLine: (dmId, body) => set((s) => ({
+    messages: { ...s.messages, [dmId]: addRenewal(dmId, body, s.messages[dmId] ?? []) },
+  })),
 
   loadHistory: async (dmId) => {
     await runDecryptHydration(
@@ -363,7 +362,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
         set((s) => ({
           messages: {
             ...s.messages,
-            [dmId]: display,
+            [dmId]: mergeRenewals(dmId, display, s.messages[dmId] ?? []),
           },
           hasMore: { ...s.hasMore, [dmId]: res.has_more },
         }));
@@ -375,7 +374,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
   loadOlder: async (dmId) => {
     if (loadingOlder.has(dmId)) return;
     const list = get().messages[dmId] ?? [];
-    const oldest = list[0]?.id;
+    const oldest = list.find((m) => !m.system)?.id;
     if (!oldest) return;
     loadingOlder.add(dmId);
     try {
@@ -388,7 +387,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
       set((s) => ({
         messages: {
           ...s.messages,
-          [dmId]: [...older, ...(s.messages[dmId] ?? [])],
+          [dmId]: [...older, ...(s.messages[dmId] ?? [])].sort((a, b) => a.sentAt - b.sentAt),
         },
         hasMore: { ...s.hasMore, [dmId]: res.has_more },
       }));

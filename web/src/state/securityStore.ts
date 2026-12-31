@@ -1,9 +1,40 @@
+import { toast } from '../components/Toast';
 import { create } from 'zustand';
 import { b64 } from '../crypto/bytes';
-import { fetchFullLog, headFingerprint, syncKeyLog, type KeyLogHead } from '../lib/keytransparency';
+import { fetchFullLog, headFingerprint, loadHead, verifyChain, syncKeyLog, type KeyLogHead } from '../lib/keytransparency';
 import { publishKeylogHead } from '../lib/keygossip';
 import { acceptIdentityChange, approveRecoveredSignKey, dismissRecoveredSignKey, isApprovedRecoveredSignKey, isDismissedRecoveredSignKey, type IdentityChange } from '../lib/keyChange';
 import { requestPqForceRekey } from '../lib/pqWindowRekey';
+
+type RecoveryApproval = { accountId: string; key: string; changedAt: string };
+const ownMismatch = 'sunucu kimliğinizi başka bir anahtarla yayınlıyor';
+const noApprovals = { recoveryApproval: null, pendingRecoveryApprovals: [] };
+let checkVersion = 0;
+
+// syncKeyLog saves the validated head before returning an own-key mismatch.
+// Only offer approvals for that exact chain, never for a different second response.
+async function recoveryState(accountId: string, publicKey: string, live: string) {
+  const blocked = { ...noApprovals, keylogWarning: ownMismatch };
+  const head = loadHead();
+  if (!head) return blocked;
+  const entries = (await fetchFullLog()).entries.slice(0, head.id);
+  if (entries.length !== head.id || !(await verifyChain(entries, head)).ok) return blocked;
+  const own = entries.filter((row) => row.user_id === accountId);
+  const last = own.at(-1);
+  if (last?.sign_public_key !== live || last.public_key !== publicKey) {
+    return { ...blocked, keylogWarning: ownMismatch + ' — yeniden giriş yapın' };
+  }
+  const pending = new Map<string, RecoveryApproval>();
+  for (const row of own) {
+    if (row.public_key !== publicKey) return blocked;
+    const key = row.sign_public_key;
+    if (!key || key === live || pending.has(key) || isApprovedRecoveredSignKey(accountId, key)) continue;
+    if (isDismissedRecoveredSignKey(accountId, key)) return blocked;
+    pending.set(key, { accountId, key, changedAt: new Date(row.created_at).toLocaleDateString() });
+  }
+  const pendingRecoveryApprovals = [...pending.values()];
+  return { pendingRecoveryApprovals, recoveryApproval: pendingRecoveryApprovals[0] ?? null, keylogWarning: null };
+}
 
 // Anahtar defteri doğrulamasının UI yansıması: head damga olarak profilde
 // durur, çelişki kırmızı uyarı olarak Shell'in en üstünde. Ağ/sunucu hatası
@@ -27,7 +58,10 @@ interface SecurityState {
   keylogForkWarning: string | null;
   identityChanges: Record<string, IdentityChange>;
   identityChangeWarning: string | null;
-  recoveryApproval: { accountId: string; key: string; changedAt: string } | null;
+  recoveryApproval: RecoveryApproval | null;
+  pendingRecoveryApprovals: RecoveryApproval[];
+  unseenSignerWarning: string | null;
+  untrustedKeyWarning: string | null;
   approveRecoveryKey: () => void;
   rejectRecoveryKey: () => void;
   flagIdentityChange: (change: IdentityChange, nick?: string) => void;
@@ -50,18 +84,25 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
   keylogForkWarning: null,
   identityChanges: {},
   identityChangeWarning: null,
-  recoveryApproval: null,
+  ...noApprovals,
+  unseenSignerWarning: null,
+  untrustedKeyWarning: null,
   approveRecoveryKey: () => {
     const item = get().recoveryApproval;
     if (!item) return;
     approveRecoveredSignKey(item.accountId, item.key);
-    set({ recoveryApproval: null, keylogWarning: null });
+    if (!isApprovedRecoveredSignKey(item.accountId, item.key)) {
+      set({ keylogWarning: ownMismatch });
+      return;
+    }
+    const pendingRecoveryApprovals = get().pendingRecoveryApprovals.slice(1);
+    set({ pendingRecoveryApprovals, recoveryApproval: pendingRecoveryApprovals[0] ?? null });
   },
   rejectRecoveryKey: () => {
     const item = get().recoveryApproval;
     if (!item) return;
     dismissRecoveredSignKey(item.accountId, item.key);
-    set({ recoveryApproval: null });
+    set({ ...noApprovals, keylogWarning: ownMismatch });
   },
 
   flagIdentityChange: (change, nick) => {
@@ -88,7 +129,7 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
 
   reverifyIdentity: (userId) => {
     const change = get().identityChanges[userId];
-    if (change) acceptIdentityChange(userId, change.new);
+    if (change) acceptIdentityChange(change);
     get().clearIdentityChange(userId);
   },
 
@@ -98,7 +139,16 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
   },
 
   flagKeylogWarning: (code) => {
-    set({ keylogWarning: code });
+    // Envelope notices arrive via the existing appStore warning callback.
+    if (code === 'yeni imzalayan doğrulanamadı') {
+      set({ unseenSignerWarning: code });
+      toast.info(code);
+    } else if (code === 'güvenilmez sohbet anahtarı reddedildi') {
+      set({ untrustedKeyWarning: code });
+      toast.error(code);
+    } else {
+      set({ keylogWarning: code });
+    }
   },
 
   flagKeylogFork: (code) => {
@@ -110,37 +160,27 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
   clearKeylogFork: () => set({ keylogForkWarning: null }),
 
   runKeyLogCheck: async (userId, publicKey, signPublicKey) => {
+    const version = ++checkVersion;
+    const encryption = b64(publicKey);
+    const live = signPublicKey ? b64(signPublicKey) : undefined;
     try {
-      const r = await syncKeyLog({ myUserId: userId, myPublicKeyB64: b64(publicKey), mySignPublicKeyB64: signPublicKey ? b64(signPublicKey) : undefined });
+      const r = await syncKeyLog({ myUserId: userId, myPublicKeyB64: encryption, mySignPublicKeyB64: live });
+      if (version !== checkVersion) return;
       if (r.ok) {
-        set({ keylogHead: r.head, keylogStamp: headFingerprint(r.head), keylogUnavailable: !r.independent, keylogWarning: null, keylogForkWarning: null });
-        // JIT tetikleyici: doğrulanmış yeni head var — hemen bir gossip
-        // yayını, aynı topluluktaki diğer istemciler periyot beklememiş olur
+        set({ ...noApprovals, keylogHead: r.head, keylogStamp: headFingerprint(r.head), keylogUnavailable: !r.independent, keylogWarning: null, keylogForkWarning: null });
         publishKeylogHead();
-      } else {
-        // no forced rekey here: new keys would be wrapped to the same doubted ledger
-        let recoveryApproval: SecurityState['recoveryApproval'] = null;
+      } else if (r.warning === ownMismatch && live) {
         try {
-          const recovered = localStorage.getItem(`postacim.recovered:${userId}`) === '1';
-          if (recovered) {
-            const entries = (await fetchFullLog()).entries.filter((e) => e.user_id === userId && e.sign_public_key);
-            const own = entries.at(-1);
-            const live = signPublicKey ? b64(signPublicKey) : null;
-            if (own?.sign_public_key && live && own.sign_public_key !== live && !isApprovedRecoveredSignKey(userId, own.sign_public_key)) {
-              if (!isDismissedRecoveredSignKey(userId, own.sign_public_key)) {
-                recoveryApproval = { accountId: userId, key: own.sign_public_key, changedAt: new Date(own.created_at).toLocaleDateString() };
-              }
-            }
-            if (own?.sign_public_key && isApprovedRecoveredSignKey(userId, own.sign_public_key)) {
-              set({ keylogWarning: null, recoveryApproval: null });
-              return;
-            }
-          }
-        } catch { /* retain keylog warning if ledger detail unavailable */ }
-        set({ keylogWarning: r.warning, recoveryApproval });
+          const state = await recoveryState(userId, encryption, live);
+          if (version === checkVersion) set(state);
+        } catch {
+          if (version === checkVersion) set({ ...noApprovals, keylogWarning: r.warning });
+        }
+      } else {
+        set({ ...noApprovals, keylogWarning: r.warning });
       }
     } catch {
-      set({ keylogUnavailable: true });
+      if (version === checkVersion) set({ keylogUnavailable: true });
     }
   },
 }));
@@ -150,4 +190,9 @@ if (typeof window !== 'undefined') {
     const userId = (event as CustomEvent<{ userId?: string }>).detail?.userId;
     if (userId) useSecurityStore.getState().reverifyIdentity(userId);
   });
+}
+
+export function resetSessionSecurity(): void {
+  ++checkVersion;
+  useSecurityStore.setState(useSecurityStore.getInitialState(), true);
 }

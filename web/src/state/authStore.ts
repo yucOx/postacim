@@ -1,3 +1,4 @@
+import { resetSessionSecurity } from './securityStore';
 import { create } from 'zustand';
 import { api, ApiError } from '../api/client';
 import type { AuthedUser } from '../api/types';
@@ -278,7 +279,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!matchesIdentity(res.user, patch.privateKey)) throw new ApiError(401, 'kimlik anahtarı uyuşmuyor');
     set(patch);
     await get().ensureSignIdentity();
-    try { localStorage.setItem(`postacim.recovered:${res.user.id}`, '1'); } catch { /* approval remains fail-closed */ }
     window.dispatchEvent(new CustomEvent('postacim:fresh-login', { detail: { userId: res.user.id, nick: res.user.nick } }));
   },
 
@@ -533,6 +533,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    resetSessionSecurity();
     try { sessionStorage.removeItem('pgv:device-link'); } catch { /* storage disabled */ }
     await removePersistentSession();
     localStorage.removeItem('pgv_keep_session');
@@ -549,6 +550,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   // oturum zaten ölü — sunucuya logout isteği anlamsız; RAM temizliği yeter
   expireSession: () => {
+    resetSessionSecurity();
     try { sessionStorage.removeItem('pgv:device-link'); } catch { /* storage disabled */ }
     clearDhKeyCaches();
     set({

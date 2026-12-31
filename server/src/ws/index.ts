@@ -40,6 +40,8 @@ export function attachWs(app: FastifyInstance): void {
         id?: number;
         hash?: string;
         communities?: unknown;
+        signer_id?: unknown;
+        signature?: unknown;
         in?: boolean;
         streamer?: string;
         on?: boolean;
@@ -210,6 +212,9 @@ export function attachWs(app: FastifyInstance): void {
             community_id: communityId,
             id: msg.id,
             hash: msg.hash,
+            ...(msg.signer_id === userId && typeof msg.signature === 'string' && msg.signature.length <= 128
+              ? { signer_id: userId, signature: msg.signature }
+              : {}),
             from: userId,
           });
         }

@@ -1304,22 +1304,12 @@ export const useAppStore = create<AppState>((set, get) => {
         const myHead = sec.keylogHead;
         const action = classifyKeylogHead(myHead, e);
         if (action.kind === 'fork') {
-          // A fork claim is evidence only when signed by a key present in our
-          // verified key-log. Refetch own ledger before raising any alarm.
-          const verified = verifyGossipSignature(e, getSignKeys(e.from));
-          if (!verified) return;
-          const auth = useAuthStore.getState();
-          if (!auth.user || !auth.publicKey) return;
-          void (async () => {
-            await sec.runKeyLogCheck(auth.user!.id, auth.publicKey!, auth.signPublicKey);
-            const refreshed = useSecurityStore.getState().keylogHead;
-            if (refreshed && refreshed.id === e.id && refreshed.entry_hash !== e.hash) {
-              sec.flagKeylogFork(`id=${e.id} hash=${e.hash.slice(0, 8)}… görüldü: ${e.from}`);
-            }
-          })();
-        } else if (action.kind === 'sync') {
-          // gerideyiz → sessiz tetikleyici: yeni keylog çek, doğrula; eşleşirse
-          // bant temizlenir, eşleşmezse syncKeyLog zaten kendi bandını kurar
+          // A signature identifies the member, but cannot prove what the server sent.
+          if (!verifyGossipSignature(e, getSignKeys(e.from))) return;
+          toast.info(t('shell.keylogPeerReport'));
+        }
+        // Only independent verification of our own ledger can raise an alarm.
+        if (action.kind === 'fork' || action.kind === 'sync') {
           const auth = useAuthStore.getState();
           if (auth.user && auth.publicKey) {
             void sec.runKeyLogCheck(auth.user.id, auth.publicKey, auth.signPublicKey);

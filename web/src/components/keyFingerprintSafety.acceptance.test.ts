@@ -19,13 +19,15 @@ describe('Y7/Y18 fingerprint safety wiring', () => {
     expect(modal).toContain("compareConfirmed");
   });
 
-  it('the number on screen belongs to the key the buttons accept, and DM no longer renders SafetyModal', () => {
+  it('DM uses the fingerprint dialog and verifies the key displayed there', () => {
     // showing the old pinned key here let a substituted key get verified: the
     // numbers matched on both phones, then the button accepted the new key
     expect(modal).toContain('const peerBytes = unb64(key);');
     expect(modal).toContain('setPeerKeyB64(key);');
     expect(modal).not.toContain('getPinnedKey');
-    expect(dmChat).not.toContain("import SafetyModal from './SafetyModal'");
-    expect(dmChat).not.toContain('<SafetyModal');
+    expect(dmChat).toContain("import KeyFingerprintModal from './KeyFingerprintModal'");
+    expect(dmChat).toContain('<KeyFingerprintModal');
+    expect(dmChat).not.toMatch(/import\s+.*Safety\w*Modal/);
+    expect(dmChat).not.toMatch(/<\w*Safety\w*Modal/);
   });
 });

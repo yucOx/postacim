@@ -127,17 +127,27 @@ describe('Y15 blocked DM delivery and reaction constraints (red phase)', () => {
     expect((await alice.call('POST', `/dms/${dmId}/messages/${msgId}/reactions`, { emoji: '👍' })).status).toBeGreaterThanOrEqual(400);
   });
 
-  it('Y15 one user-message pair accepts one reaction and rejects a different second text', async () => {
-    // Pre-fix failure: INSERT OR IGNORE key includes emoji, allowing 30 distinct values per user/message.
+  it('Y15 allows five distinct DM reactions per user and frees a slot on removal', async () => {
     const alice = await makeUser(srv.baseUrl, 'y15e');
     const bob = await makeUser(srv.baseUrl, 'y15f');
     await friend(alice, bob);
     const dmId = await openDm(alice, bob);
     const sent = await alice.call('POST', `/dms/${dmId}/messages`, { key_version: 1, nonce: NONCE, ciphertext: CT });
     const msgId = ((await sent.json()) as { id: number }).id;
-    expect((await bob.call('POST', `/dms/${dmId}/messages/${msgId}/reactions`, { emoji: 'plain text' })).status).toBeGreaterThanOrEqual(400);
-    expect((await bob.call('POST', `/dms/${dmId}/messages/${msgId}/reactions`, { emoji: '👍' })).status).toBe(204);
-    expect((await bob.call('POST', `/dms/${dmId}/messages/${msgId}/reactions`, { emoji: '😀' })).status).toBeGreaterThanOrEqual(400);
+    const path = `/dms/${dmId}/messages/${msgId}/reactions`;
+    const add = (emoji: string) => bob.call('POST', path, { emoji });
+    const remove = (emoji: string) => bob.call('DELETE', `${path}?emoji=${encodeURIComponent(emoji)}`);
+    expect((await add('plain text')).status).toBe(400);
+    for (const emoji of ['👍', '😀', '🔥', '🎉', '👏']) {
+      expect((await add(emoji)).status).toBe(204);
+    }
+    const sixth = await add('🚀');
+    expect(sixth.status).toBe(400);
+    expect(await sixth.json()).toEqual({ error: 'mesajda emoji sınırı' });
+    expect((await remove('👍')).status).toBe(204);
+    expect((await add('🚀')).status).toBe(204);
+    expect((await remove('🚀')).status).toBe(204);
+    expect((await add('👍')).status).toBe(204);
   });
 
   it('Y15 blocked sender cannot edit an existing DM message', async () => {

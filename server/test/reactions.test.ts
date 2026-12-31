@@ -138,6 +138,20 @@ describe('channel reactions', () => {
     expect(theirs.reactions).toEqual([{ emoji: '👍', count: 2, me: true }]);
   });
 
+  it('limits each user to five distinct reactions per message and frees a slot on removal', async () => {
+    const msg = await postChannel(owner);
+    const path = `/channels/${chId}/messages/${msg}/reactions`;
+    for (const emoji of ['👍', '😀', '🔥', '🎉', '👏', '👍']) {
+      expect((await member.call('POST', path, { emoji })).status).toBe(204);
+    }
+    const sixth = await member.call('POST', path, { emoji: '🚀' });
+    expect(sixth.status).toBe(400);
+    expect(await sixth.json()).toEqual({ error: 'mesajda emoji sınırı' });
+    expect((await owner.call('POST', path, { emoji: '🚀' })).status).toBe(204);
+    expect((await member.call('DELETE', `${path}?emoji=${encodeURIComponent('👍')}`)).status).toBe(204);
+    expect((await member.call('POST', path, { emoji: '🚀' })).status).toBe(204);
+  });
+
   it('remove → 204, remove again → 404, history back to empty', async () => {
     const msg = await postChannel(owner);
     expect((await member.call('POST', `/channels/${chId}/messages/${msg}/reactions`, { emoji: '😀' })).status).toBe(204);
@@ -189,7 +203,7 @@ describe('channel replies', () => {
     await new Promise((r) => setTimeout(r, 300));
     const ev = listener.events.find((e) => e.type === 'message:new' && (e.message as { id: number }).id === reply);
     expect(ev).toBeTruthy();
-    const m = (ev as { message: { reply_to: number; reply_nick: string; reactions: unknown[] } }).message;
+    const m = ev!.message as HistMsg;
     expect(m.reply_to).toBe(target);
     expect(m.reply_nick).toBe(owner.nick);
     expect(m.reactions).toEqual([]);

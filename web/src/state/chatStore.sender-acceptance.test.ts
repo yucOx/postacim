@@ -92,3 +92,36 @@ describe.each(['ch', 'dm'] as const)('K1 %s actual history display pipeline', (s
     expect(api).toHaveBeenCalledExactlyOnceWith(`${scope === 'ch' ? '/channels' : '/dms'}/${id}/messages?limit=50`);
   });
 });
+
+it.each(['ch', 'dm'])('%s keeps renewals across history replacement and store reload', async (scope) => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+  });
+  try {
+    const store = scope === 'ch' ? useChatStore : useDmChatStore;
+    const id = scope === 'ch' ? 'channel' : 'dm_channel';
+    vi.mocked(api).mockResolvedValue({ messages: [], has_more: false });
+    store.getState().addSystemLine(id, 'X sohbet anahtarını yeniledi');
+    await store.getState().loadHistory(id);
+    expect(store.getState().messages[id]).toHaveLength(1);
+    store.setState({ messages: {} });
+    await store.getState().loadHistory(id);
+    expect(store.getState().messages[id]).toMatchObject([{ system: true, body: 'X sohbet anahtarını yeniledi' }]);
+    vi.mocked(api).mockResolvedValueOnce({ messages: [
+      { id: 12, channel_id: id, sent_at: Date.now() + 1000, deleted: true },
+    ], has_more: true });
+    await store.getState().loadHistory(id);
+    expect(store.getState().messages[id]?.map((row) => row.id)).toEqual([expect.any(Number), 12]);
+    await store.getState().loadOlder(id);
+    expect(api).toHaveBeenLastCalledWith(expect.stringContaining('before=12&limit=50'));
+    useAuthStore.setState({ user: { id: 'another', nick: 'Another', avatar_updated_at: null } });
+    await store.getState().loadHistory(id);
+    expect(store.getState().messages[id]).toEqual([]);
+    await store.getState().loadHistory('other');
+    expect(store.getState().messages.other).toEqual([]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

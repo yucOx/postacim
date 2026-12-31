@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import path from 'node:path';
+import { signWrappedKey } from '../../web/src/lib/keyenvelopes';
 import { startServer, makeUser, inviteJoin, authMaterialFor, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
@@ -29,6 +30,7 @@ interface Channel {
   name: string;
   type: 'text' | 'voice';
   key_version: number;
+  needs_rekey: boolean;
 }
 
 async function friend(a: TestUser, b: TestUser): Promise<void> {
@@ -130,11 +132,14 @@ describe('DELETE /users/me', () => {
     // bob's community survives; alice's community does not; alice's message
     // rows are gone from bob's channel history
     const boot = (await (await bob.call('GET', '/bootstrap')).json()) as {
+      gdms: { name: string; rotation_pending: boolean }[];
       communities: { name: string; channels: Channel[] }[];
     };
     expect(boot.communities.some((c) => c.name === 'alice-com')).toBe(false);
     const bobCom = boot.communities.find((c) => c.name === 'bob-com')!;
     expect(bobCom).toBeTruthy();
+    expect(bobCom.channels[0]!.needs_rekey).toBe(true);
+    expect(boot.gdms.find((g) => g.name === 'ikili')?.rotation_pending).toBe(true);
     const hist = (await (await bob.call('GET', `/channels/${bobCom.channels[0]!.id}/messages`)).json()) as {
       messages: { sender_id: string | null; deleted: number }[];
     };
@@ -155,5 +160,36 @@ describe('DELETE /users/me', () => {
     expect(gdms.gdms).toHaveLength(1);
     expect(gdms.gdms[0]!.creator_id).toBe(bob.userId);
     expect(gdms.gdms[0]!.members.some((m) => m.id === alice.userId)).toBe(false);
+  });
+
+  it('marks a non-creator departure and allows just one rotation at the pending version', async () => {
+    const departing = await makeUser(srv.baseUrl, 'depart');
+    await friend(bob, departing);
+    const created = await bob.call('POST', '/gdms', {
+      name: 'member departure',
+      member_ids: [departing.userId],
+      wrapped_keys: [
+        { user_id: bob.userId, wrapped_key: W('B') },
+        { user_id: departing.userId, wrapped_key: W('D') },
+      ],
+    });
+    expect(created.status).toBe(201);
+    const { channel } = await created.json() as { channel: { id: string } };
+    const pending = async () => {
+      const boot = await bob.call('GET', '/bootstrap');
+      expect(boot.status).toBe(200);
+      const { gdms } = await boot.json() as { gdms: { id: string; rotation_pending: boolean }[] };
+      return gdms.find((group) => group.id === channel.id)?.rotation_pending;
+    };
+    expect(await pending()).toBe(false);
+    expect((await departing.call('DELETE', '/users/me', { auth_material: await authMaterialFor(departing) })).status).toBe(200);
+    expect(await pending()).toBe(true);
+    const rotate = () => bob.call('POST', `/gdms/${channel.id}/rotate`, {
+      key_version: 2,
+      wrapped_keys: [signWrappedKey(channel.id, 2, bob.userId, W('R'), bob.userId, bob.sign.signPrivateKey)],
+    });
+    expect((await rotate()).status).toBe(204);
+    expect(await pending()).toBe(false);
+    expect((await rotate()).status).toBe(409);
   });
 });

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { b64, randomBytes } from '../crypto/bytes';
-import { approveRecoveredSignKey, detectIdentityChanges, isApprovedRecoveredSignKey, recoverySignKeyAlarm } from './keyChange';
+import { observeVerifiedIdentityKeys, approveRecoveredSignKey, detectIdentityChanges, isApprovedRecoveredSignKey, recoverySignKeyAlarm } from './keyChange';
 import { api } from '../api/client';
 import { merkleRoot } from '../crypto/keyTransparency';
 import { entryHash, GENESIS_HASH } from './keytransparency';
@@ -33,6 +33,19 @@ describe('K4 identity key change detection', () => {
     await runBootIdentityCheck(run, { id: 'me' }, randomBytes(32), sign);
     expect(run).toHaveBeenCalledWith('me', expect.any(Uint8Array), sign);
   });
+  it('pins first verified encryption key across snapshots until explicit reverification', () => {
+    const observe = (key: string) => observeVerifiedIdentityKeys(
+      [{ user_id: 'peer', public_key: key, sign_public_key: 'same' }], new Set(['peer']));
+    expect(observe('first')).toEqual([]);
+    const changes = observe('second');
+    expect(changes).toMatchObject([{ userId: 'peer', old: 'first', new: 'second' }]);
+    expect(observe('third')[0]?.old).toBe('first');
+    useSecurityStore.getState().flagIdentityChange(changes[0]!);
+    useSecurityStore.getState().reverifyIdentity('peer');
+    expect(observe('second')).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
   it('raises warning when only X25519 encryption key changes', () => {
     expect(detectIdentityChanges([
       { user_id: 'peer', public_key: 'encryption-new', sign_public_key: 'sign-same' } as never,

@@ -114,3 +114,80 @@ describe('KT warning classification', () => {
     expect(state.keylogWarning).toBeNull();
   });
 });
+
+async function serveOwn(signs: Uint8Array[]) {
+  const entries: KeyLogEntry[] = [];
+  let prev = GENESIS_HASH;
+  for (const sign of signs) {
+    const hash = await entryHash(prev, 'me', b64(publicKey), b64(sign));
+    entries.push({ id: entries.length + 1, user_id: 'me', public_key: b64(publicKey), sign_public_key: b64(sign),
+      prev_hash: prev, entry_hash: hash, created_at: Date.UTC(2025, 0, entries.length + 1) });
+    prev = hash;
+  }
+  await serve(entries);
+  return entries;
+}
+
+it('queues each historical key once with first date and remembers each approval', async () => {
+  const [first, second, live] = [randomBytes(32), randomBytes(32), randomBytes(32)] as const;
+  const entries = await serveOwn([first, first, second, live]);
+  const state = useSecurityStore.getState;
+  const check = () => state().runKeyLogCheck('me', publicKey, live);
+  await check();
+  expect(state().keylogWarning).toBeNull();
+  expect(state().pendingRecoveryApprovals).toEqual([0, 2].map((i) => ({
+    accountId: 'me', key: entries[i]!.sign_public_key, changedAt: new Date(entries[i]!.created_at).toLocaleDateString(),
+  })));
+  state().approveRecoveryKey();
+  expect(state().recoveryApproval?.key).toBe(b64(second));
+  await check();
+  expect(state().pendingRecoveryApprovals).toHaveLength(1);
+  state().approveRecoveryKey();
+  await check();
+  expect(state()).toMatchObject({ keylogWarning: null, recoveryApproval: null, pendingRecoveryApprovals: [] });
+});
+
+it('rejecting historical key keeps alarm across checks', async () => {
+  const live = randomBytes(32);
+  await serveOwn([randomBytes(32), live]);
+  const check = () => useSecurityStore.getState().runKeyLogCheck('me', publicKey, live);
+  await check();
+  useSecurityStore.getState().rejectRecoveryKey();
+  await check();
+  expect(useSecurityStore.getState()).toMatchObject({ recoveryApproval: null, keylogWarning: expect.any(String) });
+});
+
+it('foreign latest key blocks approval and suggests signing in again', async () => {
+  const live = randomBytes(32);
+  await serveOwn([live, randomBytes(32)]);
+  await useSecurityStore.getState().runKeyLogCheck('me', publicKey, live);
+  expect(useSecurityStore.getState()).toMatchObject({
+    recoveryApproval: null, pendingRecoveryApprovals: [], keylogWarning: expect.stringMatching(/yeniden giriş/),
+  });
+});
+
+it('successful ledger check preserves independent envelope warnings', async () => {
+  await serve(await ledger());
+  const state = useSecurityStore.getState;
+  state().flagKeylogWarning('yeni imzalayan doğrulanamadı');
+  state().flagKeylogWarning('güvenilmez sohbet anahtarı reddedildi');
+  await state().runKeyLogCheck('me', publicKey);
+  expect(state()).toMatchObject({ keylogWarning: null, unseenSignerWarning: 'yeni imzalayan doğrulanamadı',
+    untrustedKeyWarning: 'güvenilmez sohbet anahtarı reddedildi' });
+});
+
+it('approves the dated first row once when the second row is current', async () => {
+  const historical = randomBytes(32);
+  const live = randomBytes(32);
+  const entries = await serveOwn([historical, live]);
+  const state = useSecurityStore.getState;
+  await state().runKeyLogCheck('me', publicKey, live);
+  expect(state()).toMatchObject({
+    keylogWarning: null,
+    pendingRecoveryApprovals: [{ accountId: 'me', key: b64(historical), changedAt: new Date(entries[0]!.created_at).toLocaleDateString() }],
+  });
+  state().approveRecoveryKey();
+  expect(state()).toMatchObject({ recoveryApproval: null, pendingRecoveryApprovals: [], keylogWarning: null });
+  await state().runKeyLogCheck('me', publicKey, live);
+  expect(state()).toMatchObject({ recoveryApproval: null, pendingRecoveryApprovals: [], keylogWarning: null });
+});

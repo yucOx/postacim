@@ -15,6 +15,10 @@ const chMsg = db.prepare('SELECT 1 FROM messages WHERE id = ? AND channel_id = ?
 const dmMsg = db.prepare('SELECT 1 FROM dm_messages WHERE id = ? AND channel_id = ?');
 const gdmMsg = db.prepare('SELECT 1 FROM gdm_messages WHERE id = ? AND channel_id = ?');
 const msgCheck: Record<ReactionScope, typeof chMsg> = { channel: chMsg, dm: dmMsg, gdm: gdmMsg };
+// The primary key already guarantees one row per distinct emoji.
+const otherReactions = db.prepare(
+  'SELECT COUNT(*) AS total FROM reactions WHERE scope = ? AND message_id = ? AND user_id = ? AND emoji <> ?',
+);
 const insert = db.prepare(
   'INSERT OR IGNORE INTO reactions(scope, message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?, ?)',
 );
@@ -88,8 +92,8 @@ async function handle(
     return reply.code(404).send({ error: 'mesaj bulunamadı' });
   }
   if (action === 'add') {
-    const existing = db.prepare('SELECT emoji FROM reactions WHERE scope = ? AND message_id = ? AND user_id = ?').get(scope, msgId, req.user.id) as { emoji: string } | undefined;
-    if (existing && existing.emoji !== emoji) return reply.code(400).send({ error: 'mesaj başına tek tepki' });
+    const { total } = otherReactions.get(scope, msgId, req.user.id, emoji) as { total: number };
+    if (total >= 5) return reply.code(400).send({ error: 'mesajda emoji sınırı' });
   }
   const info =
     action === 'add'
