@@ -4,10 +4,10 @@
     "entry_hash": "b1e8003c6bd2b1e87d9a2d67e891d8b9102a13f9d3295af9fffc009f12122427"
   },
   "count": 188,
-  "checked_at": 1798631837947,
+  "checked_at": 1798719960449,
   "tree_size": 188,
   "root": "bbd8570bf37188d9d9dd0c06c93f8ae30a1466c2e3240225258f79fa8da1289c",
-  "timestamp": 1798631837947,
+  "timestamp": 1798719960449,
   "server": "https://postacim.dev/api/keys/log/head",
-  "ci_signature": "hqhPGjD4mjNcjXXSXOdScidh/y++W7NGM8i1eGUxylpFwQKG3O9fLGTlHqWUhmtfqE0E8bepjDaolH+U7dgyAA=="
+  "ci_signature": "xFTiM52ZlzsJRsqFzBa/pPei1bZGbHytoVEpufUqasXvqJwglAuGmuapPvbv5YsBnw76bd+0YTHSfuqEUj7iAQ=="
 }
