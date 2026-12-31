@@ -210,7 +210,12 @@ export function saveHead(head: KeyLogHead): void {
 
 export type SyncResult =
   | { ok: true; head: KeyLogHead; independent: boolean }
-  | { ok: false; warning: string };
+  | {
+      ok: false;
+      warning: string;
+      /** yalnız kendi kaydımız uyuşmuyorsa: zinciri doğrulanmış defter — ikinci kez indirilmez */
+      verified?: { entries: KeyLogEntry[]; head: KeyLogHead; independent: boolean };
+    };
 
 /**
  * Boot akışı: defterin tamamını çek, doğrula, head'i sakla, kendi kaydını
@@ -269,7 +274,11 @@ export async function syncKeyLog(opts: {
   saveHead(serverHead);
   const own = checkOwnEntry(entries, opts.myUserId, opts.myPublicKeyB64, opts.mySignPublicKeyB64);
   if (own === 'mismatch') {
-    return { ok: false, warning: 'sunucu kimliğinizi başka bir anahtarla yayınlıyor' };
+    return {
+      ok: false,
+      warning: 'sunucu kimliğinizi başka bir anahtarla yayınlıyor',
+      verified: { entries, head: serverHead, independent: cp.independent },
+    };
   }
   if (own === 'missing') {
     return { ok: false, warning: 'anahtar defterinde sizin kaydınız yok — sunucu kaydınızı gizliyor olabilir' };

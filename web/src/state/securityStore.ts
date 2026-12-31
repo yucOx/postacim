@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { b64 } from '../crypto/bytes';
-import { fetchFullLog, headFingerprint, loadHead, verifyChain, syncKeyLog, type KeyLogHead } from '../lib/keytransparency';
+import { headFingerprint, syncKeyLog, type KeyLogEntry, type KeyLogHead } from '../lib/keytransparency';
 import { publishKeylogHead } from '../lib/keygossip';
 import { acceptIdentityChange, approveRecoveredSignKey, dismissRecoveredSignKey, isApprovedRecoveredSignKey, isDismissedRecoveredSignKey, type IdentityChange } from '../lib/keyChange';
 import { requestPqForceRekey } from '../lib/pqWindowRekey';
@@ -12,14 +12,15 @@ type CheckArgs = Parameters<SecurityState['runKeyLogCheck']>;
 let accountId: string | undefined;
 let active: { pending: number; args: CheckArgs; done: Promise<void> } | undefined;
 
-// syncKeyLog saves the validated head before returning an own-key mismatch.
-// Only offer approvals for that exact chain, never for a different second response.
-async function recoveryState(accountId: string, publicKey: string, live: string) {
+/** bütün eski anahtarlar onaylanınca kaydedilecek, zinciri doğrulanmış defter ucu */
+let recoveredLedger: { head: KeyLogHead; independent: boolean } | null = null;
+const ledgerState = ({ head, independent }: { head: KeyLogHead; independent: boolean }) =>
+  ({ keylogHead: head, keylogStamp: headFingerprint(head), keylogUnavailable: !independent });
+
+// Runs on the exact entries syncKeyLog just verified. Fetching the ledger again
+// here turned a dropped connection into a red identity alarm.
+function recoveryState(accountId: string, publicKey: string, live: string, entries: KeyLogEntry[]) {
   const blocked = { ...noApprovals, keylogWarning: ownMismatch };
-  const head = loadHead();
-  if (!head) return blocked;
-  const entries = (await fetchFullLog()).entries.slice(0, head.id);
-  if (entries.length !== head.id || !(await verifyChain(entries, head)).ok) return blocked;
   const own = entries.filter((row) => row.user_id === accountId);
   const last = own.at(-1);
   if (last?.sign_public_key !== live || last.public_key !== publicKey) {
@@ -101,7 +102,12 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
       return;
     }
     const pendingRecoveryApprovals = get().pendingRecoveryApprovals.slice(1);
-    set({ pendingRecoveryApprovals, recoveryApproval: pendingRecoveryApprovals[0] ?? null });
+    set({
+      pendingRecoveryApprovals,
+      recoveryApproval: pendingRecoveryApprovals[0] ?? null,
+      ...(!pendingRecoveryApprovals.length && recoveredLedger ? ledgerState(recoveredLedger) : {}),
+    });
+    if (!pendingRecoveryApprovals.length && recoveredLedger) publishKeylogHead();
   },
   rejectRecoveryKey: () => {
     const item = get().recoveryApproval;
@@ -192,15 +198,14 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
         const r = await syncKeyLog({ myUserId: userId, myPublicKeyB64: encryption, mySignPublicKeyB64: live });
         if (active !== run) return;
         if (r.ok) {
-          set({ ...noApprovals, keylogHead: r.head, keylogStamp: headFingerprint(r.head), keylogUnavailable: !r.independent });
+          set({ ...noApprovals, ...ledgerState(r) });
           publishKeylogHead();
-        } else if (r.warning === ownMismatch && live) {
-          try {
-            const state = await recoveryState(userId, encryption, live);
-            if (active === run) set({ ...state, keylogWarning: state.keylogWarning ?? get().keylogWarning });
-          } catch {
-            if (active === run) set({ ...noApprovals, keylogWarning: r.warning });
-          }
+        } else if (r.verified && live) {
+          const state = recoveryState(userId, encryption, live, r.verified.entries);
+          recoveredLedger = state.keylogWarning ? null : r.verified;
+          const complete = recoveredLedger && !state.pendingRecoveryApprovals.length;
+          set({ ...state, ...(complete ? ledgerState(r.verified) : {}), keylogWarning: state.keylogWarning ?? get().keylogWarning });
+          if (complete) publishKeylogHead();
         } else {
           set({ ...noApprovals, keylogWarning: r.warning });
         }
@@ -233,5 +238,6 @@ if (typeof window !== 'undefined') {
 export function resetSessionSecurity(): void {
   active = undefined;
   accountId = undefined;
+  recoveredLedger = null;
   useSecurityStore.setState(useSecurityStore.getInitialState(), true);
 }

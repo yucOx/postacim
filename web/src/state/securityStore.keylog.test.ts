@@ -277,3 +277,50 @@ it('clears the untrusted key warning only after every rejected conversation acce
   state().noteKeyAccepted('dm');
   expect(state().untrustedKeyWarning).toBeNull();
 });
+
+it('records the verified ledger head once every old key is approved, and only then', async () => {
+  const [first, second, live] = [randomBytes(32), randomBytes(32), randomBytes(32)] as const;
+  const entries = await serveOwn([first, second, live]);
+  const state = useSecurityStore.getState;
+  await state().runKeyLogCheck('me', publicKey, live);
+  state().approveRecoveryKey();
+  expect(state()).toMatchObject({ keylogHead: null, keylogStamp: null });
+  expect(publishKeylogHead).not.toHaveBeenCalled();
+  state().approveRecoveryKey();
+  const recorded = { keylogHead: { id: 3, entry_hash: entries[2]!.entry_hash }, keylogStamp: expect.any(String), keylogWarning: null };
+  expect(state()).toMatchObject(recorded);
+  expect(publishKeylogHead).toHaveBeenCalledOnce();
+  // sonraki açılış: soru yok, damga yine var
+  resetSessionSecurity();
+  await state().runKeyLogCheck('me', publicKey, live);
+  expect(state()).toMatchObject({ ...recorded, recoveryApproval: null });
+});
+
+it('rejecting an old key never records the ledger head', async () => {
+  const live = randomBytes(32);
+  await serveOwn([randomBytes(32), live]);
+  const state = useSecurityStore.getState;
+  await state().runKeyLogCheck('me', publicKey, live);
+  state().rejectRecoveryKey();
+  await state().runKeyLogCheck('me', publicKey, live);
+  expect(state()).toMatchObject({ keylogHead: null, keylogStamp: null });
+});
+
+it('a dropped connection on an account with an approved old key is not an identity alarm', async () => {
+  const live = randomBytes(32);
+  await serveOwn([randomBytes(32), live]);
+  const state = useSecurityStore.getState;
+  const check = () => state().runKeyLogCheck('me', publicKey, live);
+  await check();
+  state().approveRecoveryKey();
+  const respond = vi.mocked(api).getMockImplementation()!;
+  for (const failAt of [1, 2, 3]) {
+    let calls = 0;
+    vi.mocked(api).mockImplementation(async (url) => {
+      if (++calls === failAt) throw new TypeError('offline');
+      return respond(url);
+    });
+    await check();
+    expect(state().keylogWarning).toBeNull();
+  }
+});
