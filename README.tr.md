@@ -5,7 +5,7 @@
 
 Türkçe · **[English](README.md)**
 
-Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekran paylaşımını uçtan uca şifreleyen, reddedilebilirlik, post-quantum anahtar anlaşması, şifreli cihaz oturumları ve anahtar şeffaflığı için somut Signal-parite güvenlik katmanları sunan sohbet uygulaması. Yazılı ve sesli kanalları olan topluluklar kurabilir, bire bir veya grup sohbeti başlatabilirsin. Kayıt için takma ad ve parola yeterli. 12 kurtarma kelimesini çevrimdışı sakla.
+Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekran paylaşımını uçtan uca şifreleyen sohbet uygulaması. Mesajlar için reddedilebilirlik, şifreli cihaz oturumları ve anahtar şeffaflığı sunar. Yazılı ve sesli kanalları olan topluluklar kurabilir, bire bir veya grup sohbeti başlatabilirsin. Kayıt için takma ad ve parola yeterli. 12 kurtarma kelimesini çevrimdışı sakla.
 
 ## Dokümantasyon
 
@@ -121,7 +121,7 @@ Kendi sunucunda çalıştırabileceğin, mesajları, sesi, görüntüyü ve ekra
 - **Kalıcı bağlı cihazlar.** Bağlı cihazlar şifreli kimlik blob'u ve bağımsız, cihaza bağlı oturum taşır. Bir cihaz iptal edilince blob'u silinir, oturumları kapanır ve canlı bağlantıları hemen kesilir.
 - **Asenkron QR bağlantısı.** Cihaz, QR davetini daha sonra talep edebilir; iki cihazın aynı anda çevrimiçi olması gerekmez. Ana cihaz onayı ve zorunlu dört emojili SAS karşılaştırması aktarımı korur; kamera ve manuel kod yedek yolu vardır.
 - **Mesaj reddedilebilirliği.** Yeni v5 mesajları herkese açık gönderen imzası yerine katılımcı MAC'i kullanır. Grup üyeleri mesajı doğrulayabilir, ancak ele geçirilen mesaj üçüncü tarafa senden geldiğine dair kanıt sunmaz.
-- **Post-quantum epokları.** ML-KEM-768, epok kurulurken klasik DH ile birleştirilir. Bu yeni epok kurulumunu korur; geçmişteki her mesajın veya her medya karesinin post-quantum olduğu iddia edilmez.
+- **Kuantum sonrası koruma.** ML-KEM-768 deneyseldir ve epok anahtarı türetiminde kullanılmaz.
 - **Şifreli istemci yedekleri.** `.pgvbackup` kimlik materyalini, cihaz sırlarını ve sarılı anahtarları dışa aktarır. Mevcut sunucuya veya yeni sunucuda fresh-register akışına geri yüklenebilir, offline kimlik yeniden sarma desteklenir; mesaj geçmişi özellikle dışarıda bırakılır.
 - **Anahtar şeffaflığı.** RFC 6962 Merkle anahtar defteri, inclusion/consistency kanıtları ve CI imzalı checkpoint değiştirilmiş anahtar geçmişini fark etmeye yardımcı olur. Sunucu ve depo tek operatördeyse checkpoint aynı güven sınırında kalır.
 - **Kayıt kilidi.** İsteğe bağlı PIN, mesaj veya kimlik anahtar türetimine girmeden hassas hesap silme ve kurtarma akışlarını korur.
@@ -198,7 +198,7 @@ LiveKit şifreli medya akışlarını ilgili katılımcılara iletir.
 Alıcı cihazlar oynatma sırasında medya karelerini çözer.
 
 ## Protokol derinlemesine
-
+Bağlantılı tasarım belgeleri hem kullanımdaki özellikleri hem de deneysel çalışmaları açıklar.
 Yukarıdaki güvenlik katmanlarının tamamı uygulanır, test edilir ve bağlantılı tasarım belgelerinde açıklanır.
 
 **Mesaj katmanı (v5).** Gönderen başına DH ratchet, `chain = H(epoch_key ‖ sender_id)` her mesajda bir adım ilerler. Gönderen imzasının yerini katılımcı MAC'i alır:
@@ -211,16 +211,9 @@ MAC          = BLAKE2b(step_mac_key, version ‖ channel ‖ scope ‖ sender_id
 
 Her alan uzunlukla ayrılır. MAC anahtarı yalnız RAM'de yaşar ve skipped-key önbelleğiyle aynı yaşam döngüsünü izler. Sıra dışı teslimat, gönderen ve adım başına 100 anahtarlı, 24 saat TTL'li önbellekle desteklenir.
 
-**Post-quantum epokları.** Epok anahtarları X25519 ile ML-KEM-768'i alanı ayrıştırılmış çift girdili KDF ile birleştirir:
+**Kuantum sonrası koruma.** [Deneysel ML-KEM katmanı](docs/faz5-v5-design.md#pq-implementation-status) anahtar türetiminde kullanılmaz. Ne yeni epoklar ne de geçmiş mesajlar kuantum sonrası korumaya sahiptir.
 
-```text
-epoch_key = BLAKE2b("postacim/epoch-kdf/v5", X25519_out ‖ ML-KEM768_shared ‖
-                    channel_id ‖ epoch ‖ device bindings)
-```
-
-Her epok rekey'i PQ sırrını her üye cihaz için bir kez kapsüller. Coverage guard, PQ anahtarı olmayan cihazlarda DH-only yoluna düşer. Node 22 ölçümünde encaps/decaps **p95 < 0.75 ms**, paket ek yükü 16 KB'dir.
-
-**Cihaz sağlama.** `device_secret`, `X25519(primary_priv, joinee_ephemeral)` üzerinden türetilen transfer KEK'iyle sarılır ve yalnız joinee tarafından açılır. Alanı ayrıştırılmış türetimler blob KEK'i, ayrı Ed25519 cihaz kimlik doğrulama anahtar çifti ve PQ sırrı üretir. Ana cihaz onayı, tüm sağlama zarfını bağlayan sürümlü transcript'in Ed25519 imzasıdır.
+**Cihaz sağlama.** `device_secret`, `X25519(primary_priv, joinee_ephemeral)` üzerinden türetilen transfer KEK'iyle sarılır ve yalnız joinee tarafından açılır. Alanı ayrıştırılmış türetimler blob KEK'i, ayrı Ed25519 cihaz kimlik doğrulama anahtar çifti ve deneysel PQ katmanı için gizli anahtar üretir. Bu anahtar epok anahtarı türetiminde kullanılmaz. Ana cihaz onayı, tüm sağlama zarfını bağlayan sürümlü transcript'in Ed25519 imzasıdır.
 
 **Anahtar şeffaflığı.** RFC 6962 leaf/node özetleri kullanılır. İstemciler her bootstrap anahtarı için inclusion proof, gözlenen kökler arasında consistency proof (TOFU) ve GitHub'da bant dışında yayımlanan CI imzalı Ed25519 checkpoint doğrular. Böylece ele geçirilmiş sunucuya karşı yeni hesabın ilk bağlantısındaki MITM fark edilir.
 
@@ -242,7 +235,7 @@ Tam tasarımlar: [v5 mesaj MAC'i](docs/faz5-v5-design.md) ·
 
 **Operatör kötü niyetli olursa?** Mesaj içeriği yine okunamaz. Operatör sosyal grafiği görür ve aktif oturumlara kötü niyetli JavaScript servis edebilir — web dağıtımının yapısal sınırı. Masaüstü istemci bundle'ını sabitleyerek bu yüzeyi kapatır.
 
-**Eski mesajlar post-quantum güvenli mi?** Yeni epoch'lar ML-KEM-768'i klasik DH ile birleştirir. Bu sürüm öncesi şifrelenen geçmiş yalnız klasik kalır — geçmişi yeniden şifrelemek tasarım gereği mümkün değildir.
+**Eski mesajlar kuantum saldırılarına karşı korunuyor mu?** Hayır. Deneysel ML-KEM kodu, eski veya yeni mesajların anahtarlarının türetilmesinde kullanılmaz.
 
 **Mesajı benim gönderdiğimi kanıtlayabilir misiniz?** Hayır — bilinçli olarak. Yeni mesajlar her katılımcının üretebildiği grup MAC'iyle doğrulanır; yakalanan ciphertext, gönderenin üçüncü taraf kanıtı değildir.
 
@@ -257,7 +250,7 @@ Tam tasarımlar: [v5 mesaj MAC'i](docs/faz5-v5-design.md) ·
 | Kanal erişimi | Sealed box | Kanal anahtarını her yetkili üye için ayrı şifreler |
 | Mesaj şifreleme | XChaCha20-Poly1305 | Şifreli içeriğin bütünlüğünü sohbet bilgisi ve anahtar sürümüyle birlikte doğrular |
 | Katılımcı doğrulaması | v5 grup MAC'i; v4 geçmişi Ed25519 | MAC reddedilebilirliği korur; Ed25519 v4 geçmişi, voice attest ve safety number için kalır |
-| Post-quantum epoku | ML-KEM-768 hibrit | Epok kurulumu sırasında alanı ayrıştırılmış KDF ile klasik DH'ye birleştirilir; her mesaj PQ taşımaz |
+| Kuantum sonrası koruma | Deneysel ML-KEM-768 | Epok anahtarı türetiminde kullanılmaz |
 | Mesaj anahtarları | Gönderen başına ratchet ve X25519 | Sohbet ilerledikçe farklı mesaj anahtarları türetir |
 | Medya şifreleme | SFrame | Ses, kamera ve ekran paylaşımı karelerini iletimden önce şifreler |
 | Anahtar şeffaflığı | RFC 6962 Merkle defteri, inclusion/consistency kanıtları ve CI imzalı checkpoint | İstemci anahtar geçmişini, TOFU ilerlemesini ve bant dışı imzalı kökü doğrular; sunucu ve depo aynı işletmecideyse güven sınırı ortak kalır |

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { classifyKeylogHead, gossipPayload, isValidIncomingHead, verifyGossipSignature, type IncomingKeylogHead } from './keygossip';
 import { generateSignIdentity } from '../crypto/identity';
 import { b64 } from '../crypto/bytes';
-import { sodium } from '../crypto/sodium';
+import { sodium, sodiumReady } from '../crypto/sodium';
 import type { KeyLogHead } from './keytransparency';
 
 const head = (id: number, suffix = 'abcd'): KeyLogHead => ({
@@ -97,7 +97,7 @@ describe('isValidIncomingHead — hardening (savunmacı ön kontrol)', () => {
 
 describe('signed gossip claims', () => {
   it('accepts signature only for ledger-provided sender key', async () => {
-    await sodium;
+    await sodiumReady;
     const identity = generateSignIdentity();
     const frame = incoming(7, 'c'.repeat(64), 'u_signed');
     frame.signer_id = frame.from;
