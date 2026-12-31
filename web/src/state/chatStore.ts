@@ -4,7 +4,7 @@ import { api, apiMultipart, ApiError } from '../api/client';
 import type { ChatMessage } from '../api/types';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
-import { decryptText, encryptText, nextSendIndex, DecryptError } from '../crypto/message';
+import { decryptInWorker, type PlainMessage, decryptText, encryptText, nextSendIndex, DecryptError } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
 import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
 import { dhParamsFor } from './dhstep';
@@ -14,10 +14,31 @@ import { applyRemote, toggleMine, withReactions, type Reaction } from '../lib/re
 import { refreshSignKeys, resolveSignKeys } from '../lib/signkeys';
 import { ttlSeconds } from './ttlStore';
 import { waitMessageDelay } from './messageDelayStore';
-import { onServerEvent } from '../ws/socket';
+import { onServerEvent, type ServerEvent } from '../ws/socket';
 import { serverMsg } from '../lib/serverMsg';
 import { b64 } from '../crypto/bytes';
 import { createMessageCapability, getMessageCapability } from '../lib/messageCapability';
+
+// Keep synchronous decoding for non-browser consumers. Browser requests
+// share one worker, including history, edits and key-recovery retries.
+export function openChatMessage(...args: Parameters<typeof decryptText>) {
+  if (typeof Worker === 'undefined' && typeof window === 'undefined') return decryptText(...args);
+  return decryptInWorker(() => new Worker(new URL('../crypto/message.worker.ts', import.meta.url), { type: 'module' }), ...args);
+}
+
+// Preserve socket order across worker responses so a later delete or edit
+// cannot be overtaken by an earlier decryption.
+export function onChatEvent(handle: (event: ServerEvent) => Promise<void>) {
+  if (typeof Worker === 'undefined') return onServerEvent(handle);
+  let active = true;
+  let queue = Promise.resolve();
+  const unsubscribe = onServerEvent(event => {
+    queue = queue.then(() => active ? handle(event) : undefined).catch(() => {
+      console.error('Chat event processing failed');
+    });
+  });
+  return () => { active = false; unsubscribe(); };
+}
 
 // server replay sightings for this session; channel ids never collide with dmChatStore's
 const replays = new ReplayFilter();
@@ -25,18 +46,16 @@ const replays = new ReplayFilter();
 const loadingOlder = new Set<string>();
 
 // kalıcı çözümleme başarısızları (çapa öncesi v4 satırlar, bozuk kayıtlar):
-// tam bağlamla açılamayan satır sonsuza dek açılamaz — her karşılaşmada
-// 20k'lık legacy taramasını yeniden koşturmak uzun geçmişte donmaydı.
 // Anahtar satır bazlı: mesaj içeriği değişmez, sonuç da değişmez.
 const deadRows = new Set<string>();
 const rowKey = (raw: ChatMessage): string => `${raw.channel_id}:${raw.key_version}:${raw.id}`;
 
 // tek seferde 50 satır çözümlemek ana thread'i saniyelerce blokluyordu;
 // partiler arası event-loop yield'i tarayıcıya nefes aldırır
-async function mapBatched<T, R>(items: T[], fn: (x: T) => R, batch = 8): Promise<R[]> {
+async function mapBatched<T, R>(items: T[], fn: (x: T) => R | Promise<R>, batch = 8): Promise<R[]> {
   const out: R[] = [];
   for (let i = 0; i < items.length; i++) {
-    out.push(fn(items[i]!));
+    out.push(await fn(items[i]!));
     if (i % batch === batch - 1 && i < items.length - 1) await new Promise<void>((r) => setTimeout(r, 0));
   }
   return out;
@@ -128,7 +147,7 @@ function senderNick(app: ReturnType<typeof useAppStore.getState>, id: string): s
   return id;
 }
 
-function toDisplay(raw: ChatMessage): DisplayMessage {
+function toDisplay(raw: ChatMessage): DisplayMessage | Promise<DisplayMessage> {
   const meta = metaOf(raw);
   const expiry = { expiresAt: raw.expires_at ?? undefined };
   const edited = { editedAt: raw.edited_at ?? undefined };
@@ -188,7 +207,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
       ...meta,
     };
   try {
-    const opened = decryptText(
+    const result = openChatMessage(
         raw.channel_id,
         raw.key_version,
         key,
@@ -205,6 +224,11 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
         { myPriv: dhAnchor('ch', key).privateKey },
         senderCandidates(app),
       );
+    return result instanceof Promise ? result.then(success, failure) : success(result);
+  } catch (error) {
+    return failure(error);
+  }
+  function success(opened: PlainMessage): DisplayMessage {
     const resolvedSender = raw.sender_id ?? opened.sender_id ?? '';
     return {
       id: raw.id,
@@ -222,7 +246,8 @@ function toDisplay(raw: ChatMessage): DisplayMessage {
       ...meta,
       ...(raw.reply_to ? { replyTo: { id: raw.reply_to, nick: opened.reply_sender_id ? senderNick(app, opened.reply_sender_id) : raw.reply_nick ?? '' } } : {}),
     };
-  } catch (err) {
+  }
+  function failure(err: unknown): DisplayMessage {
     if (err instanceof DecryptError && err.permanent) deadRows.add(rowKey(raw));
     return {
       id: raw.id,
@@ -622,7 +647,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   wire: () => {
     // unsub döndürür — Shell remount'ta handler katlanmasın
-    return onServerEvent((e) => {
+    return onChatEvent(async (e) => {
       const me = useAuthStore.getState().user?.id;
       // dm_/gdm_ channel ids belong to dmChatStore (its wire handles those)
       if (e.type === 'message:deleted') {
@@ -643,13 +668,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
         if (ed.channel_id.startsWith('dm_') || ed.channel_id.startsWith('gdm_')) return;
         const raw = ed.message;
         if (raw.client_id && replays.check(raw.channel_id, raw.client_id)) return;
+        const result = toDisplay(raw);
+        const display = result instanceof Promise ? await result : result;
         set((s) => {
           const cur = s.messages[raw.channel_id];
           if (!cur) return s; // kanal yüklü değil — history çekimi güncelini getirir
           const idx = cur.findIndex((m) => m.id === raw.id);
           if (idx === -1) return s;
           const next = [...cur];
-          next[idx] = { ...toDisplay(raw), reactions: cur[idx]!.reactions };
+          next[idx] = { ...display, reactions: cur[idx]!.reactions };
           return { messages: { ...s.messages, [raw.channel_id]: next } };
         });
         return;
@@ -686,7 +713,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const raw = e.message as ChatMessage;
       // replayed ciphertext arrives as a fresh row id with a seen client id — drop it
       if (raw.client_id && replays.check(raw.channel_id, raw.client_id)) return;
-      const display = toDisplay(raw);
+      const result = toDisplay(raw);
+      const display = result instanceof Promise ? await result : result;
       set((s) => ({
         messages: { ...s.messages, [raw.channel_id]: insertSorted(s.messages[raw.channel_id] ?? [], display) },
         sealAt: amSender(display) ? { ...s.sealAt, [display.id]: Date.now() } : s.sealAt,

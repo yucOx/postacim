@@ -1,4 +1,4 @@
-import { addRenewal, mergeRenewals } from './chatStore';
+import { addRenewal, mergeRenewals, openChatMessage, onChatEvent } from './chatStore';
 import type { FileDraft } from '../lib/fileshare';
 import { create } from 'zustand';
 import { api, apiMultipart } from '../api/client';
@@ -7,7 +7,7 @@ import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
 import { useSecurityStore } from './securityStore';
 import { shouldHoldOfflineMessage } from '../lib/keyChange';
-import { decryptText, encryptText, nextSendIndex, DecryptError, type MsgScope } from '../crypto/message';
+import { type PlainMessage, encryptText, nextSendIndex, DecryptError, type MsgScope } from '../crypto/message';
 import { dhAnchor } from '../crypto/dhratchet';
 import { buildFileBody, encryptFile, newFileSecret } from '../lib/fileshare';
 import { dhParamsFor, dmAnchorIds } from './dhstep';
@@ -17,7 +17,6 @@ import { applyRemote, toggleMine, withReactions, type Reaction } from '../lib/re
 import { resolveSignKeys } from '../lib/signkeys';
 import { ttlSeconds } from './ttlStore';
 import { waitMessageDelay } from './messageDelayStore';
-import { onServerEvent } from '../ws/socket';
 import { serverMsg } from '../lib/serverMsg';
 import { b64 } from '../crypto/bytes';
 import { createMessageCapability, getMessageCapability } from '../lib/messageCapability';
@@ -28,17 +27,15 @@ const replays = new ReplayFilter();
 const loadingOlder = new Set<string>();
 
 // kalıcı çözümleme başarısızları — bkz. chatStore'daki aynı adlı set
-// (çapa öncesi v4 DM satırları her açılışta 20k'lık taramayı yeniden
-// koşturmamalı). Anahtar satır bazlı: içerik değişmez, sonuç değişmez.
 const deadRows = new Set<string>();
 const pendingRaw = new Map<string, ChatMessage>();
 const rowKey = (raw: ChatMessage): string => `${raw.channel_id}:${raw.key_version}:${raw.id}`;
 
 // partiler arası event-loop yield'i — bkz. chatStore'daki aynı yardımcı
-async function mapBatched<T, R>(items: T[], fn: (x: T) => R, batch = 8): Promise<R[]> {
+async function mapBatched<T, R>(items: T[], fn: (x: T) => R | Promise<R>, batch = 8): Promise<R[]> {
   const out: R[] = [];
   for (let i = 0; i < items.length; i++) {
-    out.push(fn(items[i]!));
+    out.push(await fn(items[i]!));
     if (i % batch === batch - 1 && i < items.length - 1) await new Promise<void>((r) => setTimeout(r, 0));
   }
   return out;
@@ -101,10 +98,7 @@ interface DmChatState {
   wire: () => () => void;
 }
 
-/** Keeps hydration indicator true for entire synchronous ratchet/decrypt pass.
- *  Yields one frame BEFORE the sync pass so the browser can actually paint the
- *  skeleton — a purely synchronous pass would block the main thread before any
- *  paint, leaving the indicator unseen. */
+/** Paint the indicator before hydration and keep it visible through the worker batch. */
 export async function runDecryptHydration<T>(
   setDecrypting: (value: boolean) => void,
   hydrate: () => Promise<T>,
@@ -146,7 +140,7 @@ function senderNick(app: ReturnType<typeof useAppStore.getState>, id: string): s
   return id;
 }
 
-function toDisplay(raw: ChatMessage): DmDisplayMessage {
+function toDisplay(raw: ChatMessage): DmDisplayMessage | Promise<DmDisplayMessage> {
   const meta = metaOf(raw);
   const expiry = { expiresAt: raw.expires_at ?? undefined };
   const edited = { editedAt: raw.edited_at ?? undefined };
@@ -224,7 +218,7 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
     } else if (key) {
       myPriv = dhAnchor(kind, key).privateKey;
     }
-    const opened = decryptText(
+    const result = openChatMessage(
       raw.channel_id,
       raw.key_version,
       key,
@@ -237,13 +231,18 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       // sentAt} objesiyle geçmek DH branch'in imza-alt-döngüsünde "imza
       // zorunlu ama anahtar yok" THROW'una düşer ve sealed v6 DM'leri kalıcı
       // okunamaz yapar (2026-12-27 masaüstü/web bulgusu). İmzasız = undefined.
-      ...(raw.sender_id
-        ? [{ signPublicKey: resolveSignKeys(raw.sender_id, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at }]
-        : [undefined]),
-      ...(myPriv ? [{ myPriv }] : []),
+      raw.sender_id
+        ? { signPublicKey: resolveSignKeys(raw.sender_id, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at }
+        : undefined,
+      myPriv ? { myPriv } : undefined,
       senderCandidates(app),
       (candidateId: string) => resolveSignKeys(candidateId, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey),
     );
+    return result instanceof Promise ? result.then(success, failure) : success(result);
+  } catch (error) {
+    return failure(error);
+  }
+  function success(opened: PlainMessage): DmDisplayMessage {
     pendingRaw.delete(rowKey(raw));
     const resolvedSender = raw.sender_id ?? opened.sender_id ?? '';
     return {
@@ -262,7 +261,8 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage {
       ...meta,
       ...(raw.reply_to ? { replyTo: { id: raw.reply_to, nick: opened.reply_sender_id ? senderNick(app, opened.reply_sender_id) : raw.reply_nick ?? '' } } : {}),
     };
-  } catch (err) {
+  }
+  function failure(err: unknown): DmDisplayMessage {
     if (err instanceof DecryptError && err.permanent) {
       deadRows.add(rowKey(raw));
       pendingRaw.delete(rowKey(raw));
@@ -314,6 +314,21 @@ export function redecryptPending(channelId?: string): void {
     }
     if (!dmChannelKeys[id]?.[raw.key_version]) continue;
     const opened = toDisplay(raw);
+    if (opened instanceof Promise) {
+      void opened.then(display => {
+        if (display.body === null) return;
+        useDmChatStore.setState(state => {
+          const latest = state.messages[id];
+          const position = latest?.findIndex(row => row.id === raw.id) ?? -1;
+          const row = latest?.[position];
+          if (!row || row.deleted || row.body !== null || row.clientId !== current.clientId) return state;
+          const next = [...latest!];
+          next[position] = { ...display, reactions: row.reactions };
+          return { messages: { ...state.messages, [id]: next } };
+        });
+      });
+      continue;
+    }
     if (opened.body === null) continue;
     const next = (updates[id] ??= [...list]);
     next[index] = { ...opened, reactions: current.reactions };
@@ -604,10 +619,11 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
   },
 
   wire: () => {
-    const onMsg = (raw: ChatMessage): void => {
+    const onMsg = async (raw: ChatMessage): Promise<void> => {
       // replayed ciphertext arrives as a fresh row id with a seen client id — drop it
       if (raw.client_id && replays.check(raw.channel_id, raw.client_id)) return;
-      const display = toDisplay(raw);
+      const result = toDisplay(raw);
+      const display = result instanceof Promise ? await result : result;
       set((s) => ({
         messages: { ...s.messages, [raw.channel_id]: insertSorted(s.messages[raw.channel_id] ?? [], display) },
       }));
@@ -630,10 +646,10 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
       }
     };
     // unsub döndürür — Shell remount'ta handler katlanmasın
-    return onServerEvent((e) => {
+    return onChatEvent(async (e) => {
       const me = useAuthStore.getState().user?.id;
-      if (e.type === 'dm:message') onMsg(e.message as ChatMessage);
-      else if (e.type === 'gdm:message') onMsg(e.message as ChatMessage);
+      if (e.type === 'dm:message') return onMsg(e.message as ChatMessage);
+      else if (e.type === 'gdm:message') return onMsg(e.message as ChatMessage);
       // düzenlenen mesaj: tam satır gelir — çöz, yerelde değiştir. Tepkiler
       // yerel kalır ("me" bayrağı alıcıya özgü, olay taşımaz); tekrar enjeksiyon
       // yeni client_id üzerinden replay filtresine düşer
@@ -642,13 +658,15 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
         if (!ed.channel_id.startsWith('dm_') && !ed.channel_id.startsWith('gdm_')) return;
         const raw = ed.message;
         if (raw.client_id && replays.check(raw.channel_id, raw.client_id)) return;
+        const result = toDisplay(raw);
+        const display = result instanceof Promise ? await result : result;
         set((s) => {
           const cur = s.messages[raw.channel_id];
           if (!cur) return s; // sohbet yüklü değil — history çekimi güncelini getirir
           const idx = cur.findIndex((m) => m.id === raw.id);
           if (idx === -1) return s;
           const next = [...cur];
-          next[idx] = { ...toDisplay(raw), reactions: cur[idx]!.reactions };
+          next[idx] = { ...display, reactions: cur[idx]!.reactions };
           return { messages: { ...s.messages, [raw.channel_id]: next } };
         });
       }

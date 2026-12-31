@@ -483,7 +483,22 @@ async function connectRoom(
       screenShareEncoding: { maxBitrate: 1_500_000 },
     },
   });
-  room.on(RoomEvent.EncryptionError, () => {
+  const excluded = new Set<string>();
+  room.on(RoomEvent.TrackPublished, (publication, participant) => {
+    if (excluded.has(participant.identity)) publication.setSubscribed(false);
+  });
+  room.on(RoomEvent.TrackSubscribed, (_, publication, participant) => {
+    if (excluded.has(participant.identity)) publication.setSubscribed(false);
+  });
+  room.on(RoomEvent.EncryptionError, (_, participant) => {
+    if (participant && !participant.isLocal && participant.identity !== room.localParticipant.identity) {
+      const remote = room.remoteParticipants.get(participant.identity);
+      if (!remote || remote !== participant || excluded.has(remote.identity)) return;
+      excluded.add(remote.identity);
+      for (const publication of remote.trackPublications.values()) publication.setSubscribed(false);
+      toast.error(`E2EE hatası — ${remote.identity} için ses ve görüntü kapatıldı.`);
+      return;
+    }
     // Never continue publishing after SFrame reports a failure. Keeping an
     // old room alive here could expose media without the expected E2EE key.
     const state = useVoiceStore.getState();
