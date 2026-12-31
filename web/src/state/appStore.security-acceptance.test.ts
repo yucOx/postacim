@@ -6,6 +6,7 @@ import { decryptText, encryptText, type MsgScope } from '../crypto/message';
 import { sodiumReady } from '../crypto/sodium';
 import { signWrappedKey } from '../lib/keyenvelopes';
 import { getSignKeys } from '../lib/signkeys';
+import { resetSessionSecurity, useSecurityStore } from './securityStore';
 import { useAppStore } from './appStore';
 import { useAuthStore } from './authStore';
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   useAppStore.setState({ ...initialApp, rewrapSelfKey: vi.fn(async () => {}) });
 });
 afterEach(() => {
+  resetSessionSecurity();
   useAppStore.setState(initialApp, true);
   useAuthStore.setState(initialAuth, true);
 });
@@ -52,6 +54,27 @@ function provesWorkingEpoch(id: string, version: number, expected: Uint8Array, a
 }
 
 describe('bootstrap security acceptance', () => {
+  it('keeps rollback warnings through history reads until a signed current envelope is accepted', async () => {
+    const data = bootstrap();
+    const id = 'ch_rollback';
+    const old = randomBytes(32);
+    useAppStore.setState({ channelKeys: { [id]: { 1: old, 2: randomBytes(32) } } });
+    data.communities[0]!.members = [peerMember] as never;
+    const channel = { id, name: 'Channel', type: 'text', key_version: 1, my_wrapped_key: seal(old) };
+    data.communities[0]!.channels.push(channel);
+    data.my_key_history.push({ channel_id: id, key_version: 1, wrapped_key: seal(old) });
+    vi.mocked(api).mockResolvedValueOnce(data);
+    await useAppStore.getState().loadBootstrap();
+    expect(useSecurityStore.getState().untrustedKeyWarning).toBeTruthy();
+
+    const current = randomBytes(32);
+    data.communities[0]!.channels = [{ ...channel, key_version: 3, ...signedByPeer(id, 3, current) }];
+    vi.mocked(api).mockResolvedValueOnce(data);
+    await useAppStore.getState().loadBootstrap();
+    expect(useAppStore.getState().channelKeys[id]?.[3]).toEqual(current);
+    expect(useSecurityStore.getState().untrustedKeyWarning).toBeNull();
+  });
+
   it('K15: corrupt channel, DM and group envelopes affect only their own version', async () => {
     const data = bootstrap();
     const good = randomBytes(32);

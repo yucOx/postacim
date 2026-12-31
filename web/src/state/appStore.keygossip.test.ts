@@ -44,3 +44,47 @@ it('a member can sign an invented digest, so a single report stays neutral after
     useSecurityStore.setState(useSecurityStore.getInitialState(), true);
   }
 });
+
+it('toasts once per reporting member per session while checking every signed report', async () => {
+  await sodiumReady;
+  const peers = new Map([['first', generateSignIdentity()], ['second', generateSignIdentity()]]);
+  vi.mocked(getSignKeys).mockImplementation((id) => [peers.get(id)!.signPublicKey]);
+  const sync = vi.fn(async () => {});
+  const info = vi.spyOn(toast, 'info').mockImplementation(() => {});
+  const login = () => useAuthStore.setState({
+    user: { id: 'me', nick: 'Me', avatar_updated_at: null }, publicKey: randomBytes(32),
+  });
+  login();
+  useSecurityStore.setState({ keylogHead: { id: 7, entry_hash: 'a'.repeat(64) }, runKeyLogCheck: sync });
+  const report = (from: string, hash: string) => {
+    const signature = b64(sodium.crypto_sign_detached(gossipPayload(7, hash), peers.get(from)!.signPrivateKey));
+    const receive = vi.mocked(onServerEvent).mock.calls.at(-1)![0];
+    receive({ type: 'keylog_head', from, community_id: 'c', signer_id: from, signature, id: 7, hash });
+  };
+  let unsubscribe = useAppStore.getState().wireEvents();
+  try {
+    report('first', 'b'.repeat(64));
+    report('first', 'c'.repeat(64));
+    expect(info).toHaveBeenCalledOnce();
+    report('second', 'b'.repeat(64));
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(sync).toHaveBeenCalledTimes(3);
+    unsubscribe();
+    unsubscribe = useAppStore.getState().wireEvents();
+    report('first', 'd'.repeat(64));
+    expect(info).toHaveBeenCalledTimes(2);
+    unsubscribe();
+    useAuthStore.setState(useAuthStore.getInitialState(), true);
+    login();
+    unsubscribe = useAppStore.getState().wireEvents();
+    report('first', 'b'.repeat(64));
+    expect(info).toHaveBeenCalledTimes(3);
+    expect(sync).toHaveBeenCalledTimes(5);
+  } finally {
+    unsubscribe();
+    stopGossipLoop();
+    vi.restoreAllMocks();
+    useAuthStore.setState(useAuthStore.getInitialState(), true);
+    useSecurityStore.setState(useSecurityStore.getInitialState(), true);
+  }
+});

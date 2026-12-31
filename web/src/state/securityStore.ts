@@ -1,4 +1,3 @@
-import { toast } from '../components/Toast';
 import { create } from 'zustand';
 import { b64 } from '../crypto/bytes';
 import { fetchFullLog, headFingerprint, loadHead, verifyChain, syncKeyLog, type KeyLogHead } from '../lib/keytransparency';
@@ -9,7 +8,9 @@ import { requestPqForceRekey } from '../lib/pqWindowRekey';
 type RecoveryApproval = { accountId: string; key: string; changedAt: string };
 const ownMismatch = 'sunucu kimliğinizi başka bir anahtarla yayınlıyor';
 const noApprovals = { recoveryApproval: null, pendingRecoveryApprovals: [] };
-let checkVersion = 0;
+type CheckArgs = Parameters<SecurityState['runKeyLogCheck']>;
+let accountId: string | undefined;
+let active: { pending: number; args: CheckArgs; done: Promise<void> } | undefined;
 
 // syncKeyLog saves the validated head before returning an own-key mismatch.
 // Only offer approvals for that exact chain, never for a different second response.
@@ -71,7 +72,11 @@ interface SecurityState {
   runKeyLogCheck: (userId: string, publicKey: Uint8Array, signPublicKey?: Uint8Array | null) => Promise<void>;
   flagDhUpdateRejected: (code: 'bad-signature', channelId?: string) => void;
   flagKeylogFork: (code: string) => void;
-  flagKeylogWarning: (code: string) => void;
+  flagKeylogWarning: (code: string, subjectId?: string) => void;
+  notifiedSigners: ReadonlySet<string>;
+  dismissUnseenSigner: () => void;
+  pendingChannels: ReadonlySet<string>;
+  noteKeyAccepted: (channelId: string) => void;
   clearKeylogFork: () => void;
 }
 
@@ -138,14 +143,23 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
     requestPqForceRekey({ channelId });
   },
 
-  flagKeylogWarning: (code) => {
+  notifiedSigners: new Set(),
+  dismissUnseenSigner: () => set({ unseenSignerWarning: null }),
+  pendingChannels: new Set(),
+  noteKeyAccepted: (channelId) => {
+    if (!get().pendingChannels.has(channelId)) return;
+    const pendingChannels = new Set(get().pendingChannels);
+    pendingChannels.delete(channelId);
+    set({ pendingChannels, untrustedKeyWarning: pendingChannels.size ? get().untrustedKeyWarning : null });
+  },
+
+  flagKeylogWarning: (code, subjectId = code) => {
     // Envelope notices arrive via the existing appStore warning callback.
     if (code === 'yeni imzalayan doğrulanamadı') {
-      set({ unseenSignerWarning: code });
-      toast.info(code);
+      if (get().notifiedSigners.has(subjectId)) return;
+      set({ unseenSignerWarning: code, notifiedSigners: new Set(get().notifiedSigners).add(subjectId) });
     } else if (code === 'güvenilmez sohbet anahtarı reddedildi') {
-      set({ untrustedKeyWarning: code });
-      toast.error(code);
+      set({ untrustedKeyWarning: code, pendingChannels: new Set(get().pendingChannels).add(subjectId) });
     } else {
       set({ keylogWarning: code });
     }
@@ -159,29 +173,53 @@ export const useSecurityStore = create<SecurityState>((set, get) => ({
 
   clearKeylogFork: () => set({ keylogForkWarning: null }),
 
-  runKeyLogCheck: async (userId, publicKey, signPublicKey) => {
-    const version = ++checkVersion;
-    const encryption = b64(publicKey);
-    const live = signPublicKey ? b64(signPublicKey) : undefined;
-    try {
-      const r = await syncKeyLog({ myUserId: userId, myPublicKeyB64: encryption, mySignPublicKeyB64: live });
-      if (version !== checkVersion) return;
-      if (r.ok) {
-        set({ ...noApprovals, keylogHead: r.head, keylogStamp: headFingerprint(r.head), keylogUnavailable: !r.independent, keylogWarning: null, keylogForkWarning: null });
-        publishKeylogHead();
-      } else if (r.warning === ownMismatch && live) {
-        try {
-          const state = await recoveryState(userId, encryption, live);
-          if (version === checkVersion) set(state);
-        } catch {
-          if (version === checkVersion) set({ ...noApprovals, keylogWarning: r.warning });
-        }
-      } else {
-        set({ ...noApprovals, keylogWarning: r.warning });
-      }
-    } catch {
-      if (version === checkVersion) set({ keylogUnavailable: true });
+  runKeyLogCheck: (...args) => {
+    if (accountId !== undefined && accountId !== args[0]) resetSessionSecurity();
+    accountId = args[0];
+    if (active) {
+      active.pending++;
+      active.args = args;
+      return active.done;
     }
+
+    // One trailing pass per burst. Only session changes invalidate a result.
+    const run = { pending: 0, args, done: Promise.resolve() };
+    active = run;
+    async function check([userId, publicKey, signPublicKey]: CheckArgs) {
+      const encryption = b64(publicKey);
+      const live = signPublicKey ? b64(signPublicKey) : undefined;
+      try {
+        const r = await syncKeyLog({ myUserId: userId, myPublicKeyB64: encryption, mySignPublicKeyB64: live });
+        if (active !== run) return;
+        if (r.ok) {
+          set({ ...noApprovals, keylogHead: r.head, keylogStamp: headFingerprint(r.head), keylogUnavailable: !r.independent });
+          publishKeylogHead();
+        } else if (r.warning === ownMismatch && live) {
+          try {
+            const state = await recoveryState(userId, encryption, live);
+            if (active === run) set({ ...state, keylogWarning: state.keylogWarning ?? get().keylogWarning });
+          } catch {
+            if (active === run) set({ ...noApprovals, keylogWarning: r.warning });
+          }
+        } else {
+          set({ ...noApprovals, keylogWarning: r.warning });
+        }
+      } catch {
+        if (active === run) set({ keylogUnavailable: true });
+      }
+    }
+    async function drain() {
+      try {
+        do {
+          run.pending = 0;
+          await check(run.args);
+        } while (active === run && run.pending > 0);
+      } finally {
+        if (active === run) active = undefined;
+      }
+    }
+    run.done = drain();
+    return run.done;
   },
 }));
 
@@ -193,6 +231,7 @@ if (typeof window !== 'undefined') {
 }
 
 export function resetSessionSecurity(): void {
-  ++checkVersion;
+  active = undefined;
+  accountId = undefined;
   useSecurityStore.setState(useSecurityStore.getInitialState(), true);
 }

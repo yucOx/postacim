@@ -162,10 +162,12 @@ flowchart TB
         direction LR
         CK["32B random<br/>channel key"] -->|"sealed-box: wrapped to each<br/>member's PUBLIC key"| U1["👤 Member 1<br/>unwraps with their private key"]
         CK -->|"sealed-box"| U2["👤 Member 2<br/>unwraps with their private key"]
-        CK -->|"sealed-box"| U3["👤 New member — can only open<br/>the new epoch, not the past"]
+        CK -->|"sealed-box"| U3["👤 New member — receives the<br/>current epoch key"]
     end
     KICK["👤 Member removed → forced rekey:<br/>new key + new DH anchor"] -.-> CK
 ```
+
+A member who joins later receives the current epoch key and can read earlier channel messages from that epoch. Under the planned MLS design, each join will start a new epoch.
 
 If the password is lost: the BIP-39 recovery phrase (12 words) restores the
 identity — the phrase itself is end-to-end wrapped, so **the server cannot

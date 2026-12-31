@@ -2,7 +2,7 @@ import { useMessageLibrary } from './MessageLibrary';
 import { useEffect, useMemo, useState } from 'react';
 import { useAppStore } from '../state/appStore';
 import { useAuthStore } from '../state/authStore';
-import { useChatStore, type DisplayMessage, amSender } from '../state/chatStore';
+import { useChatStore, type DisplayMessage, amSender, lastRealMessageId } from '../state/chatStore';
 import { useHiddenStore, NO_HIDDEN } from '../state/hiddenStore';
 import { useChatScroll } from './ChatScroll';
 import { formatDay, sameDay } from '../lib/format';
@@ -114,7 +114,7 @@ export default function ChatView({ channelId, channelName }: { channelId: string
   const tickNow = useExpiryTick(visible.some((m) => m.expiresAt != null));
   const library = useMessageLibrary(channelId, myId, visible, tickNow, setSearchOpen);
   const { scrollRef, onScroll, entryRead, jumpButton } = useChatScroll(
-    channelId, messages.at(-1)?.id ?? 0, visible, myId, tickNow,
+    channelId, lastRealMessageId(messages), visible, myId, tickNow,
   );
   const dividerId = useMemo(
     () => visible.find((m) => m.id > entryRead)?.id ?? null,

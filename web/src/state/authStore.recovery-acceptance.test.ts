@@ -65,7 +65,7 @@ it('password login sets no recovery marker', async () => {
   try {
     await useAuthStore.getState().login('Login', 'test-only-password');
     expect(useAuthStore.getState().status).toBe('authed');
-    expect(setItem).not.toHaveBeenCalledWith('postacim.recovered:login-user', expect.anything());
+    expect(setItem).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllGlobals();
   }

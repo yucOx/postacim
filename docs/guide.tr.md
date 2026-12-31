@@ -85,10 +85,12 @@ flowchart TB
         direction LR
         CK["32B rastgele<br/>kanal anahtarı"] -->|"sealed-box: her üyenin<br/>PUBLIC anahtarına sarılır"| U1["👤 Üye 1<br/>kendi private'ı ile açar"]
         CK -->|"sealed-box"| U2["👤 Üye 2<br/>kendi private'ı ile açar"]
-        CK -->|"sealed-box"| U3["👤 Yeni üye — yalnız yeni<br/>epoğu açar, geçmişi okuyamaz"]
+        CK -->|"sealed-box"| U3["👤 Yeni üye — mevcut epoğun<br/>anahtarını alır"]
     end
     KICK["👤 Üye çıkarıldı → zorunlu rekey:<br/>yeni anahtar + DH çapası döner"] -.-> CK
 ```
+
+Sonradan katılan üye, katıldığı anda geçerli olan epoğun anahtarını aldığı için o epoğun eski kanal mesajlarını okuyabilir. MLS planına göre her katılımda yeni bir epok başlayacak.
 
 Şifre kaybolursa: BIP-39 kurtarma ifadesi (12 kelime) kimliği geri getirir —
 ifade de uçtan uca sarılı olduğundan **sunucu onu da açamaz**; her şey

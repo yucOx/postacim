@@ -212,7 +212,8 @@ export function attachWs(app: FastifyInstance): void {
             community_id: communityId,
             id: msg.id,
             hash: msg.hash,
-            ...(msg.signer_id === userId && typeof msg.signature === 'string' && msg.signature.length <= 128
+            ...(typeof msg.signer_id === 'string' && msg.signer_id.length <= 128 && msg.signer_id === userId
+              && typeof msg.signature === 'string' && msg.signature.length <= 256
               ? { signer_id: userId, signature: msg.signature }
               : {}),
             from: userId,

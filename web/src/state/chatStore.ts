@@ -70,6 +70,14 @@ export interface DisplayMessage {
   renewalOwner?: string;
 }
 
+export function lastRealMessageId(messages: readonly Pick<DisplayMessage, 'id' | 'system'>[]): number {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    if (!message.system && message.id > 0) return message.id;
+  }
+  return 0;
+}
+
 interface ChatState {
   messages: Record<string, DisplayMessage[]>;
   hasMore: Record<string, boolean>;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useSecurityStore } from './securityStore';
+import { resetSessionSecurity, useSecurityStore } from './securityStore';
 import { api } from '../api/client';
 import { b64, randomBytes } from '../crypto/bytes';
 import { merkleRoot } from '../crypto/keyTransparency';
@@ -10,6 +10,7 @@ vi.mock('../api/client', () => ({ api: vi.fn() }));
 vi.mock('../lib/pqWindowRekey', () => ({ requestPqForceRekey: vi.fn() }));
 vi.mock('../lib/keygossip', () => ({ publishKeylogHead: vi.fn() }));
 beforeEach(() => {
+  resetSessionSecurity();
   vi.resetAllMocks();
   const values = new Map<string, string>();
   vi.stubGlobal('localStorage', {
@@ -50,6 +51,60 @@ function expectUnavailable() {
 }
 
 describe('K16 actual ledger-to-store classification', () => {
+  it('keeps the first contradiction through ten rapid head notifications and runs one trailing check', async () => {
+    await serve(await ledger());
+    const respond = vi.mocked(api).getMockImplementation()!;
+    let heads = 0;
+    vi.mocked(api).mockImplementation(async (url) => {
+      if (url === '/keys/log/head') {
+        if (++heads > 1) throw new TypeError('offline');
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      return respond(url);
+    });
+    const mine = randomBytes(32);
+    vi.useFakeTimers();
+    try {
+      const checks = [];
+      for (let i = 0; i < 10; i++) {
+        checks.push(useSecurityStore.getState().runKeyLogCheck('me', mine));
+        expect(heads).toBe(1);
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      await Promise.all(checks);
+      expect(useSecurityStore.getState().keylogWarning).toBe('sunucu kimliğinizi başka bir anahtarla yayınlıyor');
+      expect(heads).toBe(2);
+      expect(useSecurityStore.getState().keylogUnavailable).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    await serve(await ledger());
+    await useSecurityStore.getState().runKeyLogCheck('me', publicKey);
+    expect(useSecurityStore.getState().keylogWarning).toBeTruthy();
+    resetSessionSecurity();
+    expect(useSecurityStore.getState().keylogWarning).toBeNull();
+  });
+
+  it('discards outstanding checks and queued work when the account changes', async () => {
+    await serve(await ledger());
+    const respond = vi.mocked(api).getMockImplementation()!;
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(api).mockImplementationOnce(async (url) => {
+      await blocked;
+      return respond(url);
+    });
+    const check = useSecurityStore.getState().runKeyLogCheck;
+    const old = check('old', randomBytes(32));
+    const queued = check('old', randomBytes(32));
+    useSecurityStore.getState().flagKeylogWarning('old account warning');
+    await check('me', publicKey);
+    release();
+    await Promise.all([old, queued]);
+    expect(useSecurityStore.getState().keylogWarning).toBeNull();
+    expect(vi.mocked(api).mock.calls.filter(([url]) => url === '/keys/log/head')).toHaveLength(2);
+  });
+
   it.each(['/keys/log/head', '/keys/log?after=0&limit=500'])('network failure at %s is unavailable, never an alarm or rekey', async (failedRoute) => {
     const entries = await ledger();
     const root = await merkleRoot(entries.map((entry) => entry.entry_hash));
@@ -190,4 +245,35 @@ it('approves the dated first row once when the second row is current', async () 
   expect(state()).toMatchObject({ recoveryApproval: null, pendingRecoveryApprovals: [], keylogWarning: null });
   await state().runKeyLogCheck('me', publicKey, live);
   expect(state()).toMatchObject({ recoveryApproval: null, pendingRecoveryApprovals: [], keylogWarning: null });
+});
+
+it('dismisses signer notices once per signer per session', () => {
+  const state = useSecurityStore.getState;
+  const notify = (id: string) => state().flagKeylogWarning('yeni imzalayan doğrulanamadı', id);
+  notify('first');
+  expect(state().unseenSignerWarning).toBeTruthy();
+  state().dismissUnseenSigner();
+  notify('first');
+  expect(state().unseenSignerWarning).toBeNull();
+  notify('second');
+  expect(state().unseenSignerWarning).toBeTruthy();
+  state().dismissUnseenSigner();
+  notify('first');
+  expect(state().unseenSignerWarning).toBeNull();
+  resetSessionSecurity();
+  notify('first');
+  expect(state().unseenSignerWarning).toBeTruthy();
+});
+
+it('clears the untrusted key warning only after every rejected conversation accepts a key', () => {
+  const state = useSecurityStore.getState;
+  for (const id of ['channel', 'dm', 'channel']) {
+    state().flagKeylogWarning('güvenilmez sohbet anahtarı reddedildi', id);
+  }
+  state().noteKeyAccepted('other');
+  state().noteKeyAccepted('channel');
+  state().noteKeyAccepted('channel');
+  expect(state().untrustedKeyWarning).toBeTruthy();
+  state().noteKeyAccepted('dm');
+  expect(state().untrustedKeyWarning).toBeNull();
 });

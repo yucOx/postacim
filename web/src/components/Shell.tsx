@@ -271,6 +271,9 @@ export default function Shell() {
   const selectChannel = useAppStore((s) => s.selectChannel);
   const dmMessages = useDmChatStore((s) => s.messages);
   useUnreadStore((s) => s.readMap);
+  const unseenSignerWarning = useSecurityStore((s) => s.unseenSignerWarning);
+  const dismissUnseenSigner = useSecurityStore((s) => s.dismissUnseenSigner);
+  const untrustedKeyWarning = useSecurityStore((s) => s.untrustedKeyWarning);
   const keylogWarning = useSecurityStore((s) => s.keylogWarning);
   const keylogUnavailable = useSecurityStore((s) => s.keylogUnavailable);
   const keylogForkWarning = useSecurityStore((s) => s.keylogForkWarning);
@@ -494,6 +497,21 @@ export default function Shell() {
           <p className="text-xs font-semibold text-stamp-400">
             {t('shell.keylogWarning', { message: keylogWarning })}
           </p>
+        </div>
+      )}
+
+      {untrustedKeyWarning && (
+        <div role="alert" className="shrink-0 border-b border-stamp-500/70 bg-stamp-100 px-3 py-1.5 text-xs font-semibold text-stamp-400">
+          {t('shell.untrustedKeyWarning')}
+        </div>
+      )}
+
+      {unseenSignerWarning && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-500 bg-amber-50 px-3 py-1.5 text-xs text-amber-950">
+          <p role="status">{t('shell.unseenSignerWarning')}</p>
+          <button type="button" className="shrink-0 font-semibold underline" onClick={dismissUnseenSigner}>
+            {t('shell.dismissSignerNotice')}
+          </button>
         </div>
       )}
 

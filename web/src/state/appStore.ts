@@ -289,18 +289,20 @@ function openEnvelope(gate: EnvelopeGate, o: {
 }): Uint8Array | null {
   const { user, publicKey, privateKey } = useAuthStore.getState();
   const reject = (): void => {
-    useSecurityStore.getState().flagKeylogWarning('güvenilmez sohbet anahtarı reddedildi');
+    useSecurityStore.getState().flagKeylogWarning('güvenilmez sohbet anahtarı reddedildi', o.channelId);
     o.onReject?.();
   };
   const latest = gate.latest(o.channelId, o.known);
   // Geri sarma: eski sürümün anahtarı elimizde olabilir (geçmişi okumak için),
   // ama yeni mesaj onunla şifrelenmez — atılan üye o anahtarı biliyor.
-  if (!o.history && latest !== null && o.version < latest) reject();
+  const rollback = !o.history && latest !== null && o.version < latest;
+  if (rollback) reject();
   const held = o.known?.[o.version];
   if (held) {
     // Bu oturumda açılmış dönem sunucudan geleni ezmez. Sohbeti kuran ya da
     // anahtarı yenileyen kişi zarfı hiç açmaz; onun kaydı burada tutulur.
     gate.remember(o.channelId, o.version, held);
+    if (!o.history && !rollback) useSecurityStore.getState().noteKeyAccepted(o.channelId);
     return held;
   }
   if (!o.envelope || !user || !publicKey || !privateKey) return null;
@@ -322,10 +324,13 @@ function openEnvelope(gate: EnvelopeGate, o: {
     return null;
   }
   gate.remember(o.channelId, o.version, key);
+  if (!o.history) useSecurityStore.getState().noteKeyAccepted(o.channelId);
   if (verdict.advanced && o.scope && o.envelope.signer_id !== user.id) {
     const signer = o.members.find((m) => m.id === o.envelope!.signer_id);
     announceRenewal(o.scope, o.channelId, o.version, signer?.nick ?? '?');
-    if (verdict.unknownSigner) useSecurityStore.getState().flagKeylogWarning('yeni imzalayan doğrulanamadı');
+    if (verdict.unknownSigner && o.envelope.signer_id) {
+      useSecurityStore.getState().flagKeylogWarning('yeni imzalayan doğrulanamadı', o.envelope.signer_id);
+    }
   }
   return key;
 }
@@ -361,6 +366,20 @@ function unwrapBootstrap(
 
 export const useAppStore = create<AppState>((set, get) => {
   const pqWindowGate = createPqWindowGate();
+  // Shell may rewire events during a session. Keep notices until logout or account switch.
+  const notifiedReporters = new Set<string>();
+  function showPeerReportOnce(memberId: string) {
+    if (notifiedReporters.has(memberId)) return;
+    if (!notifiedReporters.size) {
+      const unsubscribe = useAuthStore.subscribe((next, prev) => {
+        if (next.user?.id === prev.user?.id) return;
+        notifiedReporters.clear();
+        unsubscribe();
+      });
+    }
+    notifiedReporters.add(memberId);
+    toast.info(t('shell.keylogPeerReport'));
+  }
   // drop a community from local state: used by self-leave, delete, and the
   // member_removed broadcast. Falls back to the first remaining community,
   // or to the DM home when none are left.
@@ -1282,7 +1301,7 @@ export const useAppStore = create<AppState>((set, get) => {
         if (action.kind === 'fork') {
           // A signature identifies the member, but cannot prove what the server sent.
           if (!verifyGossipSignature(e, getSignKeys(e.from))) return;
-          toast.info(t('shell.keylogPeerReport'));
+          showPeerReportOnce(e.from);
         }
         // Only independent verification of our own ledger can raise an alarm.
         if (action.kind === 'fork' || action.kind === 'sync') {

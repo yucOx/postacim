@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Ban, ChevronLeft, Fingerprint, KeyRound, LogOut, Phone, Search, UserPlus, Users, Video, X } from 'lucide-react';
 import { useAppStore } from '../state/appStore';
 import { useDmChatStore, type DmDisplayMessage } from '../state/dmChatStore';
-import { amSender } from '../state/chatStore';
+import { amSender, lastRealMessageId } from '../state/chatStore';
 import { useAuthStore } from '../state/authStore';
 import { useHiddenStore, NO_HIDDEN } from '../state/hiddenStore';
 import { useChatScroll } from './ChatScroll';
@@ -160,7 +160,7 @@ export default function DmChat({ dmId, onClosePanel }: { dmId: string; onClosePa
   const tickNow = useExpiryTick(visible.some((m) => m.expiresAt != null));
   const library = useMessageLibrary(dmId, myId, visible, tickNow, setSearchOpen);
   const { scrollRef, onScroll, entryRead, jumpButton } = useChatScroll(
-    dmId, messages.at(-1)?.id ?? 0, visible, myId, tickNow,
+    dmId, lastRealMessageId(messages), visible, myId, tickNow,
   );
   const dividerId = useMemo(() => visible.find((m) => m.id > entryRead)?.id ?? null, [visible, entryRead]);
 
