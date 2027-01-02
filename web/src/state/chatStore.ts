@@ -34,7 +34,7 @@ export function onChatEvent(handle: (event: ServerEvent) => Promise<void>) {
   let queue = Promise.resolve();
   const unsubscribe = onServerEvent(event => {
     queue = queue.then(() => active ? handle(event) : undefined).catch(() => {
-      console.error('Chat event processing failed');
+      // Skip the failed event so later events still run in order.
     });
   });
   return () => { active = false; unsubscribe(); };
