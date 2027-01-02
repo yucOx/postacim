@@ -19,17 +19,16 @@ import { serverMsg } from '../lib/serverMsg';
 import { b64 } from '../crypto/bytes';
 import { createMessageCapability, getMessageCapability } from '../lib/messageCapability';
 
-// Keep synchronous decoding for non-browser consumers. Browser requests
-// share one worker, including history, edits and key-recovery retries.
+// Some hosts expose window without Web Workers. Share one worker whenever available.
 export function openChatMessage(...args: Parameters<typeof decryptText>) {
-  if (typeof Worker === 'undefined' && typeof window === 'undefined') return decryptText(...args);
+  if (typeof Worker !== 'function') return decryptText(...args);
   return decryptInWorker(() => new Worker(new URL('../crypto/message.worker.ts', import.meta.url), { type: 'module' }), ...args);
 }
 
 // Preserve socket order across worker responses so a later delete or edit
 // cannot be overtaken by an earlier decryption.
 export function onChatEvent(handle: (event: ServerEvent) => Promise<void>) {
-  if (typeof Worker === 'undefined') return onServerEvent(handle);
+  if (typeof Worker !== 'function') return onServerEvent(handle);
   let active = true;
   let queue = Promise.resolve();
   const unsubscribe = onServerEvent(event => {

@@ -61,6 +61,42 @@ function legacyFrame(frameVersion: 4 | 5, id: string, scope: MsgScope, epoch: Ui
   }
 }
 
+it('opens a sealed channel send as another user with window but no Worker', async () => {
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('Worker', undefined);
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  });
+  try {
+    const epoch = randomBytes(32);
+    useAppStore.setState({
+      channelKeys: { room: { 1: epoch } },
+      communities: [{ id: 'community', name: 'Test', role: 'member',
+        members: [{ id: 'ada', nick: 'Ada', role: 'member' }],
+        channels: [{ id: 'room', name: 'Room', type: 'text', key_version: 1, needs_rekey: false, my_wrapped_key: null }],
+      }],
+    });
+    const viewer = useAuthStore.getState();
+    useAuthStore.setState({ ...sign, user: { id: 'ada', nick: 'Ada', avatar_updated_at: null } });
+    await useChatStore.getState().send('room', 'selam');
+    const { nonce, ciphertext, key_version, client_id, sent_at_client } = vi.mocked(api).mock.calls[0][1]!.body as Record<string, unknown>;
+
+    useAuthStore.setState(viewer, true);
+    useAppStore.setState({ channelKeys: { room: { 1: epoch.slice() } } });
+    vi.mocked(api).mockResolvedValueOnce({ messages: [{
+      id: 1, channel_id: 'room', sender_id: null, sent_at: Date.now(),
+      nonce, ciphertext, key_version, client_id, sent_at_client,
+    }], has_more: false });
+    await useChatStore.getState().loadHistory('room');
+    expect(useChatStore.getState().messages.room[0]).toMatchObject({ senderId: 'ada', body: 'selam' });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe.each(['ch', 'dm'] as const)('K1 %s actual history display pipeline', (scope) => {
   it.each([4, 5] as const)('v%i body sender cannot replace server sender for name/avatar/alignment', async (version) => {
     const id = `${scope}_sender_v${version}`;
