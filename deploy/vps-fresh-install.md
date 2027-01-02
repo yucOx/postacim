@@ -231,6 +231,8 @@ ln -s /etc/nginx/sites-available/postacim /etc/nginx/sites-enabled/postacim
 nginx -t && systemctl reload nginx
 ```
 
+nginx `real_ip` snippet/bloğu kullanılıyorsa `.env`'de `PGV_TRUST_PROXY=1` ve `PGV_TRUST_CF_IP=0` gerekir (aksi halde tüm kullanıcılar tek IP sayılır).
+
 ### 🔴 Ders 1 — `deploy/nginx-postacim.conf` sadece HTTP, eksik
 
 `deploy/nginx-postacim.conf` yalnızca port 80'i tanımlar. Production'da:
