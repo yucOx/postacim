@@ -380,7 +380,9 @@ describe('BIP-39 recovery', () => {
       blob: sealIdentityBlob(alice.id.privateKey, rec.kek),
       current_auth_material: b64((await deriveKeys(alice.password, alice.salt)).authMaterial),
     });
-    expect(setup.status).toBe(204);
+    // §7 tek kural: eski kelime kanıtı yok → 7 gün bekleme (kelimesiz hesapta ilk atama dahil)
+    expect(setup.status).toBe(202);
+    expect((await setup.json() as { ready_at: number }).ready_at).toBeGreaterThan(Date.now() + 6 * 86400000);
     const wrong = await alice.call('POST', '/auth/recovery', {
       kdf_salt: recSalt,
       auth_material: b64(rec.authMaterial),

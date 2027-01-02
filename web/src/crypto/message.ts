@@ -1,3 +1,4 @@
+import { epochSignKeys } from '../lib/rotation';
 import { sodium } from './sodium';
 import { openMetadata, sealMetadata } from './metadataIntegrity';
 import { b64, toHex, unb64 } from './bytes';
@@ -505,11 +506,11 @@ export function decryptText(
             if (!pt) continue;
             if (sig) {
               // sealed (senderId yok): imza anahtarı ADAYIN sign pub'ı — DI callback
-              const candidates = senderId
+              const candidates = epochSignKeys((senderId
                 ? sigCtx?.signPublicKey
                 : candidateSignKeys
                   ? candidateSignKeys(cand)
-                  : null;
+                  : null) ?? null,channelId,version);
               if (!candidates || candidates.length === 0) throw new DecryptError();
               const signed = cat(ct.slice(0, DH_HEADER_LEN), body, enc.encode(aadStr));
               const ok = candidates.some((pk) => {
@@ -570,7 +571,7 @@ export function decryptText(
     const sig = ct.slice(ct.length - SIG_LEN);
     const opened = openAll(body, isPadded(SIG_LEN));
     if (opened) {
-      const candidates = sigCtx?.signPublicKey;
+      const candidates = epochSignKeys(sigCtx?.signPublicKey ?? null,channelId,version);
       if (!candidates || candidates.length === 0) throw new DecryptError();
       if (senderId && sigCtx && sigCtx.sentAt >= SIGN_CUTOVER_MS) throw new DecryptError();
       const signed = cat(body, enc.encode(opened.aadUsed));

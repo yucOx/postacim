@@ -1,3 +1,4 @@
+import { identityHistory, rememberHistory, type PastIdentity } from '../lib/rotation';
 // Cihaz kilidi — WebAuthn PRF extension.
 //
 // F5 sonrası şifre sormak yerine: kimlik anahtarı passkey'in PRF çıktısından
@@ -24,6 +25,7 @@ const DECLINE_KEY = 'postaci.device-decline';
 
 /** cihaz KEK'i ile sarılan yük — her ikisi de b64 */
 export interface DevicePayload {
+  history?:PastIdentity[];
   /** şifre türevi auth material — cookie öldüğünde /auth/login için */
   am: string;
   /** X25519 private key */
@@ -190,7 +192,9 @@ export function openDeviceBlob(sealedB64: string, deviceKek: Uint8Array): Device
     raw.slice(0, 24),
     deviceKek,
   );
-  return JSON.parse(new TextDecoder().decode(pt)) as DevicePayload;
+  const payload=JSON.parse(new TextDecoder().decode(pt)) as DevicePayload;
+  if (payload.history?.length) rememberHistory(b64(sodium.crypto_scalarmult_base(unb64(payload.pk))),payload.history);
+  return payload;
 }
 
 // --- IndexedDB: tek kayıtlık cihaz kilidi deposu ---
@@ -249,6 +253,7 @@ export interface PersistentSessionPayload extends DevicePayload { nick: string; 
 
 export async function savePersistentSession(payload: PersistentSessionPayload): Promise<void> {
   const deviceKey = randomBytes(32);
+  payload.history=identityHistory(b64(sodium.crypto_scalarmult_base(unb64(payload.pk))));
   const blob = sealDeviceBlob(payload, deviceKey);
   await withStore('readwrite', (store) => store.put({ blob, deviceKey: b64(deviceKey) }, PERSISTENT_KEY));
 }
@@ -309,6 +314,7 @@ export async function enrollDeviceUnlock(
   const payload: DevicePayload = {
     am: b64(authMaterial),
     pk: b64(privateKey),
+    history:identityHistory(b64(sodium.crypto_scalarmult_base(privateKey))),
     ...(signPrivateKey ? { sk: b64(signPrivateKey) } : {}),
     ...(deviceId ? { did: b64(deviceId) } : {}),
   };

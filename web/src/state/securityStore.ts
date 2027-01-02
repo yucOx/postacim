@@ -1,3 +1,4 @@
+import { knownIdentity } from '../lib/rotation';
 import { create } from 'zustand';
 import { b64 } from '../crypto/bytes';
 import { headFingerprint, syncKeyLog, type KeyLogEntry, type KeyLogHead } from '../lib/keytransparency';
@@ -28,6 +29,7 @@ function recoveryState(accountId: string, publicKey: string, live: string, entri
   }
   const pending = new Map<string, RecoveryApproval>();
   for (const row of own) {
+    if (knownIdentity(publicKey,row)) continue;
     if (row.public_key !== publicKey) return blocked;
     const key = row.sign_public_key;
     if (!key || key === live || pending.has(key) || isApprovedRecoveredSignKey(accountId, key)) continue;

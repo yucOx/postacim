@@ -541,4 +541,26 @@ ALTER TABLE dm_keys ADD COLUMN signature TEXT;
 ALTER TABLE gdm_keys ADD COLUMN signer_id TEXT;
 ALTER TABLE gdm_keys ADD COLUMN signature TEXT;
 `,
+  // v32 — Design A identity rotation, 7-day pending recovery phrase change,
+  // DM rotation pending marker, and version-based signing key boundaries.
+  `
+ALTER TABLE key_log ADD COLUMN rotated_at INTEGER;
+ALTER TABLE users ADD COLUMN rotated_at INTEGER;
+ALTER TABLE users ADD COLUMN pending_recovery_salt TEXT;
+ALTER TABLE users ADD COLUMN pending_recovery_blob TEXT;
+ALTER TABLE users ADD COLUMN pending_recovery_verifier TEXT;
+ALTER TABLE users ADD COLUMN pending_recovery_ready_at INTEGER;
+CREATE TABLE dm_rotation_pending(
+  channel_id TEXT PRIMARY KEY REFERENCES dm_channels(id) ON DELETE CASCADE,
+  key_version INTEGER NOT NULL,
+  rotated_user_id TEXT NOT NULL
+);
+CREATE TABLE key_rotation_epochs(
+  channel_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  sign_public_key TEXT NOT NULL,
+  max_version INTEGER NOT NULL,
+  PRIMARY KEY(channel_id, user_id, sign_public_key)
+);
+`,
 ];

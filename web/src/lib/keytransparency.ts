@@ -1,3 +1,4 @@
+import { knownIdentity } from './rotation';
 // Anahtar şeffaflığı (key transparency) — istemci tarafı doğrulama.
 // Sunucu her public key'i append-only bir hash zincirine yazar
 // (server/src/routes/keys.ts); burada zinciri baştan doğrular, head'i
@@ -135,7 +136,7 @@ export function checkOwnEntry(
   const own = entries.filter((e) => e.user_id === userId);
   if (!own.length) return 'missing';
   // rows from before signing keys existed carry null; that is history, not an attack
-  if (own.some((e) => e.public_key !== publicKeyB64 || (signPublicKeyB64 && e.sign_public_key && e.sign_public_key !== signPublicKeyB64))) return 'mismatch';
+  if (own.some((e) => !knownIdentity(publicKeyB64,e) && (e.public_key !== publicKeyB64 || (signPublicKeyB64 && e.sign_public_key && e.sign_public_key !== signPublicKeyB64)))) return 'mismatch';
   return 'match';
 }
 

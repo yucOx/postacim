@@ -1,0 +1,103 @@
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { useAuthStore } from '../../web/src/state/authStore';
+import { generateMnemonic } from '../../web/src/crypto/bip39';
+import { b64, randomBytes } from '../../web/src/crypto/bytes';
+import { wrapKeyFor, unwrapMyKey } from '../../web/src/crypto/identity';
+import { api } from '../../web/src/api/client';
+import { decryptText,encryptText } from '../../web/src/crypto/message';
+import { dhAnchor,newDhEphemeral } from '../../web/src/crypto/dhratchet';
+import { installBoundaries,type Boundary } from '../../web/src/lib/rotation';
+
+const app=Fastify();
+const data=mkdtempSync(join(tmpdir(),'identity-rotation-'));
+let db:typeof import('../src/db').db;
+let session='';
+const auth=useAuthStore.getState;
+beforeAll(async()=>{
+  vi.stubEnv('DATA_DIR',data);
+  vi.stubEnv('PGV_ALLOW_DEV_LIVEKIT','1');
+  db=(await import('../src/db')).db;
+  const {verifySession,SESSION_COOKIE}=await import('../src/auth/sessions');
+  await app.register(cookie);
+  app.addHook('onRequest',async(req,reply)=>{
+    if (['/api/auth/register','/api/auth/login','/api/auth/recovery-params','/api/auth/kdf-params','/api/auth/recover/unlock','/api/auth/recover/finish'].includes(req.routeOptions.url!)) return;
+    const user=verifySession(req.cookies[SESSION_COOKIE]??'');
+    if (!user) return reply.code(401).send();
+    req.user=user;
+    req.sessionDeviceId=user.device_id;
+  });
+  await app.register((await import('../src/routes/auth')).authRoutes,{prefix:'/api'});
+  await app.register((await import('../src/routes/bootstrap')).bootstrapRoutes,{prefix:'/api'});
+  await app.register((await import('../src/routes/communities')).communityRoutes,{prefix:'/api'});
+  await app.register((await import('../src/routes/channels')).channelRoutes,{prefix:'/api'});
+  await app.register((await import('../src/routes/keys')).keyRoutes,{prefix:'/api'});
+  vi.stubGlobal('localStorage',new Map());
+  vi.stubGlobal('sessionStorage',new Map());
+  for (const storage of [localStorage,sessionStorage]) Object.assign(storage,{removeItem:Map.prototype.delete,setItem:Map.prototype.set,getItem:Map.prototype.get});
+  vi.stubGlobal('window',new EventTarget());
+  vi.stubGlobal('fetch',async(url:string,init:RequestInit={})=>{
+    if (!url.startsWith('/api/')) throw new Error('offline');
+    const res=await app.inject({url,method:(init.method??'GET') as 'GET'|'POST',payload:init.body as string|undefined,headers:{...init.headers,cookie:session}});
+    if (res.headers['set-cookie']) session=String(res.headers['set-cookie']).split(';')[0];
+    return new Response(res.statusCode===204?null:res.body,{status:res.statusCode});
+  });
+});
+afterAll(async()=>{
+  await app.close();
+  db?.close();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  rmSync(data,{recursive:true,force:true});
+});
+
+it('real client and injected Fastify routes rotate during the wait and retain channel history',async()=>{
+  const nick='yenileme';
+  const old=await generateMnemonic();
+  const next=await generateMnemonic();
+  const password=crypto.randomUUID();
+  await auth().register(nick,crypto.randomUUID(),old);
+  const original=auth();
+  const id=original.user!.id;
+  const stolen=session;
+  const post=(body:unknown)=>api('/auth/rotate-identity',{method:'POST',body});
+  await expect(post({})).rejects.toMatchObject({status:400});
+  await expect(post({auth_material:b64(original.authMaterial!)})).rejects.toMatchObject({status:400});
+  const ready=await auth().setupRecovery(await generateMnemonic());
+  expect(ready).toBeGreaterThan(Date.now()+6*86400000);
+  const {useAppStore}=await import('../../web/src/state/appStore');
+  await useAppStore.getState().createCommunity('Dönüş');
+  const ch=useAppStore.getState().communities[0].channels.find(c=>c.type==='text')!;
+  const epoch=useAppStore.getState().channelKeys[ch.id][ch.key_version];
+  await auth().rotateIdentity(old,password,next);
+  const fresh=auth();
+  expect(fresh.publicKey).not.toEqual(original.publicKey);
+  expect((await app.inject({url:'/api/auth/me',headers:{cookie:stolen}})).statusCode).toBe(401);
+  expect(db.prepare('SELECT pending_recovery_ready_at FROM users WHERE id=?').get(id)).toEqual({pending_recovery_ready_at:null});
+  const boot=await api<{rotation_boundaries:Boundary[];communities:{channels:{id:string;needs_rekey:boolean;my_wrapped_key:string}[]}[]}>('/bootstrap');
+  const row=boot.communities[0].channels.find(c=>c.id===ch.id)!;
+  expect(row.needs_rekey).toBe(true);
+  expect(unwrapMyKey(row.my_wrapped_key,fresh.publicKey!,fresh.privateKey!)).toEqual(epoch);
+  installBoundaries(boot.rotation_boundaries);
+  const key=randomBytes(32);
+  const dh=newDhEphemeral();
+  const anchor=dhAnchor('ch',key);
+  const version=ch.key_version+1;
+  const frame=encryptText(ch.id,version,key,'backdated','ch',undefined,false,{senderId:id,index:0},
+    {signPrivateKey:original.signPrivateKey!},{dhPriv:dh.privateKey,dhPub:dh.publicKey,dhStep:0,stepBase:0,peerStaticPub:anchor.publicKey});
+  expect(()=>decryptText(ch.id,version,key,frame.nonce,frame.ciphertext,'ch',undefined,id,
+    {signPublicKey:[original.signPublicKey!,fresh.signPublicKey!],sentAt:1},{myPriv:anchor.privateKey})).toThrow();
+  const before=db.prepare('SELECT public_key,verifier,recovery_verifier,key_blob FROM users WHERE id=?').get(id);
+  await expect(auth().recoverLogin(nick,old,crypto.randomUUID())).rejects.toMatchObject({status:403});
+  expect(db.prepare('SELECT public_key,verifier,recovery_verifier,key_blob FROM users WHERE id=?').get(id)).toEqual(before);
+  await expect(api('/auth/login',{method:'POST',body:{nick,auth_material:b64(original.authMaterial!)}})).rejects.toMatchObject({status:401});
+  await auth().login(nick,password);
+  expect(auth().publicKey).toEqual(fresh.publicKey);
+  await auth().recoverLogin(nick,next,crypto.randomUUID());
+  expect(auth().privateKey).toEqual(fresh.privateKey);
+  await expect(auth().rotateIdentity(next,crypto.randomUUID(),await generateMnemonic())).rejects.toMatchObject({status:429});
+});

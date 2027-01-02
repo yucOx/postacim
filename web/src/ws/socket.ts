@@ -73,6 +73,7 @@ function open(): void {
     }
   };
   ws.onclose = (ev) => {
+    if (ev.target && ev.target!==ws) return;
     lastClose = { code: ev.code, reason: ev.reason, at: Date.now() };
     setStatus('offline');
     // 4003: oturum ölü (sunucu reddetti) — sonsuz connect/düşme döngüsü ve
@@ -92,6 +93,12 @@ export function wsConnect(): void {
   stopped = false;
   backoffMs = 500;
   open();
+}
+
+export function suspendSocket():()=>void {
+  const running=!stopped;
+  if (running) wsDisconnect();
+  return ()=>{ if (running) wsConnect(); };
 }
 
 export function wsDisconnect(): void {

@@ -36,7 +36,8 @@ export async function channelRoutes(app: FastifyInstance): Promise<void> {
       const members = new Set([dm.user_a, dm.user_b]);
       if (!members.has(req.user.id)) return reply.code(403).send({ error: 'DM üyesi değilsin' });
       if (isBlocked(dm.user_a, dm.user_b)) return reply.code(403).send({ error: 'engelli DM' });
-      const body = req.body as RewrapBody;
+      const body = req.body as RewrapBody & {key_version?:number};
+      if (body?.key_version!==undefined && body.key_version!==dm.key_version) return reply.code(409).send({error:'dönem değişti'});
       const wrapped = body?.wrapped_keys;
       if (Array.isArray(wrapped) && wrapped.some((w) => w.signer_id != null && !validSigner(w, req.user.id, members))) return reply.code(403).send({ error: 'geçersiz imzalayan' });
       if (

@@ -1,3 +1,4 @@
+import { installBoundaries, type Boundary } from '../lib/rotation';
 import { create } from 'zustand';
 import { api, ApiError } from '../api/client';
 import { invalidateCommunityAvatar } from '../lib/avatar';
@@ -70,6 +71,8 @@ export interface FriendBrief {
   nick: string;
 }
 export interface DmInfo {
+  rotation_pending?:boolean;
+  approval_by?:string;
   id: string;
   peer: { id: string; nick: string };
   key_version: number;
@@ -206,7 +209,8 @@ const signedEnvelope = (channelId: string, version: number, recipient: string, w
 };
 
 const announcedRenewals = new Set<string>();
-const gdmRotationInFlight = new Set<string>();
+let notifiedLogin: object|null=null;
+const rotationInFlight = new Set<string>();
 const announceRenewal = (scope: 'channel' | 'gdm', id: string, version: number, nick: string): void => {
   const key = `${scope}:${id}:${version}`;
   if (announcedRenewals.has(key)) return;
@@ -523,7 +527,7 @@ export const useAppStore = create<AppState>((set, get) => {
     if (!current) throw new Error(serverMsg('DM anahtarı yok'));
     await api(`/channels/${dmId}/wrapped-keys`, {
       method: 'POST',
-      body: { wrapped_keys: [signedEnvelope(dmId, current.version, auth.user.id, wrapKeyFor(current.key, b64(auth.publicKey)))] },
+      body: { key_version:current.version, wrapped_keys: [signedEnvelope(dmId, current.version, auth.user.id, wrapKeyFor(current.key, b64(auth.publicKey)))] },
     });
   },
 
@@ -561,6 +565,8 @@ export const useAppStore = create<AppState>((set, get) => {
   loadBootstrap: async () => {
     const data = await api<{
       communities: BootstrapCommunity[];
+      rotation_boundaries?:Boundary[];
+      recovery?:{enabled:number;ready_at:number|null};
       my_key_history?: { channel_id: string; key_version: number; wrapped_key: string; signer_id?: string | null; signature?: string | null }[];
       public_keys: Record<string, string>;
       friends: { friends: FriendInfo[]; incoming: FriendBrief[]; outgoing: FriendBrief[] };
@@ -575,6 +581,13 @@ export const useAppStore = create<AppState>((set, get) => {
     }>('/bootstrap');
     // imza anahtarı haritası defterden beslenir — yeni üye/kayıt sonrası tazele
     await refreshSignKeys();
+    installBoundaries(data.rotation_boundaries ?? []);
+    const login=useAuthStore.getState().user;
+    if (login && notifiedLogin!==login && data.recovery) {
+      notifiedLogin=login;
+      if (data.recovery.ready_at) toast.info('Kurtarma ifadesi değişikliği bekliyor. '+new Date(data.recovery.ready_at).toLocaleString());
+      else if (!data.recovery.enabled) toast.info('Güvenlik ayarlarından kurtarma kelimelerinizi oluşturun.');
+    }
     if (data.devices) useDeviceStore.setState({ devices: data.devices });
     // buradan gate.commit()'e kadar await yok: kayıt tek seferde okunup yazılır
     const gate = openGate(useAuthStore.getState().user?.id ?? 'anonymous');
@@ -597,7 +610,7 @@ export const useAppStore = create<AppState>((set, get) => {
         onReject: () => { untrustedKeys[d.id] = true; },
       });
       if (k) {
-        if (fresh) recoveredDmIds.push(d.id);
+        if (fresh && !d.rotation_pending && !d.approval_by) recoveredDmIds.push(d.id);
         dmKeys[d.id] = { ...(dmKeys[d.id] ?? {}), [d.key_version]: k };
       }
       return { ...d, my_wrapped_key: null };
@@ -714,11 +727,32 @@ export const useAppStore = create<AppState>((set, get) => {
       attachmentRetentionDays: data.attachment_retention_days ?? 0,
       pqWindowStates: nextWindows,
     });
+    for (const c of communities) {
+      const pending=c.channels.filter(ch=>ch.needs_rekey).map(ch=>ch.id);
+      if (!pending.length || !['owner','admin'].includes(c.role) || rotationInFlight.has(c.id) || !inclusionOk) continue;
+      rotationInFlight.add(c.id);
+      void get().rekeyAffected(c.id,pending).then(()=>get().loadBootstrap())
+        .catch(()=>toast.error(t('chat.rekeyFailed'))).finally(()=>rotationInFlight.delete(c.id));
+    }
+    const me=useAuthStore.getState().user?.id;
+    for (const d of dms) {
+      const peer=keyVerification.verifiedPublicKeys[d.peer.id];
+      if (!me || !peer || !d.rotation_pending || rotationInFlight.has(d.id)) continue;
+      rotationInFlight.add(d.id);
+      const version=d.key_version+1;
+      const key=randomBytes(32);
+      const wrapped_keys=[signedEnvelope(d.id,version,me,wrapKeyFor(key,b64(publicKey))),
+        signedEnvelope(d.id,version,d.peer.id,wrapKeyFor(key,peer))];
+      void api(`/dms/${d.id}/rotate`,{method:'POST',body:{key_version:version,wrapped_keys}})
+        .catch(err=>{if (!(err instanceof ApiError && err.status===409)) throw err;})
+        .then(()=>get().loadBootstrap()).catch(()=>toast.error(t('chat.rekeyFailed')))
+        .finally(()=>rotationInFlight.delete(d.id));
+    }
     // First remaining member to bootstrap owns pending post-leave rotation.
     for (const gdm of gdms) {
-      if (!gdm.rotation_pending || gdmRotationInFlight.has(gdm.id)) continue;
+      if (!gdm.rotation_pending || rotationInFlight.has(gdm.id) || keyVerification.unavailable) continue;
       if (!get().currentDmKey(gdm.id)) continue;
-      gdmRotationInFlight.add(gdm.id);
+      rotationInFlight.add(gdm.id);
       void (async () => {
         try {
           const nextVersion = gdm.key_version + 1;
@@ -733,8 +767,9 @@ export const useAppStore = create<AppState>((set, get) => {
           await get().loadBootstrap();
         } catch (err) {
           if (err instanceof ApiError && err.status === 409) await get().loadBootstrap();
+          else toast.error(t('chat.rekeyFailed'));
         } finally {
-          gdmRotationInFlight.delete(gdm.id);
+          rotationInFlight.delete(gdm.id);
         }
       })();
     }
@@ -1242,6 +1277,8 @@ export const useAppStore = create<AppState>((set, get) => {
         const from = (e as unknown as { user?: { nick?: string } }).user?.nick ?? '?';
         toast.info(t('toast.friendRequest', { nick: from }));
         void get().loadBootstrap();
+      } else if (e.type==='auth:recovery_updated') {
+        toast.info(e.ready_at ? 'Kurtarma ifadesi değişikliği bekliyor. '+new Date(Number(e.ready_at)).toLocaleString() : 'Kurtarma ifadesi değişti.');
       } else if (e.type === 'friend:new') {
         // kabul edildi — payload: { user: { id, nick } } (karşı taraf)
         playSound('friend');
@@ -1257,6 +1294,7 @@ export const useAppStore = create<AppState>((set, get) => {
         e.type === 'join_request:new' ||
         e.type === 'community:join_password' ||
         e.type === 'friend:removed' ||
+        e.type === 'identity:rotated' || e.type === 'dm:updated' ||
         e.type === 'dm:new' ||
         e.type === 'gdm:new' ||
         e.type === 'gdm:updated'

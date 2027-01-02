@@ -1,3 +1,4 @@
+import { epochSignKeys } from './rotation';
 // K11 — bir sohbet anahtarının kabul edilip edilmeyeceğine tek yerde karar
 // verilir. Karar bellekteki anahtarlara değil kalıcı kayda bakar: yoksa sayfayı
 // yenilemek korumayı sıfırlar ve sunucu imzasız bir anahtarı "ilk kez görülen"
@@ -94,9 +95,12 @@ export function openGate(accountId: string): EnvelopeGate {
 
       // Bu cihazın bildiği dönem: aynı anahtarsa zarfı kimin yenilediği önemsiz,
       // başka anahtarsa kim imzalamış olursa olsun kabul edilmez.
+      const allowed = epochSignKeys(i.signerKeys,i.channelId,i.version);
+      const restricted = allowed?.length !== i.signerKeys?.length;
       const pinned = known?.[i.version];
       if (pinned !== undefined) {
-        return pinned === keyDigest(i.channelId, i.version, i.key) ? accepted : { ok: false, reason: 'changed' };
+        if (pinned !== keyDigest(i.channelId,i.version,i.key)) return {ok:false,reason:'changed'};
+        if (!restricted) return accepted;
       }
 
       // "Geçmiş" diye gelen ileri sürüm de yenilemedir: imzasız kabul edilseydi
@@ -126,7 +130,7 @@ export function openGate(accountId: string): EnvelopeGate {
           signer_id: i.envelope.signer_id,
           signature: i.envelope.signature,
         },
-        { selfUserId: accountId, memberIds, dmPeerId: i.dmPeerId, verifiedSignKeys: i.signerKeys },
+        { selfUserId: accountId, memberIds, dmPeerId: i.dmPeerId, verifiedSignKeys: allowed },
       );
       if (verdict !== 'valid') return { ok: false, reason: 'signature' };
       return { ok: true, advanced, unknownSigner: advanced && signer !== accountId && !people.has(signer) };

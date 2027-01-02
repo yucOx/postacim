@@ -1,3 +1,4 @@
+import { epochSignKeys } from '../lib/rotation';
 import type { FileDraft } from '../lib/fileshare';
 import { create } from 'zustand';
 import { api, apiMultipart, ApiError } from '../api/client';
@@ -218,7 +219,7 @@ function toDisplay(raw: ChatMessage): DisplayMessage | Promise<DisplayMessage> {
         // gönderen atfı: imza doğrulama + cutover bağlamı. Kendi mesajımız için
         // RAM'deki public yetiyor (KDF/password korumalı) — keytransparency
         // sync beklenmeden decode başarır; başkaları için defter kullanılır.
-        { signPublicKey: resolveSignKeys(raw.sender_id ?? '', useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at },
+        { signPublicKey: epochSignKeys(resolveSignKeys(raw.sender_id ?? '', useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), raw.channel_id, raw.key_version), sentAt: raw.sent_at },
         // v4 okuma yolu: epok çapası private (row'un kendi epok anahtarından)
         { myPriv: dhAnchor('ch', key).privateKey },
         senderCandidates(app),

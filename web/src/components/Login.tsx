@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Copy, Download, EyeOff, Fingerprint, Info, KeyRound, ServerOff, ShieldCheck } from 'lucide-react';
+import { Copy, EyeOff, Fingerprint, Info, KeyRound, ServerOff, ShieldCheck } from 'lucide-react';
 import { useAuthStore } from '../state/authStore';
 import { useBackupStore } from '../state/backupStore';
 import { generateMnemonic, quizPositions, validateMnemonic } from '../crypto/bip39';
@@ -563,14 +563,19 @@ function PhraseStep({
   }, []);
   const [quiz] = useState(() => quizPositions());
   const [answers, setAnswers] = useState<Record<number, string>>({});
-  const [downloaded, setDownloaded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const copyWords = async (): Promise<void> => {
     if (!words) return;
     try {
-      await navigator.clipboard.writeText(words.join(' '));
+      const phrase=words.join(' ');
+      await navigator.clipboard.writeText(phrase);
+      setTimeout(async () => {
+        try {
+          if (await navigator.clipboard.readText()===phrase) await navigator.clipboard.writeText('');
+        } catch { setError('Pano temizlenemedi. Lütfen panoyu temizleyin.'); }
+      },60000);
       setError(null);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
@@ -583,22 +588,6 @@ function PhraseStep({
   const quizOk =
     !!words &&
     quiz.every((i) => (answers[i] ?? '').trim().toLowerCase() === words[i]?.toLowerCase());
-
-  const download = (): void => {
-    if (!words) return;
-    const txt =
-      `postacim kurtarma ifadesi\n\n${words.join(' ')}\n\n` +
-      `Bu 12 kelime hesabını geri getiren tek şeydir. Şifreni unuttuğunda\n` +
-      `'şifremi unuttum' ekranından bu kelimeleri girerek yeni şifre kurarsın.\n` +
-      `Kimselerle paylaşma. Ekran görüntüsü alma. Kağıda yaz, kilitli bir yerde sakla.\n`;
-    const url = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'postacim-kurtarma.txt';
-    a.click();
-    URL.revokeObjectURL(url);
-    setDownloaded(true);
-  };
 
   const [retry, setRetry] = useState(0);
   const finish = async (): Promise<void> => {
@@ -655,12 +644,7 @@ function PhraseStep({
                 {copied ? t('auth.phraseCopied') : t('auth.phraseCopy')}
               </span>
             </button>
-            <button onClick={download} className="btn-ghost min-h-11 !px-1" disabled={!words}>
-              <span className="flex items-center gap-1.5">
-                <Download size={13} />
-                {t('auth.phraseDownload')}
-              </span>
-            </button>
+            <p className="text-xs text-paper-300">Kelimeleri kâğıda yazın. Pano 60 saniye sonra temizlenir. Tarayıcı izin vermezse kendiniz temizleyin.</p>
             <button onClick={() => setPhase('quiz')} disabled={!words} className="btn-lamp min-h-11 col-span-2">
               {t('auth.phraseSavedContinue')}
             </button>
@@ -704,12 +688,6 @@ function PhraseStep({
               {t('auth.phraseConfirmBtn')}
             </button>
           </form>
-          <button
-            onClick={() => setPhase('show')}
-            className="mt-3 min-h-10 w-full rounded-xl text-center text-sm text-paper-300 transition-colors hover:bg-night-800"
-          >
-            {t('auth.phraseBackToWords')}
-          </button>
         </>
       )}
 
@@ -717,7 +695,7 @@ function PhraseStep({
         <>
           <div className="rounded-md border border-lamp-600/60 bg-lamp-100/60 p-3 text-sm text-lamp-300">
             {t('auth.phraseSavedPrefix')}{' '}
-            <b className="text-paper-100">{downloaded ? t('auth.phraseSavedFile') : t('auth.phraseSavedTyped')}</b>.
+            <b className="text-paper-100">{t('auth.phraseSavedTyped')}</b>.
           </div>
           {error && (
             <p role="alert" className="mt-3 rounded-md border border-stamp-500/60 bg-stamp-100 px-3 py-2 text-sm text-stamp-400">{error}</p>

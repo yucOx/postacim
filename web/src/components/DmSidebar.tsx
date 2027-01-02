@@ -1,3 +1,5 @@
+import { api } from '../api/client';
+import { toast } from './Toast';
 import { useFriendAliases } from '../state/friendAliases';
 import { useState } from 'react';
 import OnlineDot from './OnlineDot';
@@ -132,6 +134,12 @@ export default function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
           </section>
         )}
         {dmList.length > 0 && <h2 className="nav-heading">{t('dmHome.direct')}</h2>}
+        {dmList.filter(d=>d.approval_by).map(d=>d.approval_by===d.peer.id ?
+          <button key={d.id} className="btn-lamp" disabled={!useAppStore.getState().currentDmKey(d.id)}
+            onClick={()=>void api(`/dms/${d.id}/approve`,{method:'POST',body:{key_version:d.key_version}})
+              .then(()=>useAppStore.getState().loadBootstrap()).catch(()=>toast.error('Onay başarısız'))}>
+            {d.peer.nick} için yeni kimliği onayla
+          </button> : <p key={d.id}>{d.peer.nick} onayı bekleniyor.</p>)}
         {dmList.map((d) => {
           const blocked = blocks.some((b) => b.id === d.peer.id);
           return row(d.id, d.peer.nick, <>

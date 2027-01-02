@@ -341,6 +341,7 @@ export async function gdmRoutes(app: FastifyInstance): Promise<void> {
       const { id } = req.params as { id: string };
       const gdm = getGdm(id, req.user.id);
       if (!gdm) return reply.code(404).send({ error: 'grup bulunamadı' });
+      if (db.prepare('SELECT 1 FROM gdm_rotation_pending WHERE channel_id=?').get(id)) return reply.code(409).send({error:'grup anahtarı yenilenmeli'});
       const body = (req.body ?? {}) as {
         key_version?: number;
         nonce?: string;

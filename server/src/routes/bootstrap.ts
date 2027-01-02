@@ -1,3 +1,4 @@
+import { activateRecovery } from './rotation.js';
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
 import { db } from '../db.js';
@@ -89,16 +90,37 @@ export async function bootstrapRoutes(app: FastifyInstance): Promise<void> {
     for (const dm of dms) pqUserIds.add(dm.peer.id);
     for (const gdm of gdms) for (const member of gdm.members) pqUserIds.add(member.id);
 
-    // the caller's own older epochs, so history survives a reload after a rotation
+    // the caller's own older epochs, so history survives a reload after a rotation (includes DMs per Design A §12)
     const history = db.prepare(
       `SELECT w.channel_id, w.key_version, w.wrapped_key, w.signer_id, w.signature FROM wrapped_channel_keys w JOIN channels ch ON ch.id = w.channel_id
        JOIN members m ON m.community_id = ch.community_id AND m.user_id = w.user_id WHERE w.user_id = ? AND w.key_version < ch.key_version
        UNION ALL SELECT k.channel_id, k.key_version, k.wrapped_key, k.signer_id, k.signature FROM gdm_keys k JOIN gdm_channels g ON g.id = k.channel_id
-       JOIN gdm_members gm ON gm.channel_id = k.channel_id AND gm.user_id = k.user_id WHERE k.user_id = ? AND k.key_version < g.key_version`,
-    ).all(req.user.id, req.user.id);
+       JOIN gdm_members gm ON gm.channel_id = k.channel_id AND gm.user_id = k.user_id WHERE k.user_id = ? AND k.key_version < g.key_version
+       UNION ALL SELECT dk.channel_id, dk.key_version, dk.wrapped_key, dk.signer_id, dk.signature FROM dm_keys dk JOIN dm_channels d ON d.id = dk.channel_id
+       WHERE dk.user_id = ? AND (d.user_a = ? OR d.user_b = ?) AND dk.key_version < d.key_version`,
+    ).all(req.user.id, req.user.id, req.user.id, req.user.id, req.user.id);
 
+    const rotationBoundaries = db.prepare(
+      `SELECT r.channel_id, r.user_id, r.sign_public_key, r.max_version
+       FROM key_rotation_epochs r
+       WHERE r.channel_id IN (
+         SELECT ch.id FROM channels ch JOIN members m ON m.community_id = ch.community_id WHERE m.user_id = ?
+         UNION ALL SELECT g.id FROM gdm_channels g JOIN gdm_members gm ON gm.channel_id = g.id WHERE gm.user_id = ?
+         UNION ALL SELECT d.id FROM dm_channels d WHERE d.user_a = ? OR d.user_b = ?
+       )`,
+    ).all(req.user.id, req.user.id, req.user.id, req.user.id) as {
+      channel_id: string;
+      user_id: string;
+      sign_public_key: string;
+      max_version: number;
+    }[];
+
+    activateRecovery(req.user.nick);
+    const recovery=db.prepare('SELECT recovery_salt IS NOT NULL AS enabled,pending_recovery_ready_at AS ready_at FROM users WHERE id=?').get(req.user.id);
     return {
+      recovery,
       my_key_history: history,
+      rotation_boundaries: rotationBoundaries,
       communities: result,
       public_keys: publicKeys,
       friends: friendsPayload(req.user.id),

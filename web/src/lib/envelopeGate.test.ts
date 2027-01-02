@@ -106,3 +106,17 @@ describe('envelope gate', () => {
     expect([...store.values()].join()).not.toContain(b64(key1));
   });
 });
+
+it('rejects retired signing keys above the version ceiling even for pinned envelopes', async () => {
+  const { installBoundaries } = await import('./rotation');
+  const { b64 } = await import('../crypto/bytes');
+  installBoundaries([{channel_id:'ch',user_id:'ada',sign_public_key:b64(ada.signPublicKey),max_version:1}]);
+  try {
+    const gate=openGate('me');
+    expect(gate.judge(envelope(1,key1,byAda,{history:true})).ok).toBe(true);
+    expect(gate.judge(envelope(2,key2,byAda)).ok).toBe(false);
+    gate.remember('ch',2,key2);
+    expect(gate.judge(envelope(2,key2,byAda)).ok).toBe(false);
+    expect(gate.judge(envelope(2,key2,{id:'ada',sign:ghost})).ok).toBe(true);
+  } finally { installBoundaries([]); }
+});

@@ -42,6 +42,8 @@ export function dmsPayload(userId: string): {
   key_version: number;
   my_wrapped_key: string | null; signer_id?: string | null; signature?: string | null;
   last_message_at: number | null;
+  rotation_pending?: boolean;
+  approval_by?: string;
 }[] {
   const rows = db
     .prepare(
@@ -75,6 +77,8 @@ export function dmsPayload(userId: string): {
     key_version: r.key_version,
     my_wrapped_key: keyByDm.get(r.id)?.wrapped_key ?? null, signer_id: keyByDm.get(r.id)?.signer_id ?? null, signature: keyByDm.get(r.id)?.signature ?? null,
     last_message_at: r.last_at,
+    approval_by: (db.prepare('SELECT rotated_user_id FROM dm_rotation_pending WHERE channel_id=? AND key_version<?').get(r.id,r.key_version) as {rotated_user_id:string}|undefined)?.rotated_user_id,
+    rotation_pending: !!db.prepare('SELECT 1 FROM dm_rotation_pending WHERE channel_id = ? AND key_version = ?').get(r.id, r.key_version),
   }));
 }
 
@@ -140,6 +144,57 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/dms', async (req) => ({ dms: dmsPayload(req.user.id) }));
 
+  app.post('/dms/:id/approve', async (req,reply)=>{
+    const {id}=req.params as {id:string};
+    const dm=getDm(id,req.user.id);
+    if (!dm) return reply.code(403).send({error:'üye değilsin'});
+    if ((req.body as {key_version?:number})?.key_version!==dm.key_version ||
+      !db.prepare('DELETE FROM dm_rotation_pending WHERE channel_id=? AND key_version<? AND rotated_user_id<>?').run(id,dm.key_version,req.user.id).changes)
+      return reply.code(409).send({error:'onay beklenmiyor'});
+    hub.sendToUsers([dm.user_a,dm.user_b],{type:'dm:updated',channel_id:id});
+    return reply.code(204).send();
+  });
+
+  app.post('/dms/:id/rotate', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const dm = getDm(id, req.user.id);
+    if (!dm) return reply.code(403).send({ error: 'üye değilsin' });
+    const body = (req.body ?? {}) as {
+      key_version?: number;
+      wrapped_keys?: { user_id: string; wrapped_key: string; signer_id?: string; signature?: string }[];
+    };
+    const members = [dm.user_a, dm.user_b];
+    const pending = db.prepare('SELECT key_version FROM dm_rotation_pending WHERE channel_id = ?').get(id) as { key_version: number } | undefined;
+    if (!pending) return reply.code(409).send({ error: 'rotasyon zaten tamamlandı' });
+    const wrapped = body.wrapped_keys;
+    if (
+      body.key_version !== dm.key_version + 1 ||
+      pending.key_version !== dm.key_version ||
+      !Array.isArray(wrapped) ||
+      wrapped.length !== 2 ||
+      new Set(wrapped.map((w) => w.user_id)).size !== 2 ||
+      !members.every((u) => wrapped.some((w) => w.user_id === u && validWrapped(w.wrapped_key)))
+    ) {
+      return reply.code(400).send({ error: 'yeni sürüm anahtarlar iki tarafı kapsamalı' });
+    }
+    if (!wrapped.every((w) => w.signer_id === req.user.id && typeof w.signature === 'string' && w.signature.length > 0)) {
+      return reply.code(400).send({ error: 'imzalı anahtar gerekli' });
+    }
+    const won = db.transaction(() => {
+      const live = db.prepare('SELECT key_version FROM dm_channels WHERE id = ?').get(id) as { key_version: number };
+      if (!db.prepare('SELECT 1 FROM dm_rotation_pending WHERE channel_id = ?').get(id) || live.key_version !== dm.key_version) return false;
+      db.prepare('UPDATE dm_channels SET key_version = ? WHERE id = ?').run(body.key_version, id);
+      for (const w of wrapped) {
+        db.prepare('INSERT INTO dm_keys(channel_id, user_id, key_version, wrapped_key, signer_id, signature) VALUES (?, ?, ?, ?, ?, ?)').run(id, w.user_id, body.key_version!, w.wrapped_key, w.signer_id, w.signature);
+      }
+      // Keep the previous version as a send lock until the peer approves.
+      return true;
+    })();
+    if (!won) return reply.code(409).send({ error: 'rotasyon zaten gönderildi' });
+    hub.sendToUsers(members, { type: 'dm:updated', channel_id: id });
+    return reply.code(204).send();
+  });
+
   app.get('/dms/:id/messages', async (req, reply) => {
     const { id } = req.params as { id: string };
     const dm = getDm(id, req.user.id);
@@ -175,6 +230,9 @@ export async function dmRoutes(app: FastifyInstance): Promise<void> {
       // arkadaş değilsiniz" hata mesajı alır.
       if (isBlocked(dm.user_a, dm.user_b)) {
         return reply.code(403).send({ error: 'engelleme nedeniyle yazışma kapalı' });
+      }
+      if (db.prepare('SELECT 1 FROM dm_rotation_pending WHERE channel_id = ?').get(id)) {
+        return reply.code(409).send({ error: 'DM anahtarı yenilenmeli' });
       }
       if (!areFriends(dm.user_a, dm.user_b)) {
         return reply.code(403).send({ error: 'artık arkadaş değilsiniz' });

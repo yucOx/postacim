@@ -77,6 +77,9 @@ interface PendingLink {
 }
 const PENDING_TTL_MS = 10 * 60 * 1000;
 const pendingLinks = new Map<string, PendingLink>();
+export function cancelPendingLinks(userId:string):void {
+  for (const [token,link] of pendingLinks) if (link.userId===userId) pendingLinks.delete(token);
+}
 const validB64Bytes = (value: string, bytes: number): boolean => {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return false;
   try {

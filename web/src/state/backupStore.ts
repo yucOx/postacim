@@ -123,7 +123,11 @@ function identityMatchesCurrentAccount(payload: BackupPayload): void {
   const auth = useAuthStore.getState();
   if (!auth.user || auth.user.id !== payload.user_id || !auth.kek) throw new Error('backup identity mismatch');
   if (!auth.publicKey) throw new Error('backup identity mismatch');
-  validateBackupIdentity(payload, auth.user.id, auth.publicKey, auth.kek, useDeviceStore.getState().devices);
+  try {
+    validateBackupIdentity(payload, auth.user.id, auth.publicKey, auth.kek, useDeviceStore.getState().devices);
+  } catch {
+    throw new Error('Bu yedek eski kimlik içindir veya bu hesaba ait değil.');
+  }
 }
 
 const collectDeviceSecrets = async (): Promise<Map<string, Uint8Array>> => {

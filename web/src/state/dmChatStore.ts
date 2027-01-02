@@ -1,3 +1,4 @@
+import { epochSignKeys } from '../lib/rotation';
 import { addRenewal, mergeRenewals, withArrivals, openChatMessage, onChatEvent } from './chatStore';
 import type { FileDraft } from '../lib/fileshare';
 import { create } from 'zustand';
@@ -232,11 +233,11 @@ function toDisplay(raw: ChatMessage): DmDisplayMessage | Promise<DmDisplayMessag
       // zorunlu ama anahtar yok" THROW'una düşer ve sealed v6 DM'leri kalıcı
       // okunamaz yapar (2026-12-27 masaüstü/web bulgusu). İmzasız = undefined.
       raw.sender_id
-        ? { signPublicKey: resolveSignKeys(raw.sender_id, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), sentAt: raw.sent_at }
+        ? { signPublicKey: epochSignKeys(resolveSignKeys(raw.sender_id, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), raw.channel_id, raw.key_version), sentAt: raw.sent_at }
         : undefined,
       myPriv ? { myPriv } : undefined,
       senderCandidates(app),
-      (candidateId: string) => resolveSignKeys(candidateId, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey),
+      (candidateId: string) => epochSignKeys(resolveSignKeys(candidateId, useAuthStore.getState().user?.id, useAuthStore.getState().signPublicKey), raw.channel_id, raw.key_version),
     );
     return result instanceof Promise ? result.then(success, failure) : success(result);
   } catch (error) {

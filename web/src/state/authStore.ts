@@ -1,3 +1,7 @@
+import { suspendSocket } from '../ws/socket';
+import { unwrapMyKey, wrapKeyFor } from '../crypto/identity';
+import { identityHistory } from '../lib/rotation';
+import { signWrappedKey } from '../lib/keyenvelopes';
 import { resetSessionSecurity } from './securityStore';
 import { create } from 'zustand';
 import { api, ApiError } from '../api/client';
@@ -170,7 +174,8 @@ interface AuthState {
   setupAccountLock: (pin: string, password: string) => Promise<void>;
   changeAccountPin: (oldPin: string, newPin: string) => Promise<void>;
   removeAccountLock: (pin: string) => Promise<void>;
-  setupRecovery: (recoveryWords: string[], pin?: string) => Promise<void>;
+  rotateIdentity: (oldWords:string[],newPassword:string,newWords:string[])=>Promise<void>;
+  setupRecovery: (recoveryWords: string[], pin?: string, oldWords?:string[]) => Promise<void | number>;
   recoverLogin: (nick: string, recoveryWords: string[], newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   /** oturum sunucuda öldü (401 / WS 4003) — api çağrısı yapmadan giriş ekranına dön */
@@ -434,18 +439,88 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   // attach a recovery phrase to a logged-in account (old accounts)
-  setupRecovery: async (recoveryWords, pin) => {
+  rotateIdentity: async (oldWords,newPassword,newWords) => {
+    await sodiumReady;
+    const {user,authMaterial,signPublicKey}=get();
+    if (!user || !authMaterial) throw new Error('Önce şifrenizle giriş yapın');
+    if (oldWords.length!==12 || newWords.length!==12 || oldWords.join(' ')===newWords.join(' ')) throw new Error('Yeni 12 kelime gerekli');
+    if (newPassword.length<6) throw new Error('Şifre çok kısa');
+    const nick=user.nick;
+    const query=encodeURIComponent(nick);
+    const {kdf_salt}=await api<{kdf_salt:string}>(`/auth/kdf-params?nick=${query}`);
+    const check=await deriveKeys(newPassword,kdf_salt);
+    if (sodium.memcmp(check.authMaterial,authMaterial)) throw new Error('Yeni şifreniz eskisinden farklı olmalı');
+    const {recovery_salt}=await api<{recovery_salt:string}>(`/auth/recovery-params?nick=${query}`);
+    const old=await deriveRecoveryKeys(oldWords,recovery_salt);
+    const proof=b64(old.authMaterial);
+    const unlock=await api<{recovery_blob:string;public_key:string}>('/auth/recover/unlock',{
+      method:'POST',body:{nick,current_identity_only:true,recovery_auth_material:proof}
+    });
+    const opened=openIdentityBlob(unlock.recovery_blob,old.kek);
+    const pub=sodium.crypto_scalarmult_base(opened.privateKey);
+    if (b64(pub)!==unlock.public_key) throw new Error('Bu yedek eski kimlik içindir');
+    const identity=generateIdentity();
+    const sign=generateSignIdentity();
+    const deviceId=generateDeviceId();
+    const salt=newKdfSaltHex();
+    const next=await deriveKeys(newPassword,salt);
+    const recSalt=newKdfSaltHex();
+    const rec=await deriveRecoveryKeys(newWords,recSalt);
+    const resume=suspendSocket();
+    try {
+    for (let attempt=0;;attempt++) {
+      const snapshot=await api<{expected_versions:Record<string,number>;epochs:{channel_id:string;key_version:number;wrapped_key:string}[]}>('/auth/rotation-epochs');
+      const epochs=snapshot.epochs.map(({channel_id,key_version,wrapped_key})=>{
+        const key=unwrapMyKey(wrapped_key,pub,opened.privateKey);
+        const wrapped=wrapKeyFor(key,b64(identity.publicKey));
+        return {channel_id,key_version,...signWrappedKey(channel_id,key_version,user.id,wrapped,user.id,sign.signPrivateKey)};
+      });
+      const history=[...identityHistory(unlock.public_key),{publicKey:unlock.public_key,signKey:signPublicKey ? b64(signPublicKey) : null,versions:snapshot.expected_versions}];
+      const seal=(kek:Uint8Array)=>sealIdentityBlob(identity.privateKey,kek,sign.signPrivateKey,deviceId,history);
+      try {
+        const res=await api<{user:AuthedUser}>('/auth/rotate-identity',{method:'POST',body:{
+          new_device_id:b64(deviceId),recovery_auth_material:proof,new_public_key:b64(identity.publicKey),new_sign_public_key:b64(sign.signPublicKey),
+          new_kdf_salt:salt,new_auth_material:b64(next.authMaterial),new_key_blob:seal(next.kek),
+          new_recovery_salt:recSalt,new_recovery_verifier:b64(rec.authMaterial),new_recovery_blob:seal(rec.kek),
+          expected_versions:snapshot.expected_versions,epochs
+        }});
+        resetSessionSecurity();
+        clearDhKeyCaches();
+        stopDecryptWorker();
+        set({...authedPatch(res.user,next.kek,next.authMaterial),persistentSession:false});
+        for (let i=localStorage.length-1;i>=0;i--) {
+          const key=localStorage.key(i);
+          if (key?.startsWith('pgv_device_secret_')) localStorage.removeItem(key);
+        }
+        localStorage.removeItem('pgv_keep_session');
+        sessionStorage.removeItem('pgv:device-link');
+        await Promise.all([removeDeviceUnlockRecord(),removePersistentSession()]);
+        return;
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status===409 && attempt<3)) throw e;
+      }
+    }
+    } finally { resume(); }
+  },
+
+  setupRecovery: async (recoveryWords, pin, oldWords) => {
     await sodiumReady;
     const { privateKey, signPrivateKey, deviceId, authMaterial } = get();
     if (!privateKey || !authMaterial) throw new Error(serverMsg('giriş yapılmamış'));
     if (recoveryWords.length !== 12) throw new Error(serverMsg('ifade 12 kelime olmalı'));
     const recSalt = newKdfSaltHex();
     const rec = await deriveRecoveryKeys(recoveryWords, recSalt);
-    await api('/auth/recovery', {
+    let proof:string|undefined;
+    if (oldWords?.length) {
+      const {recovery_salt}=await api<{recovery_salt:string}>(`/auth/recovery-params?nick=${encodeURIComponent(get().user!.nick)}`);
+      proof=b64((await deriveRecoveryKeys(oldWords,recovery_salt)).authMaterial);
+    }
+    const result=await api<{ready_at:number}|undefined>('/auth/recovery', {
       method: 'POST',
       body: {
         kdf_salt: recSalt,
         auth_material: b64(rec.authMaterial),
+        recovery_auth_material:proof,
         current_auth_material: b64(authMaterial),
         ...(pin ? { pin } : {}),
         blob: sealIdentityBlob(
@@ -456,6 +531,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         ),
       },
     });
+    return result?.ready_at;
   },
 
   // "forgot password": phrase proves ownership; identity survives, password resets
@@ -471,10 +547,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const proof = b64(rec.authMaterial);
     const unlock = await api<{ recovery_blob: string; public_key: string }>(
       '/auth/recover/unlock',
-      { method: 'POST', body: { nick, recovery_auth_material: proof } },
+      { method: 'POST', body: { nick, current_identity_only:true, recovery_auth_material: proof } },
     );
     const opened = openIdentityBlob(unlock.recovery_blob, rec.kek);
     const privateKey = opened.privateKey;
+    const public_key=b64(sodium.crypto_scalarmult_base(privateKey));
+    if (public_key!==unlock.public_key) throw new Error('Bu yedek eski kimlik içindir');
     // v1/v2 kurtarma blob'u imza anahtarı + deviceId taşımaz; yeni cihaz
     // kimliği üretilir (cihazı bu cihazla sınırlar — kullanıcı diğer
     // cihazlarını linking ile ekleyebilir).
@@ -484,7 +562,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const res = await api<{ user: AuthedUser }>('/auth/recover/finish', {
       method: 'POST',
       body: {
-        nick,
+        nick, public_key,
         recovery_auth_material: proof,
         new_kdf_salt: newSalt,
         new_auth_material: b64(next.authMaterial),

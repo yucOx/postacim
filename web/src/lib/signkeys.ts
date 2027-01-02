@@ -1,3 +1,4 @@
+import { retireSignKey } from './rotation';
 // Gönderen atfı — doğrulanmış anahtar defterinden Ed25519 imza anahtarı
 // dağıtımı. Sign key'ler key_log zincirinden gelir: yalnız zincir bütünlüğü
 // kanıtlanmış kayıtlar (syncKeyLog/refresh) güven kaynağıdır, bootstrap'tan
@@ -7,6 +8,7 @@ import { fetchKeyLogPage, entryHash } from './keytransparency';
 import { b64, unb64 } from '../crypto/bytes';
 
 // userId → published sign public key'leri (b64)
+const lastIdentity=new Map<string,{id:number;key:string}>();
 const byUser = new Map<string, string[]>();
 // Çözümlenmiş anahtar önbelleği: her mesaj decode'unda b64/unb64 ve Set döngüsünü engeller
 const resolvedCache = new Map<string, Uint8Array[] | null>();
@@ -15,9 +17,16 @@ let lastId = 0;
 let lastHash: string | null = null;
 
 /** zincir doğrulaması geçmiş tam senkronların kayıtlarını besler */
-export function ingestSignKeys(entries: { id: number; user_id: string; sign_public_key: string | null }[]): void {
+export function ingestSignKeys(entries: { id: number; user_id: string; public_key?:string; sign_public_key: string | null }[]): void {
   let changed = false;
   for (const e of entries) {
+    const previous=lastIdentity.get(e.user_id);
+    if (e.public_key && (!previous || previous.id<e.id)) {
+      if (previous && previous.key!==e.public_key) {
+        for (const key of byUser.get(e.user_id) ?? []) retireSignKey(key);
+      }
+      lastIdentity.set(e.user_id,{id:e.id,key:e.public_key});
+    }
     if (!e.sign_public_key) continue;
     const list = byUser.get(e.user_id) ?? [];
     if (!list.includes(e.sign_public_key)) {
@@ -104,6 +113,8 @@ export async function refreshSignKeys(): Promise<void> {
 /** testler için: bellek içi haritayı sıfırla */
 export function resetSignKeys(): void {
   byUser.clear();
+  lastIdentity.clear();
+  resolvedCache.clear();
   lastId = 0;
   lastHash = null;
 }

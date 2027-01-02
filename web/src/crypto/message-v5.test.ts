@@ -109,3 +109,24 @@ describe('root cache bounds', () => {
     expect(ratchetRoot(epochKey, 'spammer-0', 0)).toEqual(ratchetRoot(epochKey, 'spammer-0', 0));
   });
 });
+
+it('a backdated signed frame cannot cross an identity rotation', async () => {
+  const {installBoundaries}=await import('../lib/rotation');
+  const sign=generateSignIdentity();
+  const next=generateSignIdentity();
+  const epoch=randomBytes(32);
+  const dh=newDhEphemeral();
+  const anchor=dhAnchor('ch',epoch);
+  const frame=(version:number, signer=sign)=>{
+    const enc=encryptText('rot',version,epoch,'hello','ch',undefined,false,{senderId:'u1',index:0},
+      {signPrivateKey:signer.signPrivateKey},{dhPriv:dh.privateKey,dhPub:dh.publicKey,dhStep:0,stepBase:0,peerStaticPub:anchor.publicKey});
+    return decryptText('rot',version,epoch,enc.nonce,enc.ciphertext,'ch',undefined,'u1',
+      {signPublicKey:[sign.signPublicKey,next.signPublicKey],sentAt:1},{myPriv:anchor.privateKey});
+  };
+  installBoundaries([{channel_id:'rot',user_id:'u1',sign_public_key:b64(sign.signPublicKey),max_version:1}]);
+  try {
+    expect(frame(1).body).toBe('hello');
+    expect(()=>frame(2)).toThrow();
+    expect(frame(2,next).body).toBe('hello');
+  } finally { installBoundaries([]); }
+});

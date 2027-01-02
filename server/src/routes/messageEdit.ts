@@ -144,6 +144,7 @@ export async function messageEditRoutes(app: FastifyInstance): Promise<void> {
       if (scope === 'dm') {
         const dm = getDm(channelId, uid);
         if (!dm) return reply.code(404).send({ error: 'DM bulunamadı' });
+        if (db.prepare('SELECT 1 FROM dm_rotation_pending WHERE channel_id=?').get(channelId)) return reply.code(409).send({error:'anahtar yenilemesi bekleniyor'});
         if (isBlocked(dm.user_a, dm.user_b)) return reply.code(403).send({ error: 'engelli DM' });
         const row = dmRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
@@ -164,6 +165,7 @@ export async function messageEditRoutes(app: FastifyInstance): Promise<void> {
       if (scope === 'gdm') {
         const gdm = getGdm(channelId, uid);
         if (!gdm) return reply.code(404).send({ error: 'grup bulunamadı' });
+        if (db.prepare('SELECT 1 FROM gdm_rotation_pending WHERE channel_id=?').get(channelId)) return reply.code(409).send({error:'anahtar yenilemesi bekleniyor'});
         const row = gdmRow.get(id, channelId) as { sender_id: string; capability?: string; deleted: number } | undefined;
         if (!row) return reply.code(404).send({ error: 'mesaj bulunamadı' });
         // silmeden ayrılan kural: kurucu bile başkasının mesajını düzenleyemez

@@ -1,3 +1,4 @@
+import { activateRecovery, rotationSnapshot, rotate } from './rotation.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import argon2 from 'argon2';
 import crypto from 'node:crypto';
@@ -399,6 +400,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         noteAccountFail(nickKey);
         return reply.code(401).send({ error: 'nick veya şifre hatalı' });
       }
+      if (!db.prepare('SELECT 1 FROM users WHERE id=? AND verifier=?').get(row.id,row.verifier)) return reply.code(401).send({error:'hesap değişti'});
       loginFails.delete(ip);
       loginBlock.delete(ip);
       let deviceId: string | null = null;
@@ -496,7 +498,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
             old_auth_material: { type: 'string', minLength: 44, maxLength: 44 },
             new_kdf_salt: { type: 'string', minLength: 32, maxLength: 32, pattern: '^[0-9a-f]{32}$' },
             new_auth_material: { type: 'string', minLength: 44, maxLength: 44 },
-            new_key_blob: { type: 'string', minLength: 48, maxLength: 1024 },
+            new_key_blob: { type: 'string', minLength: 48, maxLength: 65536 },
           },
         },
       },
@@ -515,6 +517,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const ok = await argon2.verify(row.verifier, body.old_auth_material).catch(() => false);
       if (!ok) return reply.code(401).send({ error: 'eski şifre hatalı' });
       const verifier = await argon2.hash(body.new_auth_material);
+      if (!db.prepare('SELECT 1 FROM users WHERE id=? AND verifier=?').get(req.user.id,row.verifier)) return reply.code(409).send({error:'hesap değişti'});
       const tx = db.transaction(() => {
         db.prepare('UPDATE users SET kdf_salt = ?, verifier = ?, key_blob = ? WHERE id = ?').run(
           body.new_kdf_salt,
@@ -595,6 +598,14 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
+  app.get('/auth/rotation-epochs', async req => rotationSnapshot(req.user.id));
+  app.post('/auth/rotate-identity', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req,reply) => {
+    if (accountLimited(`rotate:${req.user.id}`)) return reply.code(429).send({error:'çok fazla deneme'});
+    const result = await rotate(req.user.id, req.body as Parameters<typeof rotate>[1]);
+    if (typeof result === 'number') return reply.code(result).send({error: result===429 ? '24 saatte bir yenileyebilirsiniz' : result===409 ? 'dönem değişti' : 'geçersiz kimlik yenileme'});
+    sessionCookie(reply,req,result.token);
+    return {user:result.user};
+  });
   // --- recovery phrase ---
 
   // salt for the recovery KDF (mirrors kdf-params; pseudo-salt when no phrase
@@ -607,6 +618,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (typeof nick !== 'string' || !NICK_REGEX.test(nick)) {
         return reply.code(400).send({ error: 'geçersiz nick' });
       }
+      activateRecovery(nick);
       const row = db.prepare('SELECT recovery_salt FROM users WHERE nick = ?').get(nick) as
         | { recovery_salt: string | null }
         | undefined;
@@ -620,7 +632,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     '/auth/recovery',
     { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } },
     async (req, reply) => {
-    const body = req.body as { kdf_salt?: string; auth_material?: string; blob?: string; current_auth_material?: string; current_password?: string; pin?: string; current_pin?: string };
+    const body = req.body as { recovery_auth_material?: string; kdf_salt?: string; auth_material?: string; blob?: string; current_auth_material?: string; current_password?: string; pin?: string; current_pin?: string };
       if (accountLimited(`acct:${req.user.id}`)) return reply.code(429).send({ error: 'çok fazla deneme' });
       if (
         !/^[0-9a-f]{32}$/.test(body?.kdf_salt ?? '') ||
@@ -628,12 +640,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         body.auth_material.length !== 44 ||
         typeof body?.blob !== 'string' ||
         body.blob.length < 48 ||
-        body.blob.length > 1024
+        body.blob.length > 65536
       ) {
         return reply.code(400).send({ error: 'geçersiz kurtarma verisi' });
       }
       if (req.sessionDeviceId) return reply.code(403).send({ error: 'cihaz oturumundan kurtarma ayarlanamaz' });
-      const account = db.prepare('SELECT verifier FROM users WHERE id = ?').get(req.user.id) as { verifier: string } | undefined;
+      activateRecovery(req.user.nick);
+      const account = db.prepare('SELECT verifier,recovery_verifier,pending_recovery_ready_at FROM users WHERE id=?').get(req.user.id) as {verifier:string; recovery_verifier:string|null; pending_recovery_ready_at:number|null};
       const currentAuth = body.current_auth_material ?? body.current_password;
       if (!account || typeof currentAuth !== 'string' || !await argon2.verify(account.verifier, currentAuth).catch(() => false)) {
         return reply.code(401).send({ error: 'mevcut şifre hatalı' });
@@ -643,11 +656,22 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         const checked = await verifyAccountPin(req.user.id, body.pin ?? body.current_pin);
         if (!checked.ok) return reply.code(checked.locked ? 429 : 401).send({ error: checked.locked ? 'PIN geçici olarak kilitli' : 'PIN hatalı' });
       }
+      const proof=body.recovery_auth_material;
+      if (proof !== undefined && (!account.recovery_verifier || typeof proof!=='string' || proof.length!==44 ||
+        !await argon2.verify(account.recovery_verifier,proof).catch(()=>false))) return reply.code(403).send({error:'eski ifade hatalı'});
+      // §7 tek kural: eski kelime kanıtı yoksa (kelimesi hiç olmayan hesap
+      // dahil) atama anında değil, 7 gün bekleyerek olur.
+      const delayed=!proof;
       const verifier = await argon2.hash(body.auth_material);
-      db.prepare(
-        'UPDATE users SET recovery_salt = ?, recovery_blob = ?, recovery_verifier = ? WHERE id = ?',
-      ).run(body.kdf_salt, body.blob, verifier, req.user.id);
-      hub.sendToOtherSessions(req.user.id, req.sessionToken ? crypto.createHash('sha256').update(req.sessionToken).digest('hex') : '', { type: 'auth:recovery_updated' });
+      const ready=delayed ? Date.now()+7*86400000 : null;
+      const fields=delayed ? 'pending_recovery_salt=?,pending_recovery_blob=?,pending_recovery_verifier=?'
+        : 'recovery_salt=?,recovery_blob=?,recovery_verifier=?,pending_recovery_salt=NULL,pending_recovery_blob=NULL,pending_recovery_verifier=NULL';
+      const changed=db.prepare(`UPDATE users SET ${fields},pending_recovery_ready_at=? WHERE id=? AND verifier=? AND recovery_verifier IS ? AND pending_recovery_ready_at IS ?`)
+        .run(body.kdf_salt,body.blob,verifier,ready,req.user.id,account.verifier,account.recovery_verifier,account.pending_recovery_ready_at);
+      if (!changed.changes) return reply.code(409).send({error:'hesap değişti'});
+      if (ready) hub.sendToUser(req.user.id,{type:'auth:recovery_updated',ready_at:ready});
+      else hub.sendToOtherSessions(req.user.id, req.sessionToken ? crypto.createHash('sha256').update(req.sessionToken).digest('hex') : '', { type: 'auth:recovery_updated' });
+      if (ready) return reply.code(202).send({ready_at:ready});
       return reply.code(204).send();
     },
   );
@@ -658,13 +682,14 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     '/auth/recover/unlock',
     { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } },
     async (req, reply) => {
-      const body = (req.body ?? {}) as { nick?: string; recovery_auth_material?: string };
+      const body = (req.body ?? {}) as { nick?: string; current_identity_only?:boolean; recovery_auth_material?: string };
       if (typeof body?.nick !== 'string' || !NICK_REGEX.test(body.nick)) {
         return reply.code(400).send({ error: 'geçersiz nick' });
       }
       if (typeof body?.recovery_auth_material !== 'string' || body.recovery_auth_material.length !== 44) {
         return reply.code(400).send({ error: 'geçersiz kanıt' });
       }
+      activateRecovery(body.nick);
       const row = db
         .prepare('SELECT id, recovery_verifier, recovery_blob, public_key FROM users WHERE nick = ?')
         .get(body.nick) as
@@ -678,12 +703,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (!row?.recovery_verifier || !row.recovery_blob) {
         // unknown nick and no-phrase look identical to a wrong phrase
         await burnVerify();
-        return reply.code(401).send({ error: 'nick veya kurtarma ifadesi hatalı' });
+        return reply.code(body.current_identity_only ? 403 : 401).send({ error: 'nick veya kurtarma ifadesi hatalı' });
       }
       const ok = await argon2
         .verify(row.recovery_verifier, body.recovery_auth_material)
         .catch(() => false);
-      if (!ok) return reply.code(401).send({ error: 'nick veya kurtarma ifadesi hatalı' });
+      if (!ok) return reply.code(body.current_identity_only ? 403 : 401).send({ error: 'nick veya kurtarma ifadesi hatalı' });
       return reply.code(200).send({ recovery_blob: row.recovery_blob, public_key: row.public_key });
     },
   );
@@ -696,6 +721,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       const body = (req.body ?? {}) as {
         nick?: string;
+        public_key?: string;
         recovery_auth_material?: string;
         new_kdf_salt?: string;
         new_auth_material?: string;
@@ -711,12 +737,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         body.new_auth_material.length !== 44 ||
         typeof body?.new_key_blob !== 'string' ||
         body.new_key_blob.length < 48 ||
-        body.new_key_blob.length > 1024
+        body.new_key_blob.length > 65536
       ) {
         return reply.code(400).send({ error: 'geçersiz veri' });
       }
+      activateRecovery(body.nick);
       const row = db
-        .prepare('SELECT id, nick, recovery_verifier, public_key, key_blob FROM users WHERE nick = ?')
+        .prepare('SELECT id, nick, rotated_at, recovery_verifier, public_key, key_blob FROM users WHERE nick = ?')
         .get(body.nick) as
         | {
             id: string;
@@ -724,6 +751,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
             recovery_verifier: string | null;
             public_key: string;
             key_blob: string;
+            rotated_at:number|null;
           }
         | undefined;
       if (!row?.recovery_verifier) {
@@ -735,7 +763,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         .verify(row.recovery_verifier, body.recovery_auth_material)
         .catch(() => false);
       if (!ok) return reply.code(401).send({ error: 'nick veya kurtarma ifadesi hatalı' });
+      if ((row.rotated_at || body.public_key !== undefined) && body.public_key !== row.public_key) return reply.code(403).send({error:'bu yedek eski kimlik içindir'});
       const verifier = await argon2.hash(body.new_auth_material);
+      if (!db.prepare('SELECT 1 FROM users WHERE id=? AND public_key=? AND recovery_verifier=?').get(row.id,row.public_key,row.recovery_verifier)) return reply.code(403).send({error:'hesap değişti'});
       const tx = db.transaction(() => {
         db.prepare('UPDATE users SET kdf_salt = ?, verifier = ?, key_blob = ? WHERE id = ?').run(
           body.new_kdf_salt,

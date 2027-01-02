@@ -1,3 +1,4 @@
+import { identityHistory, rememberHistory, type PastIdentity } from '../lib/rotation';
 import { sodium } from './sodium';
 import { b64, concat, randomBytes, unb64 } from './bytes';
 
@@ -65,10 +66,14 @@ export function sealIdentityBlob(
   kek: Uint8Array,
   signPrivateKey?: Uint8Array,
   deviceId?: Uint8Array,
+  history?: PastIdentity[],
 ): string {
   let payload: Uint8Array;
   if (signPrivateKey && deviceId) {
-    payload = concat(new Uint8Array([BLOB_V3]), privateKey, signPrivateKey, deviceId);
+    const past = history ?? identityHistory(b64(sodium.crypto_scalarmult_base(privateKey)));
+    payload = past.length
+      ? concat(new Uint8Array([4]), privateKey, signPrivateKey, deviceId, new TextEncoder().encode(JSON.stringify(past)))
+      : concat(new Uint8Array([BLOB_V3]), privateKey, signPrivateKey, deviceId);
   } else if (signPrivateKey) {
     payload = concat(new Uint8Array([BLOB_V2]), privateKey, signPrivateKey);
   } else {
@@ -97,6 +102,11 @@ export function openIdentityBlob(blobB64: string, kek: Uint8Array): OpenedIdenti
   );
   // v3: 0x03 ‖ X25519 priv (32) ‖ Ed25519 priv (64) ‖ device_id (16)
   const v3Len = 1 + KEY_LEN + sodium.crypto_sign_SECRETKEYBYTES + DEVICE_ID_LEN;
+  if (pt.length > v3Len && pt[0] === 4) {
+    const privateKey = pt.slice(1,33);
+    rememberHistory(b64(sodium.crypto_scalarmult_base(privateKey)), JSON.parse(new TextDecoder().decode(pt.slice(v3Len))));
+    return { privateKey, signPrivateKey:pt.slice(33,97), deviceId:pt.slice(97,v3Len) };
+  }
   if (pt.length === v3Len && pt[0] === BLOB_V3) {
     return {
       privateKey: pt.slice(1, KEY_LEN + 1),

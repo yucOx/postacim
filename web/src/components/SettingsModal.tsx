@@ -250,11 +250,14 @@ function ProfileModalInline({ onClose }: { onClose: () => void }): React.ReactNo
 
 function SecurityTab(): React.ReactNode {
   const { t } = useT();
-  const [section, setSection] = useState<'main' | 'recovery' | 'password'>('main');
+  const [section, setSection] = useState<'main' | 'recovery' | 'password' | 'rotate'>('main');
+  if (section === 'rotate') return <RecoveryInline rotate onBack={() => setSection('main')} />;
   if (section === 'recovery') return <RecoveryInline onBack={() => setSection('main')} />;
   if (section === 'password') return <PasswordInline onBack={() => setSection('main')} />;
   return (
     <div className="flex flex-col gap-3">
+      <button className="btn-lamp" onClick={()=>setSection('rotate')}>Cihazım çalındı</button>
+      <p className="text-xs text-paper-300">Cihazınız çalındıysa ve kurtarma kelimeleriniz yoksa yeni hesap açın.</p>
       <PasskeyBlock />
       <AccountLockBlock />
       <BackupBlock />
@@ -597,12 +600,16 @@ function BlockedBlock(): React.ReactNode {
 }
 
 // Kurtarma ifadesi — Shell'teki RecoveryModal'ın iç mantığı (aynı 3 faz)
-function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
+function RecoveryInline({ onBack, rotate=false }: { onBack: () => void; rotate?:boolean }): React.ReactNode {
   const { t } = useT();
   const setupRecovery = useAuthStore((s) => s.setupRecovery);
   const reauthenticate = useAuthStore((s) => s.reauthenticate);
   const getAccountLockStatus = useAuthStore((s) => s.getAccountLockStatus);
-  const [phase, setPhase] = useState<'show' | 'quiz' | 'done'>('show');
+  const [phase, setPhase] = useState<'prepare' | 'show' | 'quiz' | 'done'>('prepare');
+  const [old,setOld]=useState('');
+  const [password,setPassword]=useState('');
+  const [ready,setReady]=useState<number>();
+  const oldWords=old.trim() ? old.trim().toLowerCase().split(/\s+/) : [];
   const [words, setWords] = useState<string[] | null>(null);
   useEffect(() => {
     void generateMnemonic().then(setWords);
@@ -618,28 +625,24 @@ function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
   const quizOk =
     !!words && quiz.every((i) => (answers[i] ?? '').trim().toLowerCase() === words[i]?.toLowerCase());
 
-  const download = (): void => {
-    if (!words) return;
-    const txt =
-      `postacim kurtarma ifadesi\n\n${words.join(' ')}\n\n` +
-      `Bu 12 kelime hesabını geri getiren tek şeydir. Kimselerle paylaşma,\n` +
-      `ekran görüntüsü alma. Kağıda yaz, kilitli bir yerde sakla.\n`;
-    const url = URL.createObjectURL(new Blob([txt], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'postacim-kurtarma.txt';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   const finish = async (): Promise<void> => {
     if (!words) return;
     setBusy(true);
     setError(null);
     try {
-      if (!currentPassword) throw new Error(t('recovery.currentPasswordRequired'));
-      await reauthenticate(currentPassword);
-      await setupRecovery(words, pinConfigured ? pin : undefined);
+      if (!quizOk) return;
+      if (rotate) {
+        await useAuthStore.getState().rotateIdentity(oldWords,password,words);
+        void useAppStore.getState().loadBootstrap().catch(()=>setError('Sohbetleri yenilemek için sayfayı yeniden yükleyin.'));
+      } else {
+        if (!currentPassword) throw new Error(t('recovery.currentPasswordRequired'));
+        await reauthenticate(currentPassword);
+        const date=await setupRecovery(words, pinConfigured ? pin : undefined,oldWords);
+        if (date) setReady(date);
+      }
+      setOld('');
+      setPassword('');
+      setWords(null);
       setPhase('done');
     } catch (err) {
       setError(err instanceof Error ? err.message : t('recovery.fail'));
@@ -658,6 +661,15 @@ function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
       >
         <X size={12} /> {t('settings.tabs.security')}
       </button>
+      {phase==='prepare' && <>
+        <label>Eski 12 kelime{!rotate && ' (isteğe bağlı)'}
+          <input className="input" type="password" autoComplete="off" value={old} onChange={e=>setOld(e.target.value)}/>
+        </label>
+        {rotate ? <label>Yeni şifre (eskisinden farklı olmalı)
+          <input className="input" type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/>
+        </label> : <p>Mevcut ifadenizi eski kelimelerle hemen, bunlar olmadan 7 gün sonra değiştirebilirsiniz.</p>}
+        <button className="btn-lamp" disabled={(rotate || !!oldWords.length) && oldWords.length!==12 || rotate && password.length<6} onClick={()=>setPhase('show')}>Yeni kelimeleri göster</button>
+      </>}
       {phase === 'show' && (
         <>
           <p className="text-xs text-paper-500">{t('recovery.intro')}</p>
@@ -673,7 +685,7 @@ function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
             ))}
           </div>
           <div className="flex gap-2">
-            <button onClick={download} className="btn-ghost flex-1">{t('recovery.download')}</button>
+            <p>Kelimeleri kâğıda yazın. Bir daha gösterilmeyecek.</p>
             <button onClick={() => setPhase('quiz')} disabled={!words} className="btn-lamp flex-1">
               {t('recovery.savedContinue')}
             </button>
@@ -694,6 +706,7 @@ function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
               />
             </label>
           ))}
+          {!rotate && <>
           <label className="flex flex-col gap-1 text-sm">
             <span>{t('recovery.currentPassword')}</span>
             <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="input" autoComplete="current-password" />
@@ -704,17 +717,15 @@ function RecoveryInline({ onBack }: { onBack: () => void }): React.ReactNode {
               <input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} className="input" />
             </label>
           )}
-          <button onClick={() => void finish()} disabled={!quizOk || !currentPassword || (pinConfigured && !pin) || busy} className="btn-lamp">
-            {busy ? t('recovery.saving') : t('recovery.save')}
-          </button>
-          <button onClick={() => setPhase('show')} className="text-xs text-paper-500 transition-colors hover:text-paper-300">
-            {t('recovery.backToWords')}
+          </>}
+          <button onClick={() => void finish()} disabled={!quizOk || (!rotate && (!currentPassword || (pinConfigured && !pin))) || busy} className="btn-lamp">
+            {busy ? t('recovery.saving') : rotate ? 'Onayla ve tüm cihazlardan çıkış yap' : t('recovery.save')}
           </button>
         </>
       )}
       {phase === 'done' && (
         <>
-          <p className="text-sm text-lamp-300">{t('recovery.success')}</p>
+          <p className="text-sm text-lamp-300">{ready ? 'Değişiklik tarihi '+new Date(ready).toLocaleString() : rotate ? 'Kimliğiniz yenilendi.' : t('recovery.success')}</p>
           <button onClick={onBack} className="btn-lamp">{t('recovery.ok')}</button>
         </>
       )}

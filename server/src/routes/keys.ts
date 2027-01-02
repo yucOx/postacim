@@ -38,14 +38,14 @@ export function entryHash(prevHash: string, userId: string, publicKey: string, s
 /** deftere bir satır ekle — sunucudaki TEK yazı yolu (INSERT). Kimlik public
  *  key'i hayat boyu değişmez; ileride key değişimi desteklenirse yeni satır
  *  yine buradan düşer (API versiyonlu, eski istemci kırılmaz). */
-export function appendKeyLog(userId: string, publicKey: string, signPublicKey?: string | null): void {
+export function appendKeyLog(userId: string, publicKey: string, signPublicKey?: string | null, rotatedAt?: number | null): void {
   const head = db
     .prepare('SELECT entry_hash FROM key_log ORDER BY id DESC LIMIT 1')
     .get() as { entry_hash: string } | undefined;
   const prev = head?.entry_hash ?? GENESIS_HASH;
   db.prepare(
-    'INSERT INTO key_log(user_id, public_key, sign_public_key, prev_hash, entry_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(userId, publicKey, signPublicKey ?? null, prev, entryHash(prev, userId, publicKey, signPublicKey), Date.now());
+    'INSERT INTO key_log(user_id, public_key, sign_public_key, prev_hash, entry_hash, created_at, rotated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(userId, publicKey, signPublicKey ?? null, prev, entryHash(prev, userId, publicKey, signPublicKey), Date.now(), rotatedAt ?? null);
 }
 
 /** bu özellikten önce kaydolmuş hesaplar için de birer satır — 'kendi kaydı'
@@ -77,7 +77,7 @@ export async function keyRoutes(app: FastifyInstance): Promise<void> {
       const limit = Math.min(500, Math.max(1, Number.isNaN(parsed) ? 200 : parsed));
       const entries = db
         .prepare(
-          'SELECT id, user_id, public_key, sign_public_key, prev_hash, entry_hash, created_at FROM key_log WHERE id > ? ORDER BY id ASC LIMIT ?',
+          'SELECT id, user_id, public_key, sign_public_key, prev_hash, entry_hash, created_at, rotated_at FROM key_log WHERE id > ? ORDER BY id ASC LIMIT ?',
         )
         .all(after, limit);
       const head = (db
@@ -168,6 +168,7 @@ export async function keyRoutes(app: FastifyInstance): Promise<void> {
       if (!row) return reply.code(404).send({ error: 'kullanıcı bulunamadı' });
       const ok = await argon2.verify(row.verifier, body.auth_material).catch(() => false);
       if (!ok) return reply.code(401).send({ error: 'şifre doğrulanamadı' });
+      if (!db.prepare('SELECT 1 FROM users WHERE id=? AND verifier=? AND public_key=?').get(req.user.id,row.verifier,row.public_key)) return reply.code(409).send({error:'hesap değişti'});
       const tx = db.transaction(() => {
         if (body.key_blob) {
           db.prepare('UPDATE users SET sign_public_key = ?, key_blob = ? WHERE id = ?').run(
