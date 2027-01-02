@@ -154,6 +154,9 @@ export function ratchetMsgKey(epochKey: Uint8Array, senderId: string, index: num
 
 // Old non-DH rows carry their index only inside the authenticated plaintext.
 const LEGACY_INDICES = 100;
+// Rows from before SIGN_CUTOVER_MS may sit deeper in the chain. The server
+// stamps sent_at on arrival, so a member cannot push new junk into this scan.
+const OLD_ROW_INDICES = 10_001;
 function hasPaddedBody(frameBytes: number, overhead: number): boolean {
   const bytes = frameBytes - overhead - 16; // Poly1305
   return paddedSize(bytes) === bytes;
@@ -390,7 +393,8 @@ export function decryptText(
   const matches = (id: string) => !hint || sodium.memcmp(senderFilter(key, nonce, id), nonce.subarray(22));
   const senders = (senderId ? [senderId] : [...new Set(senderCandidates)].slice(0, 512)).filter(matches);
   const start = hint?.offset ?? 0;
-  const end = hint ? start + 1 : LEGACY_INDICES;
+  const oldRow = !!senderId && !!sigCtx && sigCtx.sentAt < SIGN_CUTOVER_MS;
+  const end = hint ? start + 1 : oldRow ? OLD_ROW_INDICES : LEGACY_INDICES;
   const dhEnd = hint ? start + 1 : DH_STEP_MSGS;
   const isPadded = (extra: number) => hasPaddedBody(ct.length, extra);
   const tryOpen = (k: Uint8Array, aadStr: string, bytes: Uint8Array): Uint8Array | null => {
@@ -620,32 +624,73 @@ export interface DecryptRequest {
 export type DecryptResponse = { id: number; opened: PlainMessage } | { id: number; permanent: boolean };
 
 let decryptWorker: Worker | undefined;
+let workerUnavailable = false;
 let requestId = 0;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
-const pending = new Map<number, { resolve: (message: PlainMessage) => void; reject: (error: Error) => void }>();
+interface DecryptJob {
+  args: DecryptArgs;
+  resolve: (message: PlainMessage) => void;
+  reject: (error: unknown) => void;
+}
+const pending = new Map<number, DecryptJob>();
+
+function dropWorker(): DecryptJob[] {
+  clearTimeout(idleTimer);
+  decryptWorker?.terminate();
+  decryptWorker = undefined;
+  const jobs = [...pending.values()];
+  pending.clear();
+  return jobs;
+}
+
+/** Lock/logout: the worker holds its own copies of chain keys. Drop them, and
+ *  do not let a late answer put plaintext back into a locked session. */
+export function stopDecryptWorker(): void {
+  for (const job of dropWorker()) job.reject(new DecryptError());
+}
+
+function decryptHere(job: DecryptJob): void {
+  try {
+    job.resolve(decryptText(...job.args));
+  } catch (error) {
+    job.reject(error);
+  }
+}
+
+// The worker script is fetched again after every idle period. An open tab
+// whose release was replaced, or that is offline, can no longer load it. That
+// is not a decryption failure: open the rows here until the next reload.
+function workerFailed(): void {
+  workerUnavailable = true;
+  for (const job of dropWorker()) decryptHere(job);
+}
 
 export function decryptInWorker(create: () => Worker, ...args: DecryptArgs): Promise<PlainMessage> {
   const id = ++requestId;
   return new Promise((resolve, reject) => {
+    const job: DecryptJob = { args: [...args], resolve, reject };
+    if (workerUnavailable) return decryptHere(job);
     if (!decryptWorker) {
-      const worker = create();
+      let worker: Worker;
+      try {
+        worker = create();
+      } catch {
+        workerUnavailable = true;
+        return decryptHere(job);
+      }
       worker.onmessage = ({ data }: MessageEvent<DecryptResponse>) => {
-        const job = pending.get(data.id);
+        const answered = pending.get(data.id);
         pending.delete(data.id);
         // Release the worker's in-memory key caches between bursts of activity.
-        if (!pending.size) idleTimer = setTimeout(() => {
-          worker.terminate();
-          decryptWorker = undefined;
-        }, 15_000);
-        if ('opened' in data) job?.resolve(data.opened);
-        else job?.reject(new DecryptError(data.permanent));
+        if (!pending.size && worker === decryptWorker) {
+          clearTimeout(idleTimer);
+          idleTimer = setTimeout(dropWorker, 15_000);
+        }
+        if ('opened' in data) answered?.resolve(data.opened);
+        else answered?.reject(new DecryptError(data.permanent));
       };
       worker.onerror = worker.onmessageerror = () => {
-        clearTimeout(idleTimer);
-        worker.terminate();
-        decryptWorker = undefined;
-        for (const job of pending.values()) job.reject(new DecryptError());
-        pending.clear();
+        if (worker === decryptWorker) workerFailed();
       };
       decryptWorker = worker;
     }
@@ -660,7 +705,7 @@ export function decryptInWorker(create: () => Worker, ...args: DecryptArgs): Pro
       ? new Map([...new Set(args[10])].slice(0, 512).map(candidate => [candidate, lookup(candidate)]))
       : undefined;
     clearTimeout(idleTimer);
+    pending.set(id, job);
     decryptWorker.postMessage({ id, args, keys } satisfies DecryptRequest);
-    pending.set(id, { resolve, reject });
   });
 }

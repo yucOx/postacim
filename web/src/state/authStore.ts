@@ -29,6 +29,7 @@ import { sodium, sodiumReady } from '../crypto/sodium';
 import { serverMsg } from '../lib/serverMsg';
 import { deriveDeviceAuthKeypair, deriveDeviceKek } from '../crypto/deviceTransfer';
 import { clearDhKeyCaches } from '../crypto/dhratchet';
+import { stopDecryptWorker } from '../crypto/message';
 import { useProfileCoalesceStore } from './profileCoalesceStore';
 
 // Discard the legacy plaintext cache on upgrade, even if /auth/me is offline.
@@ -539,6 +540,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     localStorage.removeItem('pgv_keep_session');
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     clearDhKeyCaches();
+    stopDecryptWorker();
     // cihaz kilidi kaydı bilinçli olarak kalır — login ekranındaki passkey
     // butonu ona bağlı; RAM'deki anahtarlar temizlenir
     set({
@@ -553,6 +555,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     resetSessionSecurity();
     try { sessionStorage.removeItem('pgv:device-link'); } catch { /* storage disabled */ }
     clearDhKeyCaches();
+    stopDecryptWorker();
     set({
       status: 'anonymous',
       user: null,

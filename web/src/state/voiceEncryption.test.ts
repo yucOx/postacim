@@ -45,6 +45,16 @@ it('isolates remote media, stays joined and warns, leaves on local or unattribut
   const replacement = publication();
   room.emit(RoomEvent.TrackPublished, replacement as never, remote as never);
   expect(replacement.setSubscribed).toHaveBeenCalledWith(false);
+  // leaving and coming back clears the exclusion; a still-wrong key restores it
+  room.emit(RoomEvent.ParticipantDisconnected, remote as never);
+  const back = { ...remote, trackPublications: new Map([['a', publication()]]) };
+  room.remoteParticipants.set('peer', back as never);
+  const returned = publication();
+  room.emit(RoomEvent.TrackPublished, returned as never, back as never);
+  expect(returned.setSubscribed).not.toHaveBeenCalled();
+  room.emit(RoomEvent.EncryptionError, new Error(), back as never);
+  expect(back.trackPublications.get('a')!.setSubscribed).toHaveBeenCalledWith(false);
+  expect(leave).not.toHaveBeenCalled();
   room.emit(RoomEvent.EncryptionError, new Error(), room.localParticipant);
   expect(leave).toHaveBeenCalledTimes(1);
   room.emit(RoomEvent.EncryptionError, new Error());

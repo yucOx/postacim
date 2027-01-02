@@ -293,6 +293,14 @@ export function mergeRenewals(channelId: string, history: DisplayMessage[], curr
   return lines.length ? [...history, ...lines].sort((a, b) => a.sentAt - b.sentAt) : history;
 }
 
+/** Rows the socket delivered while a history page was fetched and decrypted.
+ *  They are not in that page, so replacing the list would drop them. */
+export function withArrivals<T extends { id: number; system?: boolean }>(page: T[], current: T[], known: ReadonlySet<number>): T[] {
+  const inPage = new Set(page.map((m) => m.id));
+  const arrived = current.filter((m) => !m.system && !known.has(m.id) && !inPage.has(m.id));
+  return arrived.length ? [...page, ...arrived].sort((a, b) => a.id - b.id) : page;
+}
+
 export function addRenewal(channelId: string, body: string, current: DisplayMessage[]) {
   const lines = renewalLines(channelId, current);
   const renewalOwner = useAuthStore.getState().user?.id;
@@ -336,6 +344,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   })),
 
   loadHistory: async (channelId) => {
+    const known = new Set((get().messages[channelId] ?? []).map((m) => m.id));
     const res = await api<{ messages: ChatMessage[]; has_more: boolean }>(
       `/channels/${channelId}/messages?limit=50`,
     );
@@ -347,7 +356,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set((s) => ({
       messages: {
         ...s.messages,
-        [channelId]: mergeRenewals(channelId, display, s.messages[channelId] ?? []),
+        [channelId]: mergeRenewals(channelId, withArrivals(display, s.messages[channelId] ?? [], known), s.messages[channelId] ?? []),
       },
       hasMore: { ...s.hasMore, [channelId]: res.has_more },
     }));

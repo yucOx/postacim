@@ -490,6 +490,11 @@ async function connectRoom(
   room.on(RoomEvent.TrackSubscribed, (_, publication, participant) => {
     if (excluded.has(participant.identity)) publication.setSubscribed(false);
   });
+  // Coming back is a fresh start: the error was about the key they held then.
+  // If it is still wrong, the first bad frame excludes them again.
+  room.on(RoomEvent.ParticipantDisconnected, (participant) => {
+    excluded.delete(participant.identity);
+  });
   room.on(RoomEvent.EncryptionError, (_, participant) => {
     if (participant && !participant.isLocal && participant.identity !== room.localParticipant.identity) {
       const remote = room.remoteParticipants.get(participant.identity);

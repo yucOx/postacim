@@ -1,4 +1,4 @@
-import { addRenewal, mergeRenewals, openChatMessage, onChatEvent } from './chatStore';
+import { addRenewal, mergeRenewals, withArrivals, openChatMessage, onChatEvent } from './chatStore';
 import type { FileDraft } from '../lib/fileshare';
 import { create } from 'zustand';
 import { api, apiMultipart } from '../api/client';
@@ -364,6 +364,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
   })),
 
   loadHistory: async (dmId) => {
+    const known = new Set((get().messages[dmId] ?? []).map((m) => m.id));
     await runDecryptHydration(
       (value) => set((s) => ({ decrypting: { ...s.decrypting, [dmId]: value } })),
       async () => {
@@ -377,7 +378,7 @@ export const useDmChatStore = create<DmChatState>((set, get) => ({
         set((s) => ({
           messages: {
             ...s.messages,
-            [dmId]: mergeRenewals(dmId, display, s.messages[dmId] ?? []),
+            [dmId]: mergeRenewals(dmId, withArrivals(display, s.messages[dmId] ?? [], known), s.messages[dmId] ?? []),
           },
           hasMore: { ...s.hasMore, [dmId]: res.has_more },
         }));
